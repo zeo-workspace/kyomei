@@ -1,0 +1,851 @@
+<title>Matriz de recursos — ferramentas multi-conta para Claude Code</title>
+<style>
+  :root {
+    --paper: #f6f7f7;
+    --panel: #ffffff;
+    --ink: #1b2023;
+    --muted: #626b6e;
+    --rule: #dbe0e1;
+    --rule-strong: #b9c2c4;
+    --accent: #2b5f6e;
+    --accent-soft: #e4eef0;
+    --yes: #2f6b4f;
+    --partial: #8a6614;
+    --no: #8f4038;
+    --shadow: 0 1px 2px rgba(27, 32, 35, .06), 0 8px 24px -16px rgba(27, 32, 35, .3);
+
+    --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+    --step--1: clamp(.75rem, .72rem + .12vw, .8rem);
+    --step-0: clamp(.95rem, .92rem + .15vw, 1rem);
+    --step-1: clamp(1.15rem, 1.08rem + .3vw, 1.3rem);
+    --step-2: clamp(1.5rem, 1.35rem + .6vw, 1.9rem);
+    --step-3: clamp(2rem, 1.7rem + 1.3vw, 2.9rem);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #14181a;
+      --panel: #1b2124;
+      --ink: #e4e9ea;
+      --muted: #97a2a5;
+      --rule: #2b3437;
+      --rule-strong: #3d494d;
+      --accent: #74b4c4;
+      --accent-soft: #1e2f34;
+      --yes: #6aab8a;
+      --partial: #c9a34a;
+      --no: #cd8378;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -16px rgba(0, 0, 0, .8);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #14181a;
+    --panel: #1b2124;
+    --ink: #e4e9ea;
+    --muted: #97a2a5;
+    --rule: #2b3437;
+    --rule-strong: #3d494d;
+    --accent: #74b4c4;
+    --accent-soft: #1e2f34;
+    --yes: #6aab8a;
+    --partial: #c9a34a;
+    --no: #cd8378;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -16px rgba(0, 0, 0, .8);
+  }
+
+  :root[data-theme="light"] {
+    --paper: #f6f7f7;
+    --panel: #ffffff;
+    --ink: #1b2023;
+    --muted: #626b6e;
+    --rule: #dbe0e1;
+    --rule-strong: #b9c2c4;
+    --accent: #2b5f6e;
+    --accent-soft: #e4eef0;
+    --yes: #2f6b4f;
+    --partial: #8a6614;
+    --no: #8f4038;
+    --shadow: 0 1px 2px rgba(27, 32, 35, .06), 0 8px 24px -16px rgba(27, 32, 35, .3);
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: var(--step-0);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: clamp(2rem, 5vw, 4.5rem) clamp(1rem, 4vw, 2.5rem) 5rem;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(2.5rem, 5vw, 4rem);
+  }
+
+  header.masthead { display: flex; flex-direction: column; gap: .9rem; }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: var(--step-3);
+    line-height: 1.08;
+    font-weight: 600;
+    text-wrap: balance;
+    letter-spacing: -.01em;
+    margin: 0;
+  }
+
+  .standfirst {
+    font-size: var(--step-1);
+    color: var(--muted);
+    max-width: 62ch;
+    text-wrap: pretty;
+    margin: 0;
+  }
+
+  .meta {
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    color: var(--muted);
+    border-top: 1px solid var(--rule);
+    padding-top: .9rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem 1.5rem;
+  }
+
+  section { display: flex; flex-direction: column; gap: 1.1rem; }
+
+  h2 {
+    font-family: var(--font-display);
+    font-size: var(--step-2);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -.005em;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  h2 .num {
+    font-family: var(--font-mono);
+    font-size: .5em;
+    color: var(--accent);
+    vertical-align: .5em;
+    margin-right: .6em;
+    letter-spacing: .05em;
+  }
+
+  .lede { color: var(--muted); max-width: 68ch; margin: 0; text-wrap: pretty; }
+
+  .callout {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    border-radius: 2px;
+    padding: 1.1rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    box-shadow: var(--shadow);
+  }
+
+  .callout strong { font-weight: 650; }
+  .callout p { margin: 0; max-width: 72ch; }
+
+  code, .mono { font-family: var(--font-mono); font-size: .9em; }
+  code { background: var(--accent-soft); padding: .1em .35em; border-radius: 2px; }
+
+  /* ---- legend ---- */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.4rem;
+    font-size: var(--step--1);
+    font-family: var(--font-mono);
+    color: var(--muted);
+    align-items: center;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: .45rem; }
+
+  .dot {
+    width: .62rem;
+    height: .62rem;
+    border-radius: 50%;
+    flex: none;
+    display: inline-block;
+  }
+  .dot.y { background: var(--yes); }
+  .dot.p { background: var(--partial); }
+  .dot.n { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+
+  /* ---- matrix ---- */
+  .scroller {
+    overflow-x: auto;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    font-size: var(--step--1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  th, td {
+    text-align: left;
+    padding: .5rem .7rem;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--panel);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: var(--step--1);
+    line-height: 1.25;
+    border-bottom: 1px solid var(--rule-strong);
+    white-space: nowrap;
+  }
+
+  thead tr.family th {
+    z-index: 4;
+    font-size: .68rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 500;
+    border-bottom: 1px solid var(--rule);
+    padding-top: .7rem;
+    padding-bottom: .3rem;
+  }
+  thead tr.family th.gap { border-left: 1px solid var(--rule-strong); }
+  thead tr.names th { top: 2.05rem; }
+
+  th.rowhead, td.rowhead {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--panel);
+    font-weight: 500;
+    min-width: 13rem;
+    border-right: 1px solid var(--rule-strong);
+    white-space: normal;
+  }
+  thead th.rowhead { z-index: 5; }
+
+  tbody tr:hover td, tbody tr:hover th.rowhead { background: var(--accent-soft); }
+
+  tr.group th {
+    background: var(--accent-soft);
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+    padding-top: .6rem;
+    padding-bottom: .6rem;
+    position: static;
+  }
+
+  td.c { white-space: nowrap; }
+  td.c .lbl { color: var(--muted); margin-left: .35rem; font-family: var(--font-mono); font-size: .95em; }
+  td.gap, th.gap { border-left: 1px solid var(--rule-strong); }
+
+  td.txt { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+  td.txt.dim { color: var(--muted); }
+
+  /* ---- simple secondary tables ---- */
+  table.plain { font-size: var(--step-0); }
+  table.plain th { position: static; background: transparent; white-space: normal; font-family: var(--font-body); }
+  table.plain td { white-space: normal; }
+  table.plain th.rowhead, table.plain td.rowhead {
+    position: static;
+    min-width: 0;
+    border-right: none;
+    font-weight: 600;
+  }
+  table.plain thead th {
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .5rem; }
+  li { max-width: 74ch; }
+  li::marker { color: var(--accent); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+  }
+  .card h3 {
+    font-family: var(--font-mono);
+    font-size: var(--step-0);
+    font-weight: 650;
+    margin: 0;
+    color: var(--accent);
+  }
+  .card p { margin: 0; font-size: var(--step--1); color: var(--muted); }
+  .card p.hit { color: var(--ink); }
+
+  footer {
+    border-top: 1px solid var(--rule);
+    padding-top: 1.2rem;
+    color: var(--muted);
+    font-size: var(--step--1);
+    font-family: var(--font-mono);
+  }
+
+  a { color: var(--accent); text-underline-offset: .2em; }
+  a:focus-visible, .scroller:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="eyebrow">Relatório 3 · matriz consolidada</div>
+    <h1>Dez ferramentas para usar várias contas do Claude Code sem parar para logar</h1>
+    <p class="standfirst">O mecanismo de cada projeto — trocar credencial, trocar diretório de configuração ou entrar no caminho da requisição — determina quase todo o resto. Especialmente o que acontece com uma sessão que já está aberta.</p>
+    <div class="meta">
+      <span>Levantado em 04/08/2026</span>
+      <span>Fonte: README, docs internas e superfície de CLI/API de cada repo</span>
+      <span>Alvo: Linux, contas próprias</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="callout">
+      <p><strong>Antes de ler a matriz:</strong> o <span class="mono">caam</span> não renova tokens da Claude. A renovação está desabilitada em código e o README diz textualmente <em>“CAAM cannot refresh Claude tokens — use <span class="mono">/login</span>”</em>. Ele renova Codex, Gemini e outros. Como o requisito aqui é justamente nunca mais parar para logar, isso o desqualifica como opção principal — apesar de ele ser o melhor do conjunto em sessões paralelas.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">01</span>Matriz completa</h2>
+    <p class="lede">As colunas estão agrupadas por mecanismo, porque é o mecanismo — e não a lista de recursos — que decide se a troca de conta atinge uma sessão viva, se existe fingerprint de rede e se o cache de prompt sobrevive.</p>
+
+    <div class="legend">
+      <span><i class="dot y"></i> tem</span>
+      <span><i class="dot p"></i> parcial / com ressalva</span>
+      <span><i class="dot n"></i> não tem</span>
+      <span>— rolagem horizontal na tabela</span>
+    </div>
+
+    <div class="scroller" tabindex="0">
+      <table>
+        <thead>
+          <tr class="family">
+            <th class="rowhead"></th>
+            <th colspan="2">Troca de credencial</th>
+            <th colspan="2" class="gap">Diretório de config</th>
+            <th colspan="6" class="gap">Proxy no caminho da requisição</th>
+          </tr>
+          <tr class="names">
+            <th class="rowhead">Recurso</th>
+            <th>claude-swap</th>
+            <th>caam</th>
+            <th class="gap">cc-profiles</th>
+            <th>ccs</th>
+            <th class="gap">teamclaude</th>
+            <th>better-ccflare</th>
+            <th>ccflare</th>
+            <th>CC-Router</th>
+            <th>CRS</th>
+            <th>CliGate</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <tr class="group"><th colspan="11">Identidade</th></tr>
+          <tr>
+            <th class="rowhead">Linguagem</th>
+            <td class="txt">Python</td>
+            <td class="txt">Go</td>
+            <td class="txt gap">Shell</td>
+            <td class="txt">TS/Bun</td>
+            <td class="txt gap">Node</td>
+            <td class="txt">TS/Bun</td>
+            <td class="txt">TS/Bun</td>
+            <td class="txt">Node</td>
+            <td class="txt">Node</td>
+            <td class="txt">Node</td>
+          </tr>
+          <tr>
+            <th class="rowhead">Licença</th>
+            <td class="txt dim">MIT</td>
+            <td class="txt dim">MIT+adendo</td>
+            <td class="txt dim gap">MIT</td>
+            <td class="txt dim">MIT</td>
+            <td class="txt dim gap">MIT</td>
+            <td class="txt dim">MIT</td>
+            <td class="txt dim">MIT</td>
+            <td class="txt dim">MIT</td>
+            <td class="txt dim">MIT</td>
+            <td class="txt dim">AGPL-3</td>
+          </tr>
+          <tr>
+            <th class="rowhead">Manutenção</th>
+            <td class="c"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">morto</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">parado</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">ativa</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">fraca</span></td>
+          </tr>
+
+          <tr class="group"><th colspan="11">Autenticação — o núcleo do problema</th></tr>
+          <tr>
+            <th class="rowhead">Renova token sozinho</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">não p/ Claude</span></td>
+            <td class="c gap"><i class="dot p"></i><span class="lbl">delega ao CC</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">delegado</span></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Renova conta ociosa</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c gap"><i class="dot p"></i><span class="lbl">sonda off</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">+ abre janela</span></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">só ao usar</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">55 min</span></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Login OAuth próprio</th>
+            <td class="c"><i class="dot p"></i><span class="lbl">PR aberto</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i><span class="lbl">usa o do CC</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Credencial criptografada</th>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">só no export</span></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">AES-256</span></td>
+            <td class="c"><i class="dot n"></i></td>
+          </tr>
+
+          <tr class="group"><th colspan="11">Troca e roteamento</th></tr>
+          <tr>
+            <th class="rowhead">Atinge sessão já aberta</th>
+            <td class="c"><i class="dot y"></i><span class="lbl">no Linux</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">pode quebrar</span></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Escolher conta na mão</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot p"></i><span class="lbl">env/TUI</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">prioridade</span></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">pausar outras</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">on/off</span></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">vínculo</span></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Rotação automática</th>
+            <td class="c"><i class="dot y"></i><span class="lbl">90%</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">98%</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">só sticky</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Failover em 429</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i><span class="lbl">por design</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">+529</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Contas em paralelo</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">shallow</span></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Vínculo por diretório</th>
+            <td class="c"><i class="dot p"></i><span class="lbl">map</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">cascata</span></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">commitável</span></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+          </tr>
+
+          <tr class="group"><th colspan="11">Visibilidade de uso</th></tr>
+          <tr>
+            <th class="rowhead">Lê quota real da Anthropic</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">+ previsão</span></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">headers</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">TUI no terminal</th>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot y"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Dashboard web</th>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+
+          <tr class="group"><th colspan="11">Integração e operação</th></tr>
+          <tr>
+            <th class="rowhead">Saída JSON / API externa</th>
+            <td class="c"><i class="dot y"></i><span class="lbl">JSON v1</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">JSON+REST</span></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c gap"><i class="dot p"></i><span class="lbl">status</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">REST+SSE</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Auth na API de gestão</th>
+            <td class="c"><i class="dot n"></i><span class="lbl">n/a</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">token</span></td>
+            <td class="c gap"><i class="dot n"></i><span class="lbl">n/a</span></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c gap"><i class="dot p"></i><span class="lbl">loopback</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">opcional</span></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">nenhuma</span></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">JWT</span></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">nenhuma</span></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Serviço / daemon</th>
+            <td class="c"><i class="dot p"></i><span class="lbl">crontab</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">Docker</span></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">systemd</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">systemd</span></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">systemd</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">Docker</span></td>
+            <td class="c"><i class="dot p"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Multi-usuário / time</th>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot p"></i><span class="lbl">segredo único</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">LDAP+quota</span></td>
+            <td class="c"><i class="dot n"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Outros CLIs além do Claude</th>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">5</span></td>
+            <td class="c gap"><i class="dot n"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">14+</span></td>
+            <td class="c gap"><i class="dot p"></i><span class="lbl">em PR</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">2</span></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">3</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">5</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">4</span></td>
+          </tr>
+
+          <tr class="group"><th colspan="11">Exposição ao risco</th></tr>
+          <tr>
+            <th class="rowhead">Fica no caminho da requisição</th>
+            <td class="c"><i class="dot n"></i><span class="lbl">sem fingerprint</span></td>
+            <td class="c"><i class="dot n"></i><span class="lbl">sem fingerprint</span></td>
+            <td class="c gap"><i class="dot n"></i><span class="lbl">sem fingerprint</span></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">TLS próprio</span></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+            <td class="c"><i class="dot y"></i></td>
+          </tr>
+          <tr>
+            <th class="rowhead">Aviso de ToS no README</th>
+            <td class="c"><i class="dot p"></i><span class="lbl">em issue</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">FAQ</span></td>
+            <td class="c gap"><i class="dot n"></i><span class="lbl">n/a</span></td>
+            <td class="c"><i class="dot n"></i></td>
+            <td class="c gap"><i class="dot y"></i><span class="lbl">seção</span></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot p"></i></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">forte</span></td>
+            <td class="c"><i class="dot y"></i><span class="lbl">forte</span></td>
+            <td class="c"><i class="dot n"></i></td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">02</span>Estratégias de rotação: cinco ideias, muitos nomes</h2>
+    <p class="lede">Os projetos batizam a mesma coisa de formas diferentes. Reduzidas ao conceito, são cinco — e saber isso evita comparar nomes em vez de comportamentos.</p>
+    <div class="scroller" tabindex="0">
+      <table class="plain">
+        <thead>
+          <tr>
+            <th class="rowhead">Conceito</th>
+            <th>Quem implementa, e com que nome</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="rowhead">Grudar numa conta por um período<br><span class="mono" style="color:var(--muted);font-size:.85em">preserva o cache de prompt</span></td>
+            <td>ccflare e better-ccflare (<code>session</code>, 5&nbsp;h) · CRS (<code>sticky sessions</code>, 1&nbsp;h) · ccs (<code>session affinity</code>, 1&nbsp;h) · teamclaude (<code>distributeSessions</code>, fixa por <span class="mono">session-id</span>)</td>
+          </tr>
+          <tr>
+            <td class="rowhead">Revezar em ordem</td>
+            <td>CC-Router (round-robin) · ccs (<code>round-robin</code>) · caam (<code>round_robin</code>) · CliGate (<code>sequential</code>)</td>
+          </tr>
+          <tr>
+            <td class="rowhead">Escolher quem tem mais folga</td>
+            <td>claude-swap (<code>best</code>) · better-ccflare (<code>least-used</code>) · CC-Router (menos carregada)</td>
+          </tr>
+          <tr>
+            <td class="rowhead">Gastar primeiro o que reseta antes<br><span class="mono" style="color:var(--muted);font-size:.85em">use-it-or-lose-it</span></td>
+            <td>claude-swap (<code>consume-first</code>) · teamclaude (comportamento padrão) · better-ccflare (<code>session-drain-soonest</code>)</td>
+          </tr>
+          <tr>
+            <td class="rowhead">Prioridade fixa definida por você</td>
+            <td>CRS (prioridade + LRU no empate) · teamclaude (<code>priority</code>) · better-ccflare (<code>--set-priority</code>, 0–100) · ccs (<code>fill-first</code>)</td>
+          </tr>
+          <tr>
+            <td class="rowhead">Fora do padrão</td>
+            <td>caam (<code>smart</code>: cooldown + saúde + recência + tier, com decaimento exponencial de penalidade) · better-ccflare (<strong>Combos</strong>: cadeias de fallback atravessando provedores e modelos, uma por família)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">03</span>O que só um deles tem</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>claude-swap</h3>
+        <p class="hit">Reimplementa o protocolo de lock do próprio Claude Code e adquire na mesma ordem — não briga com sessão viva.</p>
+        <p>Política de polling medida empiricamente (~28–30 req/h por token) com backoff AIMD. Quarentena de conta com refresh token morto.</p>
+      </div>
+      <div class="card">
+        <h3>caam</h3>
+        <p class="hit">Shallow profiles: um <span class="mono">$HOME</span> onde só os arquivos de auth são reais e o resto é symlink para o seu.</p>
+        <p>N sessões simultâneas, cada uma na sua quota, compartilhando <span class="mono">.gitconfig</span>, <span class="mono">.ssh</span> e histórico. Mais a interface <span class="mono">robot</span> para agentes.</p>
+      </div>
+      <div class="card">
+        <h3>claude-code-profiles</h3>
+        <p class="hit">Arquivo <span class="mono">.claude-profile</span> commitável: a conta segue a pasta e o time inteiro herda.</p>
+        <p>Troca no <span class="mono">cd</span>, transparência total, e zero superfície de risco — nunca toca no tráfego.</p>
+      </div>
+      <div class="card">
+        <h3>ccs</h3>
+        <p class="hit">Único que trata risco de banimento como engenharia: detecta ban lendo o erro do upstream e pausa a conta sozinho.</p>
+        <p>Também injeta WebSearch e análise de imagem em CLIs que não têm isso.</p>
+      </div>
+      <div class="card">
+        <h3>teamclaude</h3>
+        <p class="hit">Quota rastreada por família de modelo — conta esgotada em Fable ainda serve Opus e Sonnet.</p>
+        <p>CA de MITM nunca instalada no trust store do sistema. Storm control ao trocar. Zero dependências.</p>
+      </div>
+      <div class="card">
+        <h3>better-ccflare</h3>
+        <p class="hit">Combos: cadeias de fallback entre provedores e modelos, uma por família de modelo.</p>
+        <p>Abre nova janela de 5&nbsp;h com keepalive assim que a anterior reseta. 14+ backends, incluindo Bedrock, Vertex e Ollama.</p>
+      </div>
+      <div class="card">
+        <h3>CC-Router</h3>
+        <p class="hit">Intercepta o Claude Desktop via mitmproxy com escopo de processo.</p>
+        <p>No Linux exige mitmproxy ≥ 11.1 e kernel ≥ 6.8 com eBPF.</p>
+      </div>
+      <div class="card">
+        <h3>CRS</h3>
+        <p class="hit">O único multi-usuário de verdade e o único que criptografa credencial em repouso.</p>
+        <p>Chaves por pessoa, LDAP, quota individual, cartões de crédito de uso. Também o de maior risco de ToS.</p>
+      </div>
+      <div class="card">
+        <h3>CliGate</h3>
+        <p class="hit">Vai muito além de proxy: agente residente com memória, tarefas agendadas e canais de chat.</p>
+        <p>API de gestão sem nenhuma autenticação, e documentação profunda só em chinês.</p>
+      </div>
+      <div class="card">
+        <h3>ccflare</h3>
+        <p class="hit">Nada de único — mantido na matriz como referência histórica.</p>
+        <p>Abandonado desde abril de 2026, com 21 CVEs de dependência sem patch e API sem autenticação.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">04</span>Onde estão os buracos</h2>
+    <p class="lede">Recursos que nenhum dos dez oferece — é aqui que estaria o valor de construir alguma coisa.</p>
+    <ul>
+      <li><strong>Seletor de conta no VSCode integrado a um rotacionador.</strong> As seis extensões que existem no Marketplace trocam credencial por conta própria; nenhuma conversa com claude-swap, caam ou teamclaude.</li>
+      <li><strong>Sugerir a troca em vez de executá-la.</strong> Todos são manuais ou automáticos totais. Ninguém diz “a conta A está em 88%, quer trocar?” — que é justamente o desenho de menor risco.</li>
+      <li><strong>Vínculo por diretório num projeto que também rotacione bem.</strong> Quem tem vínculo por pasta é fraco em rotação, e vice-versa.</li>
+      <li><strong>Criptografia local de credencial.</strong> Só o CRS faz, e ele é o de perfil de risco mais alto pelos outros motivos. Os outros nove deixam token OAuth em texto puro no disco.</li>
+      <li><strong>Cache de prompt sobrevivendo à troca de conta.</strong> Impossível — o cache é escopado à organização. Todos só mitigam evitando trocar.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="num">05</span>Leitura rápida</h2>
+    <div class="scroller" tabindex="0">
+      <table class="plain">
+        <thead>
+          <tr>
+            <th class="rowhead">Se o que você quer é…</th>
+            <th>Use</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="rowhead">Nunca mais parar para logar, com troca manual e rotação opcional</td><td><strong>claude-swap</strong></td></tr>
+          <tr><td class="rowhead">Várias contas rodando ao mesmo tempo, compartilhando shell, git e ssh</td><td><strong>caam</strong> — lembrando que ele não renova token da Claude</td></tr>
+          <tr><td class="rowhead">O mais simples possível, com a conta seguindo a pasta do projeto</td><td><strong>claude-code-profiles</strong></td></tr>
+          <tr><td class="rowhead">Failover invisível para sessão viva, muitos provedores, dashboard</td><td><strong>better-ccflare</strong></td></tr>
+          <tr><td class="rowhead">Proxy enxuto, sem dependências, com quota por modelo</td><td><strong>teamclaude</strong></td></tr>
+          <tr><td class="rowhead">Compartilhar assinaturas com um time, com quota por pessoa</td><td><strong>CRS</strong> — maior risco de ToS do conjunto</td></tr>
+          <tr><td class="rowhead">Alternar entre muitos provedores e CLIs diferentes</td><td><strong>ccs</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    Dados de 04/08/2026, colhidos por leitura direta de README, docs internas e superfície de CLI/API de cada repositório.
+    Manutenção classificada por cadência de commits, PRs mergeados e tempo de resposta do mantenedor.
+  </footer>
+
+</div>

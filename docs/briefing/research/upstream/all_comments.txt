@@ -1,0 +1,453 @@
+---comment on 8 @brendandebeasi 2026-05-06T04:29:57Z:
+Note on behavior: When testing this on an active gateway, I noticed that inactive accounts might show a usage percentage without a corresponding reset time. This is expected behavior: if the reset time has already passed, TeamClaude clears the timestamp, but the usage percentage remains "frozen" at its last known value until that account is actually used again to fetch fresh headers from Anthropic.
+---comment on 8 @brendandebeasi 2026-05-06T04:31:13Z:
+Here is an example of what the new output looks like when tested on a live gateway:
+
+```text
+Active account: E1
+Switch at:      98% usage
+
+E1 (oauth) *
+    Status:   active
+    Session:  21.0% (resets in 4h14m)    Weekly: 38.0% (resets in 1d7h)
+    Total:    1069291 tokens, 319 requests
+
+E2 (oauth)
+    Status:   active
+    Session:  22.0% (resets in 3h24m)    Weekly: 98.0%
+    Total:    865559 tokens, 2364 requests
+```
+---comment on 9 @teocns 2026-05-06T20:30:29Z:
+Good catch @benBeideman - how did you happen to pick up on that, out of curiosity?
+---comment on 9 @benBeideman 2026-05-06T22:06:53Z:
+> Good catch [@benBeideman](https://github.com/benBeideman) - how did you happen to pick up on that, out of curiosity?
+
+Honestly nothing fancy. Habit of reviewing the source before npm install on anything I haven't installed before. The README commit that swapped all the download links to a raw ZIP in /screenshots/ was the obvious tell. Not normally where you put a binary in a legit repo. The rest fell out from there.
+---comment on 9 @teocns 2026-05-06T22:26:04Z:
+Let me rephrase the question 😄 
+how did you happen to come across that repository? was coincidental, via some `gh repos search claude-mem` kind of lookup, or something else?
+---comment on 7 @taciturnaxolotl 2026-05-24T03:10:35Z:
+wait thats possible???
+---comment on 12 @brendandebeasi 2026-05-28T00:50:24Z:
+Closing this in favor of focused, individually reviewable PRs. See #18 for the full map and suggested merge order. The changes here are now split across #14 → #15 → #16 → #17 (multi-account stack) and #13 (independent 429 failover fix). Apologies for the original bundle — the split should make it much clearer what each change does and why.
+---comment on 22 @jphein 2026-06-09T16:53:22Z:
+Closing — this fix is for my own fork only, not intended for upstream.
+---comment on 18 @camjac251 2026-06-10T19:00:25Z:
+Hey, noticed your fork isn't available anymore. Is this something you use still, could it be restored?
+---comment on 2 @MagicalTux 2026-06-18T08:34:25Z:
+Thanks for this, and apologies for the slow turnaround. We're going to take a different route, so closing this PR — but the Sonnet-bar idea (#1) is still on the table.
+
+The blocker is a design constraint: **TeamClaude is passive-only — it never originates calls to the Anthropic API, it only observes the traffic Claude Code sends through the proxy.** This PR adds a 60s `fetchUsage` poll of `/api/oauth/usage`, which crosses that line. It also refreshes the rotation-driving `unified5h`/`unified7d` quota from that endpoint, which changes switching behavior, whereas #1 asked for a view-only addition.
+
+The Sonnet 7-day bucket isn't present in the `anthropic-ratelimit-unified-*` response headers we already read passively — it only lives in the `/api/oauth/usage` JSON. So the path forward is to capture `seven_day_sonnet` **passively** if/when it appears in observed traffic (a Sonnet rate-limit header, or a usage response that Claude Code itself routes through the proxy), and render the bar only when present — a true no-op otherwise.
+
+The normalization helpers here (`normalizeUsageBucket`, the bucket field handling) are useful reference for that passive parsing. Much appreciated.
+---comment on 1 @MagicalTux 2026-06-18T08:34:36Z:
+Status: we want this, but it has to fit TeamClaude's **passive-only** design — the proxy never calls the Anthropic API itself, it only learns quota from the traffic Claude Code already sends through it.
+
+The Sonnet 7-day bucket (`seven_day_sonnet`) isn't in the `anthropic-ratelimit-unified-*` response headers we read today; it's only in the `/api/oauth/usage` JSON. So before implementing, we need to confirm a passive source actually carries it. (PR #2 was closed because it actively polled the usage endpoint.)
+
+**What would help:** capture a normal session with `teamclaude server --log-to <dir>` and check the logged responses for:
+1. any rate-limit header containing `sonnet` (e.g. a `anthropic-ratelimit-unified-7d-sonnet-*` variant) on `/v1/messages` responses, and/or
+2. whether Claude Code ever issues a `/api/oauth/usage` request through the proxy (whose body we could read passively).
+
+Whichever of those exists, we'll wire up passively and show the bar only when the data is present (a no-op for accounts without that bucket).
+---comment on 4 @MagicalTux 2026-06-18T08:45:07Z:
+Thanks for this — both ideas were good. Superseding it with two focused changes rather than merging directly, since the branch predates a lot of churn (org-aware accounts, rotation priority) and is conflicting.
+
+- **Quota persistence** → reimplemented in #30. Same goal, but the runtime quota is written to a separate `teamclaude.state.json` sibling rather than a `savedQuota` blob in `config.json`, so the hand-editable config stays clean and isn't rewritten every 60s. State is keyed by account identity and stale windows are discarded on restore. You're credited in the PR.
+- **TUI account reorder** → dropped, because rotation order is now controlled by the `priority` command/field (#28). The reorder save path here also used the pre-org-aware identity matching, which would mis-handle one email across multiple orgs.
+
+Really appreciate the contribution.
+---comment on 5 @MagicalTux 2026-06-18T08:49:32Z:
+Fixed by #25 (merged). The root cause was the 429 retry path never incrementing the retry counter, so a persistently-throttled upstream looped on the same account forever and eventually reported "All N accounts exhausted" without ever really retrying.
+
+#25 bounds the retries, clamps `Retry-After` to a sane window, and then throttles the account and re-dispatches once retries are exhausted — so auto-retry now terminates correctly. Note the underlying "Server is temporarily limiting requests (not your usage limit)" throttle is keyed on the proxy's outbound IP, so it affects all accounts at once; backing off (what #25 does) is the right behavior rather than switching accounts.
+
+Please reopen if you still see it on the current version.
+---comment on 19 @MagicalTux 2026-06-18T08:55:08Z:
+I'm not sure the web dashboard adds much compared to the TUI, do you have a rationale for adding it?
+---comment on 10 @MagicalTux 2026-06-18T09:07:59Z:
+Thanks for this — the analysis (PATH-prepended dir to survive Claude Code's auto-updater, rustup-style env files, multi-shell rc handling) is excellent and was the reference for the direction we took.
+
+We've gone with a lighter approach in #33 for the common "route `claude` when I type it" case:
+- `teamclaude run` now probes the proxy and falls back to launching `claude` directly when it's down (so the routing logic lives in one place).
+- `teamclaude alias` prints `alias claude='teamclaude run --'` (or `--install` into the shell rc).
+
+The trade-off vs this PR: an interactive-shell alias doesn't intercept `claude` spawned by editors/scripts the way the PATH shim does — but it's ~110 lines vs ~340, shadows no binary, edits one reversible line per rc, and is a no-op for anyone who doesn't opt in. For users who specifically need editor/script interception, the PATH-shim approach here is still the right tool, and we may revisit it.
+
+Really appreciate the thorough write-up and implementation.
+---comment on 18 @MagicalTux 2026-06-18T09:24:07Z:
+Closing this out — every track in the stack has now been either delivered or consciously declined. Huge thanks to @brendandebeasi for the fork and for splitting it into reviewable pieces; the analysis shaped all of this.
+
+**Delivered (re-implemented against current `master`, with tests):**
+- **#15 — org-aware account identity** → done in #28. Accounts are keyed by (account UUID + organization), so one email can hold multiple org accounts; names disambiguate as `email (Org)`.
+- **#17 — org-aware removal + per-account rotation priority** → done in #28, plus a priority *preemption* refinement in #29 (a higher-priority account preempts a healthy current one; sticky within a tier).
+- **#14 — headless mode + reload** → done in #35: `teamclaude server --headless` and a local `POST /teamclaude/reload` control endpoint, with CLI commands auto-notifying a running server.
+
+**Declined — incompatible with TeamClaude's passive-only design** (the proxy never calls the Anthropic API itself; it only learns from traffic flowing through it):
+- **#13 — 429 account-failover.** The transient \"Server is temporarily limiting requests (not your usage limit)\" throttle is keyed on the proxy's **outbound IP**, not the account, so failing over to another account doesn't help — every account shares the IP. The merged #25 instead bounds retries and backs off, which is the correct behavior for an IP-based throttle.
+- **#14's background quota prober** and **#16 (usage-endpoint quota, error auto-heal via prober, probe-on-add).** These all actively poll Anthropic on a timer to refresh idle-account quota. That crosses the passive-only line, so they were left out. (#16's spirit is partially covered passively: re-enabling an account now clears a stuck error — see #32.)
+
+Net result: multi-org accounts, rotation priority, enable/disable, quota persistence across restarts, headless + reload, and bounded 429 backoff all shipped. If there's appetite for the prober later, it'd need an explicit opt-in given the passive-only stance — happy to discuss in a fresh issue.
+---comment on 37 @MagicalTux 2026-06-18T10:30:15Z:
+Update: per review, MITM is now a **`run` flag** rather than a config option (the PR title/body above predate this — `gh pr edit` is currently blocked by a projects-classic API deprecation).
+
+- Enable per-launch: `teamclaude run --mitm -- <claude args...>` (flag recognized only before `--`).
+- Removed the `useMitmProxy` config field.
+- `teamclaude alias --install --mitm` emits a `run --mitm --` alias for plain `claude`.
+- Server is unchanged — it already always accepts both base-URL and CONNECT clients, so instances with and without `--mitm` share one server.
+
+Full suite 64 passing; verified end-to-end via `curl --cacert` against the built-in `www.example.org` test endpoint.
+---comment on 19 @jphein 2026-06-26T13:59:49Z:
+Probably a silly reason, but I run team Claude as a service for my lan. When made into a systemd service I can no longer use the tui. And also I can view the website via other hosts using the proxy on the lan.
+---comment on 19 @wolph 2026-07-03T10:30:12Z:
+Seems like a very useful addition to me. I was actually considering building something like this myself.
+
+In my case it's because teamclaude runs as a service so I don't have any access to the TUI interface and `teamclaude status` shows very few details (when was it last updated? is probing enabled? how much time till the next probe?)
+---comment on 19 @MagicalTux 2026-07-04T10:57:51Z:
+Closing as stale: this branch conflicts with master and predates substantial changes (e.g. it assumes no automated test suite exists, which is no longer true). Please rebase and open a fresh PR if the responsive dashboard work is still desired.
+---comment on 72 @teocns 2026-07-04T18:15:15Z:
+I think adopting some non-brandable name like `claude-multilogin` won't be an issue given there are thousands of other `claude-<whatever>` repositories. 
+
+---comment on 73 @teocns 2026-07-06T05:42:38Z:
+Closing this: sandbox testing falsified the diagnosis.
+
+I reproduced the failure in Docker (silent packet blackhole via iptables between a pooled client and upstream). Findings:
+
+- Node's fetch pool self-heals after a network drop. New requests reconnect instantly once the network returns, in the same process. No restart needed at the socket layer.
+- Idle pooled sockets are closed by undici after about 4 seconds anyway, so an idle drop leaves nothing to poison.
+- The real "works only after restarting teamclaude" wedge is elsewhere: a 429 burst can put every account into an in-memory rate-limit hold (up to 1 hour). One request can throttle all accounts via failover. Nothing revalidates the hold while it lasts, so teamclaude keeps refusing even when the upstream is healthy again, and a restart "fixes" it only because the hold is not persisted.
+
+A replacement PR with the evidence and the actual fix (probe revalidation for throttled accounts) is coming shortly.
+
+---comment on 83 @iamapfelbaum 2026-07-06T14:10:12Z:
+Closing until the fix is verified end-to-end on a live install — will reopen once confirmed.
+---comment on 83 @iamapfelbaum 2026-07-06T15:08:33Z:
+Verified end-to-end on a live install (3-account rotation): after routing /api/oauth/files/ through relayStream, an image attached from the desktop app arrived in the server-side session as a full base64 image block, and file attachments landed in ~/.claude/uploads/<session>/. Before the patch the same flow silently dropped every attachment.
+---comment on 72 @roderik 2026-07-06T15:40:39Z:
+Or add codex support and make it teamagent?  <- hidden feature request ;)
+---comment on 85 @MagicalTux 2026-07-06T21:20:35Z:
+I've considered doing that, but considering Fable5 is going away today I'm not sure it's worth the effort. I guess we'll see how Anthropic decides to operate Fable past July 7th.
+
+This said, it can be useful for other things too (having Fable with paid access on one account, and run opus/etc on Max accounts for example)
+---comment on 85 @jfarre20 2026-07-06T23:02:32Z:
+I think they said it may come back post jul 7 depending on how overloaded they are. They're expecting to get overloaded with some enterprise agreement that kicks off the 8th, hence the cutoff jul 7, with a chance it will come back once capacity allows.
+---comment on 84 @jfarre20 2026-07-06T23:03:45Z:
+or a way to take multiple requests and span across accounts simultaneously, trying to match prev requests to same account for kv caches?
+---comment on 72 @jfarre20 2026-07-06T23:06:15Z:
+CARL - Code Agent Routing Layer
+---comment on 85 @MagicalTux 2026-07-07T09:37:51Z:
+Implementing this now, will be available in a few hours.
+---comment on 84 @MagicalTux 2026-07-07T09:39:16Z:
+Generally when I have a lot of claudes working, their requests take 2~5 minutes each, which means when an account switchover happens they don't all request at the same time. I'll see to add a storm detection / ramp up.
+---comment on 72 @MagicalTux 2026-07-07T09:39:55Z:
+I like this a lot. CARL. 
+---comment on 85 @MagicalTux 2026-07-07T12:22:59Z:
+Shipped in #86 (on `master`).
+
+Model routing is now **per-model over one shared account pool**: each request is gated and ranked on the quota bucket that governs its family (`fable`→`unified7dFable`, `sonnet`→`unified7dSonnet`, `opus`/other → shared `unified7d`), all still under the shared 5h bucket. So an account whose **Fable** weekly is spent is no longer "all or nothing" — it keeps serving Opus/Sonnet, and selection spends the account whose *governing* weekly resets soonest. This directly covers the "route opus/sonnet to accounts without Fable usage" case, automatically, with no config.
+
+On top of that you can pin models to specific accounts explicitly via a `routes` table (first-match-wins globs → an exclusive set of accounts, optional bucket override):
+
+```json
+"routes": [
+  { "name": "fable", "match": ["*fable*"], "accounts": ["personal-max"] },
+  { "name": "bulk",  "match": ["*opus*","*sonnet*"], "accounts": ["corp-1","corp-2"] }
+]
+```
+
+Manage it via config, `teamclaude route list|add|rm`, or the TUI settings screen → **Manage routing**. `teamclaude status` and the TUI show the routing table (configured + auto-detected routes) and a per-account per-model eligibility line.
+
+Closing as resolved — please reopen if the routing doesn't behave as you expect in practice.
+---comment on 87 @MagicalTux 2026-07-08T01:59:14Z:
+Thanks for this — documenting how rotation interacts with the prompt cache is a genuinely useful addition, and the first two points (context is preserved via transcript resend + `account_uuid` rewrite; the cache is org-scoped so a switch costs a first-turn miss) are spot on.
+
+Closing because the third mitigation conflates two unrelated things: **keep-warm** starts an account's **5-hour session timer**, not its prompt cache — a freshly-rotated account still takes a cache miss on its first turn regardless. The more important point is that TeamClaude is *sticky by default* (it stays on one account and prefers the soonest-expiring weekly quota), so switches — and therefore cache misses — are already rare.
+
+I've folded the accurate version into the README under a new **"Prompt caching across rotation"** section (next to the keep-warm docs). Appreciate you flagging the gap!
+---comment on 98 @MagicalTux 2026-07-12T14:22:16Z:
+Root cause found: `/advisor fable` never sends a Fable request. Claude Code keeps the **executor** model in the top-level `model` field and nests the advisor's model inside the tools array (`tools: [{ "type": "advisor_20260301", "name": "advisor", "model": "claude-fable-5" }]`, plus an `anthropic-beta: advisor-tool-…` header, which we already forward fine).
+
+TeamClaude routes only by the top-level model, so advisor requests were classified as plain executor (e.g. Opus) requests:
+
+- `*fable*` routes/pins never matched;
+- an account with a spent or absent Fable weekly bucket could receive an advisor call it can't serve — upstream fails the sub-inference and Claude Code then disables the advisor for the entire session (the generic "advisor tool is unavailable" message; see anthropics/claude-code#73365 / #75594 for the same symptom);
+- the advisor spent the Fable bucket of whichever account executor-routing picked, invisibly to rotation.
+
+Fix in #99: parse the advisor model from `tools[]` and require the selected account to be eligible for **both** models (advisor family bucket + routes/pins, executor pin winning on conflict), degrading to executor-only routing when no account can serve both.
+---comment on 99 @ma2t 2026-07-13T13:47:24Z:
+Thanks Mark!
+---comment on 95 @SebastienGllmt 2026-07-15T14:56:09Z:
+I've seen quite a few projects achieve something like this by leveraging https://github.com/router-for-me/CLIProxyAPI which maybe is how the `teamclaude run` command would work with this feature
+---comment on 106 @pondzikk 2026-07-15T19:44:57Z:
+Follow-up with the actual root cause, correcting my earlier analysis in this issue.
+
+**The serialization is client-side: Node 26's built-in fetch (undici 8) defaults `allowH2: true`** (`lib/core/connect.js`: `allowH2 = allowH2 != null ? allowH2 : true`). Every upstream request ALPN-negotiates h2 and multiplexes over a **single connection** — `lsof` on the proxy process showed exactly ONE ESTABLISHED socket to api.anthropic.com while ~15 requests were in flight. The origin's per-connection concurrent-stream budget then serializes the whole fleet: with a dozen long-lived SSE completions occupying the stream slots, a trivial request waited 60–223s for response headers (stage-timing instrumentation showed selection/token/admit all <1s; the wait was entirely inside fetch). The same account answered a direct curl from the same machine in 0.95s at the same moment — so this is not an account/rate-limit issue upstream.
+
+Fix that worked for me (fork): route upstream requests through undici's own fetch with an explicit **H1-only** dispatcher — `new Agent({ allowH2: false, connections: 1024, pipelining: 1 })` — passed per-call via the `dispatcher` option (npm undici's `setGlobalDispatcher` does not reach Node's built-in fetch; separate registries). Result under the same live load: 0.3–0.6s TTFB for small requests, 17 parallel connections, heavy-session TTFB 1.5–5s. This reproduces the behavior of N direct Claude Code processes (each with its own connection), which is exactly why direct felt smooth while the proxy choked.
+
+Caveat: this adds undici as a dependency, which conflicts with the project's zero-dependency goal — an alternative may be a minimal https.Agent-based path like the existing sx tunnel code. Happy to send a PR either way.
+
+One more note for anyone measuring this on macOS: `launchctl kickstart -k` does NOT reload `EnvironmentVariables` from the plist — my earlier "dispatcher preload didn't help" data point was invalid because the preload was never actually loaded; `bootout` + `bootstrap` is required.
+---comment on 105 @viiqswim 2026-07-15T23:49:33Z:
+Pushed a follow-up fix. The first version paired tool blocks across the whole body: it kept a `tool_use` as long as a matching `tool_result` existed anywhere. That misses a real case. Anthropic enforces the rule positionally, the result has to be in the immediately following message, and a compaction can *separate* a pair (both blocks survive but other messages slip between them). Whole-body pairing saw the id still present and forwarded the orphan, so the 400 came back.
+
+The sanitizer now checks the true neighbor: a `tool_use` is kept only if the next message answers it, and a `tool_result` only if the message right before it grounds it. Pruning runs to a fixed point because dropping a turn can expose the next orphan, and same-role neighbors are coalesced so roles still alternate. Well-formed bodies still return the same Buffer, so it stays a no-op on the hot path. Added a separated-pair regression test and a cascade test; `npm run lint` and the suite are green. I reproduced the original failure and the fix live against a running proxy.
+---comment on 109 @jrdalpra 2026-07-16T17:45:20Z:
+Small follow-up to the same patch: exposed \`inFlight\` per account in \`getStatus()\` too (one line + a comment), so external monitoring can actually see whether load-shedding is working — otherwise there was no way to observe per-account concurrency from outside the process. Added a test (\`getStatus exposes per-account inFlight\`) alongside the load-shedding tests. Full suite: 274/275 (same pre-existing unrelated \`server-listen-error.test.js\` failure as before).
+---comment on 109 @Devin345458 2026-07-17T14:56:44Z:
+I like the idea. One note though you would need to make sure to lock the session to the same account or you would be losing your cache read savings.
+---comment on 114 @songwunil 2026-07-19T05:38:28Z:
+Closing this PR: it targets the wrong base for the production issue it was meant to fix, and the intended target already contains the fix.
+
+**Wrong base.** This PR was opened against `KarpelesLab/teamclaude:master`, but the deployment that needs the fix tracks the fork `jung-wan-kim/teamclaude` (its own `master`, currently `35f2f9b`, Release 1.2.3). That fork is substantially diverged from KarpelesLab master (ahead 85, behind 77 at time of writing), so this diff cannot be cleanly or meaningfully applied there.
+
+**The fork already fixes this failure class natively.** The failure this PR addresses — a healthy account exists, another is 401/invalid, another carries stale exhausted quota, yet the pool is reported fully exhausted — does not reproduce on the fork's current `master`. Verified by reading the fork's routing end to end and by a focused 11-test regression matrix that passes against the fork's pristine tree with **zero source changes**:
+
+- a healthy account is selected while one peer is `error`/401 and another is over-threshold (unit + live proxy) — the terminal "all accounts exhausted" branch is unreachable while any account is requestable;
+- a stale over-threshold state is retired once fresh usage proves capacity, and an expired window is swept lazily without a probe;
+- `isExhausted` separates real quota exhaustion (`unified-status: rejected`) from a transient under-threshold 429, and an all-authentication-failed pool returns 401 rather than a rate-limit 429;
+- enable/disable/priority changes leave no stale routing eligibility (a disabled account is never revived; a priority change routes immediately);
+- concurrent OAuth refreshes coalesce onto a single in-flight refresh.
+
+The fork implements all of this through its own use-or-lose selection, the `_isAvailable` gate, `isExhausted`-based 429 classification, `computeRetryAfter` (which already folds throttle expiry and every binding quota reset), and `_refreshPromise` single-flight — not through this PR's `getAvailabilitySummary` architecture. Porting that architecture onto the fork would replace working fork-specific code, so no replacement PR is warranted (per "do not manufacture an empty or regressive PR").
+
+**Nothing is destroyed.** The regression matrix is preserved as a branch on the fork (`test/hue-quota-routing-stale-state-proof`), and this PR's branch and diff remain in history. If KarpelesLab's own base still exhibits the collapse this PR fixes, it can be reopened or retargeted for that base on its own merits — this closure is only about it not being the right vehicle for the fork's production issue.
+---comment on 107 @MagicalTux 2026-07-22T04:14:40Z:
+Thanks for asking this directly — it comes up often enough that it's worth a canonical answer. **This is my good-faith understanding as the maintainer, not legal advice.** Anthropic's Terms are theirs to interpret and to change, and only you can decide whether your specific use is acceptable to you. Read the current [Usage Policy / Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) yourself, and if in doubt, ask Anthropic.
+
+## What TeamClaude is (and isn't)
+
+TeamClaude is a **self-hosted local proxy**. You run it on your own machine, it holds *your own* credentials, and it forwards the requests that *your own* Claude Code CLI makes to Anthropic — rotating between the subscriptions you added when one is exhausted. Concretely it is **not**:
+
+- a hosted service, and it does not offer "Claude.ai login" to anyone;
+- an intermediary for other people's credentials — it never routes requests "on behalf of" third parties, only your own traffic through accounts you control;
+- an alternative frontend — the client on the other side is the genuine Claude Code CLI, not a re-implementation.
+
+## Mapping to the text you quoted
+
+> OAuth authentication is intended exclusively for purchasers of Claude Free, Pro, Max, Team, and Enterprise subscription plans and is designed to support ordinary use of Claude Code and other native Anthropic applications.
+
+You are the purchaser of the subscriptions you add, and the traffic is generated by the native Claude Code client. TeamClaude doesn't mint or borrow credentials — it forwards the ones you logged in with.
+
+> Anthropic does not permit third-party developers to offer Claude.ai login or to route requests through Free, Pro, or Max plan credentials on behalf of their users.
+
+As I read it, this clause targets **hosted products that intermediate other users' logins** ("on behalf of *their users*"). TeamClaude has no users but you: it's software you self-host to route *your* traffic with *your* credentials. It doesn't provide login-as-a-service and doesn't act on anyone else's behalf.
+
+## What stays your responsibility
+
+The tool is a pipe; how you use it is on you. The things I'd keep in mind:
+
+1. **Use the genuine Claude Code CLI.** Pointing a third-party frontend (opencode and similar) at Pro/Max OAuth credentials is the pattern Anthropic explicitly restricts — TeamClaude doesn't stop you doing that, but I'd advise against it. Use it with real Claude Code.
+2. **Keep a human in the loop.** The terms expect interactive, human-present use rather than fully unattended automation. Note that two TeamClaude features make background calls on their own — the optional **keep-warm** scheduler and the optional **quota probe** — both are **off by default**; if unattended background calls matter to your reading of the terms, leave them off.
+3. **Only use subscriptions you legitimately purchased.**
+
+## On rotating across multiple subscriptions
+
+This is the part people most want addressed, and there's a first-party precedent worth pointing to: Claude Code's own **`/extra-usage`** flow, when you hit a limit, offers to sign into a *different* account so you can keep working. In other words, "switch to another account you own to get more usage" is a move the native client itself surfaces. TeamClaude automates exactly that switch — the same accounts, the same client — done for you the moment one is exhausted instead of you clicking through it by hand.
+
+I still won't claim Anthropic has explicitly blessed *automated* pooling; they haven't spelled it out, and the terms are theirs to interpret. But the notion that using more than one of your own subscriptions to extend your usage is inherently off-limits is hard to square with the first-party client offering to do the very same thing manually. If the distinction matters to you, weigh it against the current terms — or ask Anthropic directly.
+
+## Bottom line
+
+To the best of my knowledge, using TeamClaude as intended — the real Claude Code CLI, your own subscriptions, a human present — is consistent with Claude Code's Terms. But that's my understanding, not a guarantee, and not legal advice. Enforcement and interpretation are Anthropic's, the terms can change, and the responsibility for your usage is yours.
+
+---comment on 115 @MagicalTux 2026-07-22T04:14:41Z:
+Fair question, and I won't pretend to a guarantee I can't give: account actions are entirely at Anthropic's discretion, so no one but Anthropic can promise you won't be affected.
+
+What I can say about the design: TeamClaude keeps you on the **genuine Claude Code CLI** using **your own subscriptions** — it's a self-hosted proxy that forwards your client's own requests and rotates between your accounts, not a third-party frontend and not a hosted service handling anyone else's credentials. That's the "ordinary use" path rather than the third-party-login pattern Anthropic restricts.
+
+Worth noting on the multi-account angle specifically: Claude Code's own `/extra-usage` flow already offers signing into a *different* account when you hit a limit — so "switch to another account you own for more usage" is something the first-party client itself does. TeamClaude just automates that same switch.
+
+The responsibility for how you use it is ultimately yours. I wrote up the full position — how it maps to the specific ToS language, what stays on you (real CLI, human present, your own subscriptions), and the multi-subscription question — in #107. Worth a read if you want the detailed version.
+
+---comment on 107 @MagicalTux 2026-07-22T04:21:46Z:
+The project's position is now documented canonically in the README's [Compliance & Terms of Service](https://github.com/KarpelesLab/teamclaude#compliance--terms-of-service) section (added in #119). Closing — feel free to reopen if anything there needs clarifying.
+---comment on 115 @MagicalTux 2026-07-22T04:21:48Z:
+Answered above, with the full position in #107 and the README's [Compliance & Terms of Service](https://github.com/KarpelesLab/teamclaude#compliance--terms-of-service) section. Closing — reopen if you have follow-ups.
+---comment on 109 @MagicalTux 2026-07-22T06:09:01Z:
+Claude Code passes session IDs in headers, that could be used to keep sessions sticky to a given claude code account
+---comment on 108 @MagicalTux 2026-07-22T06:18:26Z:
+Good question — yes, you can point any tool that spawns `claude` at the proxy without going through `teamclaude run`. `run` doesn't do anything magic; it just sets environment variables and then launches `claude`. There are two modes, and the difference matters for exactly the case you mentioned (the Claude Design MCP).
+
+## What `teamclaude run` actually sets
+
+**Base-URL mode** (`--no-mitm`) — the minimal case:
+
+```sh
+export ANTHROPIC_BASE_URL=http://localhost:3456
+```
+
+That's it. `claude` keeps its own OAuth token; the proxy accepts it from loopback and rotates the *upstream* account. **No `ANTHROPIC_API_KEY` needed** for a loopback client — localhost is exempt from the proxy's key gate, and setting the key would actually push Claude Code out of subscription mode (losing full model access).
+
+**MITM forward-proxy mode** (the default since 1.1.0) — routes *all* of claude's traffic through the proxy, so even **hardcoded `https://api.anthropic.com` endpoints that ignore `ANTHROPIC_BASE_URL`** get intercepted. This is the one that matters for the **Claude Design MCP**, which uses a hardcoded URL:
+
+```sh
+export HTTPS_PROXY=http://127.0.0.1:3456
+export HTTP_PROXY=http://127.0.0.1:3456
+export NO_PROXY=localhost,127.0.0.1,::1
+export NODE_EXTRA_CA_CERTS=/path/to/teamclaude-ca.pem   # claude trusts our MITM leaf
+```
+
+So: if all you use is the base-URL, `ANTHROPIC_BASE_URL` alone is fine. If you want the design MCP (and anything else with a hardcoded endpoint) covered, you need MITM mode with the CA cert.
+
+## Easiest way — `teamclaude env`
+
+Rather than hand-assembling those, `teamclaude env` prints the exact export lines (MITM by default, `--no-mitm` for base-URL), designed to be `eval`'d:
+
+```sh
+eval "$(teamclaude env)"            # MITM: HTTPS_PROXY + NODE_EXTRA_CA_CERTS
+eval "$(teamclaude env --no-mitm)"  # base-URL only
+```
+
+Only the export lines go to stdout (so `eval` is clean); a summary and hints go to stderr.
+
+## For agent multiplexers (herdr, agent-of-empires, ACP-based, …)
+
+Run `eval "$(teamclaude env)"` **in the process/shell that launches the multiplexer**, before you start it. Every `claude` it spawns inherits the env and routes through the proxy — including MITM interception. No per-tool integration needed.
+
+One trade-off to be aware of: the proxy up/down guard you noticed lives in `teamclaude run` (it refuses to launch and bypass the proxy if the server is down). When you export the env yourself, that guard isn't in the path — so **start the server first** (`teamclaude server`, or `teamclaude server --headless` for backgrounding) before the multiplexer. If the proxy is down, those `claude` instances would fail to connect (MITM) rather than silently bypass, which is usually what you want anyway.
+
+That's the whole picture — happy to clarify any part.
+
+---comment on 108 @MagicalTux 2026-07-22T07:44:34Z:
+Shipped an enhanced `teamclaude env` (MITM by default, `--no-mitm` for base-URL, eval-safe) to make this a one-liner — see the answer above. Closing as resolved; reopen if the multiplexer setup needs more.
+---comment on 124 @MagicalTux 2026-07-22T09:56:01Z:
+Closing per maintainer call: in practice everything proxied is HTTPS (handled by the CONNECT tunnel), so plain-HTTP forward proxying isn't a real use case and isn't worth the added surface. The only residual is that an absolute-form plain-HTTP request returns a misleading "accounts exhausted" 429 — a rare, clear-fail footgun, not a hang. Easy to reopen if that ever comes up.
+---comment on 104 @MagicalTux 2026-07-22T12:35:42Z:
+Thanks — the refresh-token error is the whole story here. `invalid_grant` / "Refresh token not found or invalid" means that account's refresh token is no longer valid (revoked, or invalidated by a plan/account migration). teamclaude marks such an account **`error`** and **drops it from rotation** — so you effectively have only **one** usable account, which is exactly why it "only works on the base account" and won't switch (a manual switch can't pick an errored account either).
+
+**Fix:** re-login that account to refresh its credentials —
+
+```
+teamclaude login
+```
+
+and sign into the *same* account again (it updates the existing entry). Once it shows healthy (not red/`error` in the TUI), you'll have two accounts to rotate across.
+
+Two more things that might be in play:
+
+- **Rotation is quota-driven, by design.** teamclaude keeps using one account until it nears its 5h/weekly limit (`switchThreshold`, default 98%), *then* switches — it doesn't hop accounts every request (that would throw away prompt-cache savings). So "it doesn't switch" is usually normal until the active account is nearly spent.
+- **Make sure Claude Code is actually routed through teamclaude.** When you use Claude Code, do requests show up in teamclaude's activity log? If not, `claude` is talking to Anthropic directly (its own login). Route it with `teamclaude run`, or by setting `ANTHROPIC_BASE_URL=http://localhost:<port>` in the shell that launches `claude`.
+
+If re-login doesn't sort it, let me know **how you launch `claude`** (`teamclaude run`, `ANTHROPIC_BASE_URL`, or the alias) and whether requests appear in the activity log.
+
+---comment on 130 @jfarre20 2026-07-22T22:05:36Z:
+rather than typing in all this stuff would a picker be better, you can check/uncheck accounts that are already loaded, etc. 
+---comment on 104 @MagicalTux 2026-07-27T19:18:25Z:
+Closing as answered — the `invalid_grant` / "Refresh token not found or invalid" error was the whole cause.
+
+When an account's refresh token is rejected, teamclaude marks it `error` and drops it from rotation. With two accounts configured and one errored, there is exactly one usable account left, which is why traffic never moved and why a manual switch wouldn't take either — an errored account can't be selected.
+
+Re-login fixes it:
+
+```
+teamclaude login
+```
+
+Sign into the *same* account again; it updates the existing entry rather than adding a second one. Once it's no longer red in the TUI you'll have two accounts to rotate across.
+
+No follow-up in a while, so closing — comment here if re-login doesn't sort it and I'll reopen.
+---comment on 111 @MagicalTux 2026-07-27T19:18:40Z:
+Thanks for building this, and for the credit in `LICENSE`/`NOTICE` — that's the right way to do it and it's appreciated.
+
+A Rust binary is a genuine advantage for the single-user case: no Node runtime to install, fast start, easy to drop onto a box. And you picked a sensible subset — quota-based rotation with Fable-aware routing, MITM plus base-URL modes, and OAuth refresh are most of what makes this useful day to day. Sharing the config format is a good call too; it means people can try `tcr` without rewriting anything.
+
+One thing worth flagging for anyone who finds this later: these are independent codebases and behaviour will drift. The 429 path in particular is where most of the recent work here has gone — the two kinds of 429 (a spent quota bucket vs. a transient throttle) need opposite responses, and getting that wrong burns through every account on what was only a momentary throttle. Worth a look if you haven't split them already.
+
+Closing since there's nothing to action in this repo, but the link stays here for anyone after a Rust option. Good luck with it.
+---comment on 137 @MagicalTux 2026-07-27T19:19:27Z:
+Thanks — this is a well-argued issue, and the shape you propose is sound: one bounded hop, skipping accounts already inside a `pausedUntil` window, falling through to the existing inline absorb when there's nowhere healthy to go, non-pinned only, config-gated. Your point about `pauseAccount()` already handling the thundering-herd half independently of rotation is correct and is the strongest part of the argument.
+
+Before I take a PR, one empirical question that decides whether this helps at all: **are you certain the throttle is scoped per account rather than per egress IP?**
+
+I don't think anything here establishes that yet:
+
+- The mock repro can't answer it by construction. Two mock upstreams behind per-account `upstream` overrides are two different servers, so the 429 is account-scoped *because you built it that way*. It proves the code path never touches B — which I agree it doesn't — but not that a real B would have answered.
+- The real-account test says "a forced hard 429 on the active account". How was it forced? If it was forced by pointing A at the mock, that's the same construction. If you genuinely drove a real account into a per-minute throttle against `api.anthropic.com` and B then served the request, that's the datum I'm after and it settles this.
+
+Why it matters: this class of 429 (the "temporarily limiting requests, not your usage limit" one) has behaved as if keyed on the requesting IP rather than the account — all accounts share the proxy's egress IP, so hopping to B sends from the same IP and gets throttled too. That's a large part of the #84 rationale. I want to be straight that I no longer treat it as settled — it was last confirmed here in June and upstream may well have changed — which is exactly why I'd rather have a measurement than either of us reasoning from priors.
+
+The cheap decisive test, using a feature that's already there: with your patch **off**, wait until A is throttled, then immediately send a pinned request to B against the real upstream —
+
+```
+curl -s -o /dev/null -w '%{http_code}\n' \
+  http://localhost:3456/tc-acct/<B>/v1/messages -H 'content-type: application/json' -d '...'
+```
+
+`/tc-acct/` bypasses rotation entirely, so this asks the question directly: 200 means account-scoped and your change is exactly right; 429 means IP-scoped and failing over just spends a second account's turn to get the same answer.
+
+If it comes back IP-scoped, the lever is a different egress rather than a different account — that's what the sx.org proxy mode is for, and its "on 429 only" setting already does the retry-from-a-fresh-IP hop. Worth knowing that failing over and switching egress are answers to two different failures.
+
+Either way I'm happy to take the PR — with `failoverOnRateLimit` defaulting to **off**, since if the limit does turn out to be IP-scoped the default would otherwise burn through the fleet on a momentary throttle, which is the failure #84 was written to stop. If your measurement says account-scoped, I'll happily revisit the default.
+---comment on 134 @MagicalTux 2026-07-27T19:24:58Z:
+Thanks for the report. I haven't been able to confirm this, so I'd like to narrow it down with you rather than guess.
+
+### What I checked
+
+On a MacBook Pro with the proxy running, no `node` process holds a power assertion, and nothing in the log window shows sleep being prevented or failing. The assertions that were present all came from ordinary macOS sources unrelated to this project.
+
+I also checked the source: teamclaude contains no power-management code at all — no `caffeinate`, no `IOPMAssertion`, nothing that could take an assertion deliberately. Node doesn't take one on its own either, and neither a listening socket nor a repeating timer blocks idle sleep on macOS.
+
+That isn't proof it never happens on your machine — just that there's no obvious mechanism, and I can't reproduce it.
+
+### How to tell whether teamclaude is the cause
+
+Two commands, with the proxy running:
+
+```
+pmset -g assertions
+pmset -g log | grep -iE 'node|teamclaude'
+```
+
+Reading them:
+
+- **A `node` PID in the "Listed by owning process" section** → teamclaude really is holding an assertion, and the assertion *type* tells us the mechanism. This is the finding that would confirm the issue.
+- **No `node` PID, but something else there** → that's your sleep blocker, and teamclaude is coincidental. Worth checking first. Handoff (Apple Continuity, via `sharingd`) is a common one — it blocks idle sleep continuously and is on by default. Backup, sync and media apps are others.
+- **Nothing at all, yet the Mac still won't sleep** → it isn't an assertion, so we'd look at settings instead: `pmset -g custom | grep -iE '^ *sleep|disablesleep'`.
+
+The second command matters because a snapshot can miss a **transient** assertion. `pmset -g log` records every create/release with the owning PID, so it catches something held only while a request is in flight.
+
+One control to make a negative meaningful: check the Mac actually *tried* to sleep during the log window —
+
+```
+pmset -g log | grep -iE 'Entering Sleep|Wake from' | tail -20
+```
+
+If that's empty, "nothing prevented sleep" only means nothing attempted it, and proves nothing either way.
+
+### What would help
+
+The output of those commands, plus:
+
+- how you run it — `teamclaude server`, `--headless`, or under launchd?
+- do you have `holdSeconds` set? It deliberately holds a client connection open and polls while accounts are exhausted, which is the longest-lived thing the proxy does.
+- keep-warm or the quota probe enabled? Both are off by default and are the only periodic *network* activity.
+
+A quick A/B that would tell us a lot: run with `--headless` for a while. The TUI redraws every 2s; headless drops that entirely. If sleep works headless but not with the TUI, that points somewhere specific.
+---comment on 72 @vanseed 2026-07-28T02:22:17Z:
+Claude-LB，Simple and clear
+---comment on 72 @teocns 2026-07-28T06:18:33Z:
+Another brilliant one `claude-multiauth` since `multilogin` can conflict with https://multilogin.com/
+
+
+---comment on 95 @DIodide 2026-08-03T02:36:32Z:
+> I've seen quite a few projects achieve something like this by leveraging https://github.com/router-for-me/CLIProxyAPI which maybe is how the `teamclaude run` command would work with this feature
+
+Creating an adapter using CLIProxyAPI verbatim
+---comment on 154 @MagicalTux 2026-08-04T16:42:45Z:
+Thanks for this — the engineering quality here is not in question. Differential-testing the translators against CLIProxyAPI, then mutation-testing the corpus when both passed first try and finding three real gaps, is a more rigorous validation story than most of this repo has. The four issues you found only by running a live session (the missing `content-type` on Codex SSE especially) are exactly the kind of thing fixtures structurally cannot catch, and calling that out is appreciated.
+
+I am not merging it yet, and I want to be straight about why rather than leave it sitting silently.
+
+This overlaps #95, which is my own in-progress multi-provider work, and the two take genuinely different architectures. #95 routes by host through MITM with one `AccountManager` per provider behind a router; this PR translates at `/v1/messages` and keeps a single pool. Both are defensible. They are not composable, so this is a design decision about where the provider seam belongs in this codebase, and that call is mine to make rather than something to settle by merge order.
+
+The client-id point you raised in "Known limits" is the other half of it, and I am glad you surfaced it instead of burying it. It deserves a deliberate answer, not an implicit one.
+
+So: leaving this open pending my architectural review against #95. Nothing is being asked of you right now — please do not rebase on my account. If I go with your approach, I would rather work from this branch than reimplement it. Two things I would likely take regardless of which way that lands:
+
+- the observability commit (serving account + resolved model per session, exposed on `/teamclaude/status` and in the TUI) — you are right that `modelMap` has this blind spot for DeepSeek and GLM today, and it stands alone
+- `blockedModels` filtering the `/v1/models` listing, for the same reason: advertising a model the proxy will 400 on is a bug independent of Codex
+
+If you want to split either out into its own PR, I will review it on its own merits promptly. Otherwise I will come back to this thread once I have worked through the seam question.

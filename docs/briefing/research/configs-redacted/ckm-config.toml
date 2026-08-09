@@ -1,0 +1,8 @@
+{
+  "lb_strategy": "session",
+  "client_id": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+  "retry_attempts": 3,
+  "retry_delay_ms": 1000,
+  "retry_backoff": 2,
+  "session_duration_ms": 18000000
+}

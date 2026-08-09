@@ -1,0 +1,48 @@
+{
+  "quota": [
+    {
+      "accountUuid": "00000000-0000-4000-8000-0000000000a1",
+      "orgUuid": "00000000-0000-4000-8000-0000000000a2",
+      "orgName": "account-a@example.invalid's Organization",
+      "name": "account-a@example.invalid",
+      "quota": {
+        "unified5h": 0.36,
+        "unified7d": 0.82,
+        "unified7dSonnet": null,
+        "unified7dFable": null,
+        "unified5hReset": 1785880200000,
+        "unified7dReset": 1786003200000,
+        "unified7dSonnetReset": null,
+        "unified7dFableReset": null,
+        "unifiedStatus": "allowed_warning",
+        "tokensLimit": null,
+        "tokensRemaining": null,
+        "requestsLimit": null,
+        "requestsRemaining": null,
+        "resetsAt": null
+      }
+    },
+    {
+      "accountUuid": "00000000-0000-4000-8000-0000000000b1",
+      "orgUuid": "00000000-0000-4000-8000-0000000000b2",
+      "orgName": "account-b@example.invalid's Organization",
+      "name": "account-b@example.invalid",
+      "quota": {
+        "unified5h": 0.01,
+        "unified7d": 0.02,
+        "unified7dSonnet": null,
+        "unified7dFable": null,
+        "unified5hReset": 1785887400000,
+        "unified7dReset": 1786284000000,
+        "unified7dSonnetReset": null,
+        "unified7dFableReset": null,
+        "unifiedStatus": "allowed",
+        "tokensLimit": null,
+        "tokensRemaining": null,
+        "requestsLimit": null,
+        "requestsRemaining": null,
+        "resetsAt": null
+      }
+    }
+  ]
+}

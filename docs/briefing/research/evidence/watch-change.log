@@ -1,0 +1,12 @@
+Observando /tmp/claude-1000/-home-otaku-Projetos-Pessoais-vibe-proxy-v0---vibe-proxy/c4edfc9e-1033-438b-839f-39ee87010eb3/scratchpad/fake-claude/.credentials.json
+Intervalo de 1s · Ctrl+C para sair · nenhum segredo é impresso
+
+15:34:33  conta: account-a@example.invalid  ·  org: account-a@example.invalid's Organization
+15:34:33  token expira em: 17:34:33 (faltam 2h00m)   ·   sessões IDE abertas: 1
+
+— aguardando mudanças —
+
+15:34:35  .credentials.json mudou
+15:34:35     mesma conta — provavelmente renovação de token
+15:34:35     token expira em: 20:34:35 (faltam 5h00m)   ·   sessões IDE: 1
+

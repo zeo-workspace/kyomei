@@ -1,0 +1,37 @@
+{
+  "proxy": {
+    "port": 3456,
+    "apiKey": "tc-xBRQtEEVJ…REDACTED…(35 chars)"
+  },
+  "upstream": "https://api.anthropic.com",
+  "switchThreshold": 0.98,
+  "holdSeconds": 0,
+  "distributeSessions": false,
+  "eventLogging": "hide",
+  "blockedModels": [],
+  "accounts": [
+    {
+      "name": "account-a@example.invalid",
+      "type": "oauth",
+      "source": "import",
+      "accountUuid": "00000000-0000-4000-8000-0000000000a1",
+      "orgUuid": "00000000-0000-4000-8000-0000000000a2",
+      "orgName": "account-a@example.invalid's Organization",
+      "accessToken": "sk-ant-oat01…REDACTED…(108 chars)",
+      "refreshToken": "sk-ant-ort01…REDACTED…(108 chars)",
+      "expiresAt": 1785898929449
+    },
+    {
+      "name": "account-b@example.invalid",
+      "type": "oauth",
+      "source": "import",
+      "accountUuid": "00000000-0000-4000-8000-0000000000b1",
+      "orgUuid": "00000000-0000-4000-8000-0000000000b2",
+      "orgName": "account-b@example.invalid's Organization",
+      "accessToken": "sk-ant-oat01…REDACTED…(108 chars)",
+      "refreshToken": "sk-ant-ort01…REDACTED…(108 chars)",
+      "expiresAt": 1785898401734
+    }
+  ],
+  "sessionAffinity": true
+}

@@ -1,0 +1,68 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit",
+      "Write",
+      "Bash",
+      "Read",
+      "Agent",
+      "Glob",
+      "Grep",
+      "Bash(playwright-cli:*)"
+    ]
+  },
+  "enabledPlugins": {
+    "bentoo-dev@bentoo-dev": true,
+    "skill-creator@claude-plugins-official": true,
+    "figma@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "epic@lucascouts": true,
+    "claude-md-management@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": true,
+    "cloudflare@cloudflare": true,
+    "chrome-devtools-mcp@claude-plugins-official": true,
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "resend@claude-plugins-official": true
+  },
+  "extraKnownMarketplaces": {
+    "tech-advisory-board": {
+      "source": {
+        "source": "github",
+        "repo": "lucascouts/tech-advisory-board"
+      }
+    },
+    "lucascouts": {
+      "source": {
+        "source": "github",
+        "repo": "lucascouts/epic"
+      }
+    },
+    "bentoo-dev": {
+      "source": {
+        "source": "github",
+        "repo": "obentoo/bentoo-dev"
+      }
+    },
+    "hive-dev": {
+      "source": {
+        "source": "directory",
+        "path": "/home/otaku/Projetos/Pessoais/claude-code/hive"
+      }
+    },
+    "cloudflare": {
+      "source": {
+        "source": "github",
+        "repo": "cloudflare/skills"
+      }
+    }
+  },
+  "language": "portuguese",
+  "tui": "fullscreen",
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "switchModelsOnFlag": true,
+  "effort": "max",
+  "effortLevel": "max"
+}
