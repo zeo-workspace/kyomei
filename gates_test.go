@@ -2,16 +2,19 @@ package kyomei_test
 
 import (
 	"bytes"
+	"context"
 	crand "crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // checkRunningEnv is the recursion marker exported by scripts/check.sh. Stage 4
@@ -580,6 +583,289 @@ func TestGatesHookActivationIsOneDocumentedCommand(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// The clean checkout (C4): R4.4, R4.6
+// ---------------------------------------------------------------------------
+
+// design.md C4: "the runner assumes no warm state. It is validated by running it
+// in a fresh `git clone` of the repository into a temporary directory, not in
+// the working tree."
+//
+// A clone rather than a copy, and the difference is the whole point. A copy of
+// this working tree carries the untracked files, the gitignored artefacts, the
+// warm build cache and the .git/config a new contributor does not have. `git
+// clone` carries committed history and nothing else, which is exactly the state
+// R4.4 is a claim about.
+
+// gateStageNames are the six stages the runner announces, in the order it runs
+// them (docs/overview/03-tecnologia.md section 8).
+//
+// The assertions below read these rather than any tool's output on purpose. The
+// stage list is this repository's contract; the sentences gitleaks and opengrep
+// print are upstream's, and pinning them would turn a version bump into a red
+// gate test.
+var gateStageNames = []string{"go build", "go vet", "staticcheck", "go test -race", "gitleaks", "opengrep"}
+
+// The deliberate boundary violation of R4.6, planted in the clone and nowhere
+// else.
+//
+// BR-4 by filename is the cheapest recipe available and the safest. A file named
+// for an operating system this machine is not is excluded by the toolchain's own
+// build constraints, so it cannot break compilation: the runner therefore fails
+// at the stage that evaluates the boundary rules rather than at stage 1 for a
+// reason nobody asked about. It also exercises the IgnoredGoFiles half of BR-4 --
+// on Linux, go list never reports a _windows.go file under GoFiles -- which is
+// the half a rule reading GoFiles alone would miss.
+const (
+	boundaryViolationDirRel = "internal/vault"
+	boundaryViolationFile   = "vault_windows.go"
+	boundaryViolationSource = "package vault\n"
+)
+
+// boundaryViolationStage is the stage that has to be the one reporting it. R4.6
+// asks only for a non-zero exit, but a non-zero exit that came from somewhere
+// else would satisfy that requirement while proving nothing, so the drill pins
+// the attribution as well.
+const boundaryViolationStage = "go test -race"
+
+// cleanCheckoutBudget bounds one clone drill.
+//
+// Measured on this machine: a full cold-cache run of all six stages inside a
+// fresh clone takes 10.6 s, of which the race build of the standard library is
+// the bulk. This is roughly seventeen times that, and two drills running in
+// sequence still fit inside `go test`'s own 10-minute package timeout -- which
+// is the alternative, and it kills the whole package with no attribution.
+const cleanCheckoutBudget = 3 * time.Minute
+
+// recursionGuardBudget bounds the nested `go test` the guard census performs. It
+// is deliberately short: a guard that stopped working makes that run invoke the
+// gate runner, whose stage 4 is this package again, and the useful failure there
+// is "it did not finish", reported quickly.
+const recursionGuardBudget = 2 * time.Minute
+
+// killedProcessWaitDelay is how long Wait may go on reading the output pipes of
+// a process the budget above killed. Without it, killing the runner would leave
+// Wait blocked on a grandchild -- go, or a test binary -- still holding the write
+// end open, and the timeout would hang instead of reporting.
+const killedProcessWaitDelay = 10 * time.Second
+
+// TestGatesRunnerPassesInAFreshCloneWithAColdCache pins R4.4: the runner
+// completes every gate from the state a new contributor actually starts in -- a
+// clone, an empty build cache, none of this machine's go configuration -- and
+// needs no artefact anybody built earlier.
+//
+// It is the only assertion in this file that runs all six stages for real. The
+// others stub what they are not measuring, deliberately and for attribution;
+// this one may not, because "without requiring a pre-existing artefact" is a
+// claim about the stages themselves.
+func TestGatesRunnerPassesInAFreshCloneWithAColdCache(t *testing.T) {
+	skipWhenInvokedByGateRunner(t)
+	guardWorkingTreeUnchanged(t)
+
+	clone := freshClone(t)
+	cold := newColdEnv(t)
+
+	// "Cold" is measured, not asserted. Without this the test would still pass
+	// against an environment that had quietly handed the run a warm cache, and
+	// R4.4 would be proven by nothing.
+	if n := filesUnder(t, cold.buildCache); n != 0 {
+		t.Fatalf("the build cache %s already holds %d file(s), so the run that follows would "+
+			"not be the cold one R4.4 is about", cold.buildCache, n)
+	}
+
+	// The half of the hook activation git refuses to version, measured here
+	// rather than taken from the documentation: a clone receives
+	// .githooks/pre-push and does NOT receive the core.hooksPath that runs it,
+	// so the hook in a fresh clone is inert until `make hooks`. That is why R4.4
+	// invokes the runner directly, and why the make target exists at all
+	// (TestGatesHookActivationIsOneDocumentedCommand).
+	if got := gitConfigIn(t, clone, hooksPathConfigKey); got != "" {
+		t.Errorf("the fresh clone already carries %s=%q. A clone cannot: the setting lives in "+
+			".git/config. Something copied this machine's configuration into it, and the drill "+
+			"is no longer measuring a fresh checkout", hooksPathConfigKey, got)
+	}
+
+	got := runGateRunnerIn(t, clone, cold.env)
+
+	if got.code != 0 {
+		t.Fatalf("the runner exited %d in a fresh clone with a cold cache, want 0.\n"+
+			"Before reading this as an R4.4 defect, check which stage is named on stderr: the "+
+			"opengrep stage fetches its ruleset from the registry on every run and is not cached, "+
+			"so an outage there fails this drill for a reason that is environmental rather than "+
+			"architectural.\nstdout:\n%s\nstderr:\n%s", got.code, got.stdout, got.stderr)
+	}
+
+	assertEveryStageAnnounced(t, got.stdout)
+
+	// The other end of the cold-cache claim: the run has to have written the
+	// cache it was given. An empty one afterwards would mean the stages were
+	// served from somewhere this test does not control.
+	if n := filesUnder(t, cold.buildCache); n == 0 {
+		t.Errorf("the build cache %s is still empty after the run, so the stages were served "+
+			"from some other cache and the cold one was never the one under test", cold.buildCache)
+	}
+}
+
+// TestGatesRunnerFailsOnABoundaryViolationInAFreshClone pins R4.6: a deliberate
+// boundary violation in the tree makes the runner exit non-zero.
+//
+// The violation is planted in the clone and never in this repository. That is
+// not tidiness: a drill that breaks the working tree to prove the gate reports
+// it is a drill that can leave the breakage behind.
+func TestGatesRunnerFailsOnABoundaryViolationInAFreshClone(t *testing.T) {
+	skipWhenInvokedByGateRunner(t)
+	guardWorkingTreeUnchanged(t)
+
+	clone := freshClone(t)
+	plantBoundaryViolation(t, clone)
+
+	got := runGateRunnerIn(t, clone, newColdEnv(t).env)
+
+	if got.code == 0 {
+		t.Fatalf("the runner exited 0 with %s/%s planted in the clone, want non-zero\nstdout:\n%s\nstderr:\n%s",
+			boundaryViolationDirRel, boundaryViolationFile, got.stdout, got.stderr)
+	}
+
+	// Attribution, because a non-zero exit on its own is not the claim. Three
+	// separate facts have to line up, and each one rules out a different way of
+	// being accidentally right: the failing stage is the one that evaluates the
+	// boundaries, the rule that objected is named, and the file it objected to
+	// is named.
+	if !strings.Contains(got.stderr, boundaryViolationStage) {
+		t.Errorf("stderr does not name %q as the failing stage, so the non-zero exit is not "+
+			"attributable to the boundary check rather than to unrelated breakage\nstderr:\n%s",
+			boundaryViolationStage, got.stderr)
+	}
+	if !strings.Contains(got.combined(), rulePlatformRuntime) {
+		t.Errorf("nothing in the output names the %s rule the plant violates\nstdout:\n%s\nstderr:\n%s",
+			rulePlatformRuntime, got.stdout, got.stderr)
+	}
+	if !strings.Contains(got.combined(), boundaryViolationFile) {
+		t.Errorf("nothing in the output names the planted file %s, so a reader of the failure "+
+			"cannot find what broke\nstdout:\n%s\nstderr:\n%s", boundaryViolationFile, got.stdout, got.stderr)
+	}
+	if !failureRe.MatchString(got.stderr) {
+		t.Errorf("stderr does not report a failure\nstderr:\n%s", got.stderr)
+	}
+}
+
+// guardCensusRunPattern selects every test in this file for the census below.
+const guardCensusRunPattern = "^TestGates"
+
+// guardControlTestName is the gate test the control half of the census runs. It
+// is the cheapest one here -- it reads a file and shells out to nothing -- and
+// its only job is to fail this test if the guard ever starts skipping
+// unconditionally, which would satisfy the census perfectly and disable the
+// entire suite silently.
+//
+// A rename breaks this constant, and that is the intended behaviour: `go test
+// -run` matches nothing then, the PASS never appears, and the test says so.
+const guardControlTestName = "TestGatesSecretScanConfigCarriesNoTestdataException"
+
+// Names of the two clone drills above, as the census reads them back out of `go
+// test -v` output. They are spelled out rather than derived because they are the
+// two that must never run from inside the runner: each one clones the repository
+// and runs all six stages, and stage 4 is this package.
+const (
+	cleanCloneTestName     = "TestGatesRunnerPassesInAFreshCloneWithAColdCache"
+	violationCloneTestName = "TestGatesRunnerFailsOnABoundaryViolationInAFreshClone"
+)
+
+// goTestRunRe and goTestSkipRe read the per-test verdicts out of `go test -v`
+// output. Subtests arrive as "Parent/Child" and are filtered out by the caller:
+// the guard is applied once, at the top of each top-level test.
+var (
+	goTestRunRe  = regexp.MustCompile(`(?m)^=== RUN\s+(\S+)\s*$`)
+	goTestSkipRe = regexp.MustCompile(`(?m)^\s*--- SKIP: (\S+) `)
+)
+
+// markerExportRe recognises the runner exporting the recursion marker. Anchored
+// at `export` so that the paragraphs of the script that merely discuss the
+// variable -- and this file's own const does too -- cannot satisfy it.
+var markerExportRe = regexp.MustCompile(`(?m)^export\s+` + regexp.QuoteMeta(checkRunningEnv) + `=`)
+
+// TestGatesRecursionGuardSkipsWhenTheRunnerIsTheCaller pins the guard that makes
+// every other assertion in this file terminate.
+//
+// The loop it breaks: stage 4 of scripts/check.sh is `go test -race ./...`, which
+// runs this package, several of whose tests invoke scripts/check.sh. The runner
+// exports a marker; every test here skips when it sees it. Deleting either half
+// does not fail a test -- it hangs the machine -- so the guard is the one thing
+// in this file that nothing else would ever catch.
+//
+// It is asserted here, not reimplemented. Three facts, and the second and third
+// are a pair: a census that only proved "everything skipped" would be satisfied
+// by a guard that skips unconditionally, which is the same disaster in the other
+// direction.
+func TestGatesRecursionGuardSkipsWhenTheRunnerIsTheCaller(t *testing.T) {
+	skipWhenInvokedByGateRunner(t)
+	guardWorkingTreeUnchanged(t)
+
+	// 1. The two halves agree on the marker's name. It is a string in a shell
+	//    script and a string in this file, coupled by nothing else, and renaming
+	//    one of them alone is the failure this assertion exists to turn into a
+	//    red test rather than a hung machine.
+	runner, err := os.ReadFile(gateRunnerPath(t))
+	if err != nil {
+		t.Fatalf("reading %s failed: %v", gateRunnerRelPath, err)
+	}
+	if !markerExportRe.MatchString(string(runner)) {
+		t.Fatalf("%s does not export %s. This file skips on that variable and on no other, so "+
+			"the runner's stage 4 would run these tests, which would invoke the runner",
+			gateRunnerRelPath, checkRunningEnv)
+	}
+
+	// 2. With the marker set, every test in this file skips. Measured by
+	//    performing a run and reading its verdicts, because whether a test
+	//    skipped is a fact about a test run and nothing else can answer it.
+	census := runGoTest(t, guardCensusRunPattern, append(os.Environ(), checkRunningEnv+"=1"))
+
+	if census.code != 0 {
+		t.Fatalf("`go test -run %s` exited %d with %s set, want 0: a run in which everything "+
+			"skips is a passing run\nstdout:\n%s\nstderr:\n%s",
+			guardCensusRunPattern, census.code, checkRunningEnv, census.stdout, census.stderr)
+	}
+
+	ran := topLevelTestNames(census.stdout, goTestRunRe)
+	if len(ran) == 0 {
+		t.Fatalf("`go test -run %s` reported no test at all, so the census below would be "+
+			"vacuous\nstdout:\n%s\nstderr:\n%s", guardCensusRunPattern, census.stdout, census.stderr)
+	}
+
+	skipped := make(map[string]bool, len(ran))
+	for _, name := range topLevelTestNames(census.stdout, goTestSkipRe) {
+		skipped[name] = true
+	}
+
+	for _, name := range ran {
+		if !skipped[name] {
+			t.Errorf("%s did not skip with %s set; it would invoke the gate runner from inside "+
+				"the gate runner", name, checkRunningEnv)
+		}
+	}
+
+	// The three that must be in that census whatever else is. t.Name() survives
+	// a rename and proves the census saw this very test; the two drills are the
+	// expensive ones, each of which clones the repository and runs all six
+	// stages.
+	for _, name := range []string{t.Name(), cleanCloneTestName, violationCloneTestName} {
+		if !skipped[name] {
+			t.Errorf("%s is not among the tests that skipped with %s set\nstdout:\n%s",
+				name, checkRunningEnv, census.stdout)
+		}
+	}
+
+	// 3. The control. Without the marker, a gate test runs -- otherwise the
+	//    census above is satisfied by a guard that has switched the suite off.
+	control := runGoTest(t, "^"+guardControlTestName+"$", envWithout(os.Environ(), checkRunningEnv))
+
+	if want := "--- PASS: " + guardControlTestName; !strings.Contains(control.stdout, want) {
+		t.Errorf("`go test` without %s did not report %q, so nothing here shows the guard skips "+
+			"only when the runner is the caller\nstdout:\n%s\nstderr:\n%s",
+			checkRunningEnv, want, control.stdout, control.stderr)
+	}
+}
+
 // skipWhenInvokedByGateRunner is the other half of the recursion guard. Deleting
 // it does not fail a test: it hangs the machine.
 //
@@ -614,46 +900,80 @@ func (r gateRunnerResult) combined() string {
 	return r.stdout + r.stderr
 }
 
-// runGateRunner executes the runner with pathValue as its PATH and nothing else
-// changed.
+// runGateRunner executes this repository's runner with pathValue as its PATH and
+// nothing else changed.
 func runGateRunner(t *testing.T, pathValue string) gateRunnerResult {
 	t.Helper()
 
-	runner := gateRunnerPath(t)
-
-	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(runner)
-	cmd.Dir = moduleRoot(t)
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
 	// os/exec keeps the last occurrence of a duplicated key, so appending
 	// overrides the inherited PATH. The rest of the environment is inherited on
-	// purpose: the go tool needs HOME and its build cache to work at all.
-	cmd.Env = append(os.Environ(), "PATH="+pathValue)
+	// purpose: the go tool needs HOME and its build cache to work at all. The
+	// clone drills are the exception, and they build their environment from
+	// nothing -- see newColdEnv.
+	return runGateRunnerIn(t, moduleRoot(t), append(os.Environ(), "PATH="+pathValue))
+}
+
+// runGateRunnerIn executes the runner belonging to the checkout at root, in that
+// checkout, with env as its entire environment.
+//
+// root is a parameter rather than this module's own directory because R4.4 is
+// about a checkout that is not this one: the runner has to gate the tree it was
+// invoked from, and it resolves that tree from its own location.
+func runGateRunnerIn(t *testing.T, root string, env []string) gateRunnerResult {
+	t.Helper()
+
+	runner := gateRunnerIn(t, root)
+
+	// A budget rather than `go test`'s package timeout: that one kills the
+	// whole package after ten minutes and names no culprit.
+	ctx, cancel := context.WithTimeout(context.Background(), cleanCheckoutBudget)
+	defer cancel()
+
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, runner)
+	cmd.Dir = root
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	cmd.Env = env
+	cmd.WaitDelay = killedProcessWaitDelay
 
 	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("%s did not finish within %s\nstdout:\n%s\nstderr:\n%s",
+			runner, cleanCheckoutBudget, stdout.String(), stderr.String())
+	}
+
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) {
-		t.Fatalf("could not start %s: %v\nPATH=%s\nstderr: %s", runner, err, pathValue, stderr.String())
+		t.Fatalf("could not start %s: %v\nstderr: %s", runner, err, stderr.String())
 	}
 
 	return gateRunnerResult{stdout: stdout.String(), stderr: stderr.String(), code: cmd.ProcessState.ExitCode()}
 }
 
-// gateRunnerPath resolves the runner and asserts it can actually be executed.
-// The executable bit is part of the contract: `make check` runs the file
-// directly, so a runner without it is a runner nobody can invoke.
+// gateRunnerPath resolves this repository's runner.
 func gateRunnerPath(t *testing.T) string {
 	t.Helper()
 
-	p := filepath.Join(moduleRoot(t), filepath.FromSlash(gateRunnerRelPath))
+	return gateRunnerIn(t, moduleRoot(t))
+}
+
+// gateRunnerIn resolves the runner inside the checkout at root and asserts it
+// can actually be executed. The executable bit is part of the contract twice
+// over: `make check` runs the file directly, and a clone that arrived without it
+// is a clone nobody can gate.
+func gateRunnerIn(t *testing.T, root string) string {
+	t.Helper()
+
+	p := filepath.Join(root, filepath.FromSlash(gateRunnerRelPath))
 
 	info, err := os.Stat(p)
 	if err != nil {
-		t.Fatalf("gate runner %s is missing: %v", gateRunnerRelPath, err)
+		t.Fatalf("gate runner %s is missing from %s: %v", gateRunnerRelPath, root, err)
 	}
 	if info.Mode().Perm()&0o111 == 0 {
-		t.Fatalf("gate runner %s is not executable (mode %v)", gateRunnerRelPath, info.Mode().Perm())
+		t.Fatalf("gate runner %s in %s is not executable (mode %v)",
+			gateRunnerRelPath, root, info.Mode().Perm())
 	}
 
 	return p
@@ -1069,12 +1389,21 @@ func remoteRef(t *testing.T, bare, ref string) string {
 func localHead(t *testing.T) string {
 	t.Helper()
 
+	return headOf(t, moduleRoot(t))
+}
+
+// headOf is the commit checked out in the repository at dir. It takes a
+// directory because the clone drills need the same answer about a checkout that
+// is not this one.
+func headOf(t *testing.T, dir string) string {
+	t.Helper()
+
 	cmd := exec.Command("git", "rev-parse", "HEAD")
-	cmd.Dir = moduleRoot(t)
+	cmd.Dir = dir
 
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("resolving the local HEAD failed: %v", err)
+		t.Fatalf("resolving HEAD in %s failed: %v", dir, err)
 	}
 
 	return strings.TrimSpace(string(out))
@@ -1172,4 +1501,274 @@ func buildHookPATH(t *testing.T, omit, failing string) string {
 	}
 
 	return dir
+}
+
+// ---------------------------------------------------------------------------
+// Clean-checkout helpers
+// ---------------------------------------------------------------------------
+
+// freshClone clones this repository into a directory under t.TempDir() and
+// returns the clone's path. t.TempDir() removes it when the test ends, including
+// the read-only objects git writes into .git; measured, not assumed.
+//
+// The directory name carries a space deliberately. This repository's own
+// absolute path has one, and a runner that lost it somewhere would fail here
+// rather than on the next contributor's machine.
+func freshClone(t *testing.T) string {
+	t.Helper()
+
+	dir := filepath.Join(t.TempDir(), "fresh clone")
+
+	// --quiet, because git's progress output is not evidence of anything and
+	// would drown the drill's own. No --depth: a shallow clone is a different
+	// thing from what a contributor gets.
+	out, err := exec.Command("git", "clone", "--quiet", moduleRoot(t), dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("cloning %s into %s failed: %v\n%s", moduleRoot(t), dir, err, out)
+	}
+
+	// The clone is on the commit this working tree is on. Asserted rather than
+	// assumed: a clone that landed somewhere else would gate other code than the
+	// code under test, and would still pass every assertion that follows.
+	if got, want := headOf(t, dir), localHead(t); got != want {
+		t.Fatalf("the clone at %s is on commit %s, want this working tree's HEAD %s", dir, got, want)
+	}
+
+	return dir
+}
+
+// coldEnv is the neutralised environment for one clone drill, together with the
+// build cache it points at, so a test can measure that the cache really was
+// empty when the run began and really was written to by the time it ended.
+type coldEnv struct {
+	env        []string
+	buildCache string
+}
+
+// newColdEnv builds the environment for a run that must not inherit this
+// machine's warm state.
+//
+// It is assembled from nothing rather than filtered out of os.Environ(), because
+// a deny-list only removes the variables somebody thought of.
+//
+// Neutralised, and what each one is for:
+//
+//	GOENV=off       ignore the go env configuration file. This machine has one
+//	                (~/.config/go/env, setting GOPATH), and "no local environment
+//	                file" in R4.4 is precisely about it.
+//	GOCACHE         a fresh, empty build cache. go refuses a relative path here
+//	                outright, which is why the paths below are asserted absolute.
+//	GOMODCACHE      a fresh module cache, so nothing can be served from a warm
+//	                one. This module requires nothing, so it should stay empty.
+//	GOPATH          a fresh one, so nothing the run installs lands in the
+//	                developer's.
+//	GOFLAGS=        empty, so no inherited flag reaches any stage.
+//	GOWORK=off      no workspace file above the clone can redirect resolution.
+//	XDG_CACHE_HOME  fresh: the go build cache is not the only warm cache on a
+//	                machine, and staticcheck keeps its own.
+//
+// Deliberately inherited, named here so the claim is not overstated:
+//
+//	PATH  the toolchain itself. A clean checkout is not an empty machine, and a
+//	      tool missing from PATH is already R4.3's subject.
+//	HOME  gitleaks and opengrep both read configuration under it. opengrep also
+//	      fetches its ruleset from the registry on every run, so that stage is
+//	      not local whatever this function does.
+func newColdEnv(t *testing.T) coldEnv {
+	t.Helper()
+
+	base := t.TempDir()
+	buildCache := filepath.Join(base, "go build cache")
+	modCache := filepath.Join(base, "go mod cache")
+	goPath := filepath.Join(base, "gopath")
+	xdgCache := filepath.Join(base, "xdg cache")
+
+	for _, dir := range []string{buildCache, modCache, goPath, xdgCache} {
+		if !filepath.IsAbs(dir) {
+			t.Fatalf("%s is not absolute; go rejects a relative GOCACHE outright", dir)
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatalf("creating %s failed: %v", dir, err)
+		}
+	}
+
+	return coldEnv{
+		buildCache: buildCache,
+		env: []string{
+			"HOME=" + os.Getenv("HOME"),
+			"PATH=" + os.Getenv("PATH"),
+			"GOENV=off",
+			"GOFLAGS=",
+			"GOWORK=off",
+			"GOCACHE=" + buildCache,
+			"GOMODCACHE=" + modCache,
+			"GOPATH=" + goPath,
+			"XDG_CACHE_HOME=" + xdgCache,
+		},
+	}
+}
+
+// filesUnder counts the regular files under dir. It is how "the cache really was
+// cold" and "the run really used it" are measured instead of asserted.
+func filesUnder(t *testing.T, dir string) int {
+	t.Helper()
+
+	count := 0
+	err := filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type().IsRegular() {
+			count++
+		}
+
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s failed: %v", dir, err)
+	}
+
+	return count
+}
+
+// gitConfigIn returns the value of key in the repository at dir, or "" when it
+// is not set. `git config --get` exits 1 on an unset key, which is not a failure
+// here: an unset key is the answer this drill is looking for.
+func gitConfigIn(t *testing.T, dir, key string) string {
+	t.Helper()
+
+	cmd := exec.Command("git", "config", "--get", key)
+	cmd.Dir = dir
+
+	out, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return ""
+		}
+		t.Fatalf("reading %s from the repository at %s failed: %v", key, dir, err)
+	}
+
+	return strings.TrimSpace(string(out))
+}
+
+// plantBoundaryViolation writes R4.6's deliberate violation into the clone.
+//
+// The first thing it does is refuse to write into this working tree. That check
+// can never fire from the code above it; it is there because the cost of it
+// firing one day is one failed test, and the cost of its absence would be a
+// boundary violation committed by accident.
+func plantBoundaryViolation(t *testing.T, clone string) {
+	t.Helper()
+
+	if clone == moduleRoot(t) {
+		t.Fatalf("refusing to plant a boundary violation in the working tree at %s; "+
+			"R4.6 is drilled in a clone and nowhere else", clone)
+	}
+
+	dir := filepath.Join(clone, filepath.FromSlash(boundaryViolationDirRel))
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("the package directory %s the plant targets is not in the clone: %v",
+			boundaryViolationDirRel, err)
+	}
+
+	abs := filepath.Join(dir, boundaryViolationFile)
+	if _, err := os.Stat(abs); err == nil {
+		t.Fatalf("%s already exists in the clone, so planting it would prove nothing", abs)
+	}
+	if err := os.WriteFile(abs, []byte(boundaryViolationSource), plantedFileMode); err != nil {
+		t.Fatalf("planting %s failed: %v", abs, err)
+	}
+}
+
+// assertEveryStageAnnounced checks that the runner announced all six stages, in
+// the order it runs them. The order is asserted as well as the presence: a run
+// that reached `go test -race` before `go build` would not be the pipeline the
+// gate claims to be, and six unordered substrings would not notice.
+func assertEveryStageAnnounced(t *testing.T, stdout string) {
+	t.Helper()
+
+	rest := stdout
+	for _, stage := range gateStageNames {
+		i := strings.Index(rest, stage)
+		if i < 0 {
+			t.Errorf("the runner never announced the %q stage, or announced it out of order, "+
+				"so nothing proves every gate ran\nwant the stages in this order: %v\nstdout:\n%s",
+				stage, gateStageNames, stdout)
+
+			return
+		}
+		rest = rest[i+len(stage):]
+	}
+}
+
+// runGoTest runs `go test` over this package and returns what a developer would
+// see. Whether a test skipped is a fact about a test run, so the only honest way
+// to read it is to perform one.
+func runGoTest(t *testing.T, runPattern string, env []string) gateRunnerResult {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(context.Background(), recursionGuardBudget)
+	defer cancel()
+
+	// -count=1 defeats the result cache: a cached run prints one summary line
+	// and none of the per-test verdicts this reads. The package is named "." so
+	// the run stays in this one -- ./... would add nothing, since no other
+	// package here has a test.
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run", runPattern, "-v", ".")
+	cmd.Dir = moduleRoot(t)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	cmd.Env = env
+	cmd.WaitDelay = killedProcessWaitDelay
+
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("`go test -run %s` did not finish within %s. That is what a recursion guard "+
+			"that stopped working looks like: the run invoked the gate runner, whose stage 4 is "+
+			"this package again\nstdout:\n%s\nstderr:\n%s",
+			runPattern, recursionGuardBudget, stdout.String(), stderr.String())
+	}
+
+	var exitErr *exec.ExitError
+	if err != nil && !errors.As(err, &exitErr) {
+		t.Fatalf("could not run go test: %v\nstderr: %s", err, stderr.String())
+	}
+
+	return gateRunnerResult{stdout: stdout.String(), stderr: stderr.String(), code: cmd.ProcessState.ExitCode()}
+}
+
+// topLevelTestNames returns the test names re matched in `go test -v` output,
+// with subtests left out. Subtests arrive as "Parent/Child", and the recursion
+// guard is applied once, at the top of each top-level test.
+func topLevelTestNames(output string, re *regexp.Regexp) []string {
+	var names []string
+
+	for _, match := range re.FindAllStringSubmatch(output, -1) {
+		if strings.Contains(match[1], "/") {
+			continue
+		}
+		names = append(names, match[1])
+	}
+
+	return names
+}
+
+// envWithout returns environ with every entry for key removed. os/exec keeps the
+// last occurrence of a duplicated key, so a variable can be overridden by
+// appending -- but it cannot be UNSET that way, and the control half of the
+// recursion-guard census needs it genuinely absent.
+func envWithout(environ []string, key string) []string {
+	prefix := key + "="
+
+	kept := make([]string, 0, len(environ))
+	for _, entry := range environ {
+		if strings.HasPrefix(entry, prefix) {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+
+	return kept
 }
