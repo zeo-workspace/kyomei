@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+#
+# The pre-push gate: the last thing that runs before work leaves this machine.
+#
+# It runs scripts/check.sh -- the same six stages as `make check`, no more and no
+# less -- and then exits with exactly the code the runner exited with. A hook
+# that exits 0 whatever the gate said is decoration, and a gate everyone has
+# learned to ignore is worse than no gate, because it still gets cited.
+#
+# BYPASS. `git push --no-verify` skips this hook entirely. That is written here,
+# at the top, rather than left to be discovered: a bypass somebody stumbles on by
+# accident is a bypass that costs the gate its credibility, and knowing when
+# reaching for it is honest is most of what keeps it rare. It is legitimate when:
+#
+#   - you are pushing a branch you already know is broken, so that someone else
+#     can look at the failure with you;
+#   - the push only deletes a remote branch: this hook gates the working tree,
+#     and a deletion has no tree to gate;
+#   - the gate cannot run for a reason that has nothing to do with your change --
+#     the opengrep stage fetches its ruleset from the registry on every run, so
+#     an outage there stops it -- and you have run the other stages yourself.
+#
+# It is not legitimate because the gate is slow, or because it is red and the
+# push is urgent. Red and urgent is the case the gate was built for.
+#
+# ACTIVATION IS NOT VERSIONED, AND THAT IS GIT, NOT AN OVERSIGHT. This file is
+# committed; the setting that makes git run it -- core.hooksPath -- lives in
+# .git/config, which no clone carries. A fresh `git clone` receives this hook and
+# silently does not run it. Run `make hooks` once per clone: that is the one
+# `git config` this repository cannot commit on your behalf.
+#
+# CONTRACT (man githooks). $1 is the destination remote's name and $2 its URL,
+# both being the URL when no named remote is used; the refs about to be pushed
+# arrive on standard input, one "<local-ref> <local-oid> <remote-ref>
+# <remote-oid>" line each. This hook gates the working tree rather than the refs,
+# so it acts on none of them -- including deletions, which arrive with a local
+# ref of "(delete)". It drains standard input all the same: git writes those
+# lines into a pipe, and a hook that never reads them would leave git blocked on
+# a push with enough refs to fill it.
+
+set -euo pipefail
+
+# ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
+
+# One function, not the say/err pair scripts/check.sh uses, because a hook has
+# only one channel: man githooks names stderr as the way to tell a developer why
+# a push was rejected, and that is the stream git puts in front of them. Progress
+# goes down it too rather than to a stdout nobody has promised to show.
+#
+# The prefix is the load-bearing part. `git push` reports a declined push as
+# "failed to push some refs", which reads exactly like a remote it could not
+# reach, so the hook has to say out loud that it was the one that objected.
+say() {
+	printf 'pre-push: %s\n' "$*" >&2
+}
+
+# The destination is deliberately NOT printed. A remote URL can carry a
+# credential (https://user:token@host), and a gate that echoes it turns its own
+# output -- the text that gets pasted into an issue -- into the second copy of
+# the leak.
+say "running the gate before this push; scripts/check.sh has the stage list"
+
+# ---------------------------------------------------------------------------
+# The refs
+# ---------------------------------------------------------------------------
+
+# Drained with a builtin rather than `cat`, so the hook needs nothing on PATH
+# beyond the shell that started it. The values are discarded on purpose: what is
+# gated is the tree, not the refs.
+while read -r _; do :; done
+
+# ---------------------------------------------------------------------------
+# The runner
+# ---------------------------------------------------------------------------
+
+# The runner is resolved from this file's own location, never from the caller's
+# working directory. Every expansion is quoted, because this repository's path
+# contains a space and one unquoted expansion would split it in two.
+hook_dir="${BASH_SOURCE[0]%/*}"
+if [[ "${hook_dir}" == "${BASH_SOURCE[0]}" ]]; then
+	# Invoked as a bare name: no directory part to strip.
+	hook_dir="."
+fi
+repo_root="$(cd -- "${hook_dir}/.." && pwd -P)"
+readonly repo_root
+
+readonly runner="${repo_root}/scripts/check.sh"
+
+if [[ ! -x "${runner}" ]]; then
+	say "the gate runner ${runner} is missing or not executable"
+	say "refusing the push: a gate that could not run is not a gate that passed"
+	exit 1
+fi
+
+# The script, not `make check`: make reports its own exit code 2 when a recipe
+# fails, which would flatten every distinct failure into one number and break the
+# propagation this hook exists to provide.
+#
+# stdin is closed for the runner. It has already been drained above, and no stage
+# reads it; handing over an exhausted pipe instead would leave a stage that grew
+# an interactive prompt hanging with nobody watching.
+code=0
+"${runner}" </dev/null || code=$?
+
+if [[ "${code}" -ne 0 ]]; then
+	say "the gate refused this push: scripts/check.sh exited ${code}"
+	say "fix what it reported above, or read this hook's header before using --no-verify"
+	exit "${code}"
+fi
+
+say "the gate passed; pushing"

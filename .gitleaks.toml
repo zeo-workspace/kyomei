@@ -1,0 +1,110 @@
+# Secret-scan configuration for the pre-push gate (scripts/check.sh, stage 5).
+#
+# ---------------------------------------------------------------------------
+# What this file is, and what it is emphatically not
+# ---------------------------------------------------------------------------
+#
+# It is a list of THREE EXACT STRINGS that are known not to be secrets, each
+# pinned to the one file it appears in. It is not a list of files that are
+# exempt from scanning. Nothing here turns a file, a directory or a rule off.
+#
+# The difference is the whole point, so it is worth stating plainly: if this
+# file allowed a PATH, then pasting a real credential into
+# docs/briefing/research/upstream/bcf.md would sail through the gate. Because it
+# allows a VALUE instead, a real credential in that same file -- even on the
+# same line, replacing the placeholder -- still fails. gates_test.go asserts
+# exactly that, by planting one and watching the runner exit non-zero
+# (TestGatesSecretScanFailsOnAPlantedSecret).
+#
+# The mechanism that makes it hold is `condition = "and"`. A gitleaks allowlist
+# defaults to OR: any single criterion matching is enough to excuse a finding,
+# so `paths` alone would be the path glob described above. With "and" the file
+# AND the value must both match, and the value is an anchored, character-for-
+# character literal.
+#
+# ---------------------------------------------------------------------------
+# Why these three exist at all
+# ---------------------------------------------------------------------------
+#
+# docs/overview/ and docs/briefing/ are archived research and direction
+# documents imported before this project had code. They are a historical record;
+# editing them so a scanner stops talking would falsify the record, and the
+# story that introduced this gate declares them a deliberate pre-existing
+# exception it does not modify. Every one of the six findings they produce is a
+# documentation placeholder, ellipsis-truncated by its own author.
+#
+# ---------------------------------------------------------------------------
+# The trade-off this scoping accepts, stated rather than hidden
+# ---------------------------------------------------------------------------
+#
+# The other way to write this would be by FINGERPRINT (`.gitleaksignore`, or
+# --baseline-path), where a fingerprint is file:rule:line. That has one property
+# this file does not: because it embeds the line number, any edit that shifts
+# the lines makes the excused findings resurface. It also has one property that
+# disqualifies it here -- it excuses the LINE, not the VALUE, so a real
+# credential pasted over a placeholder would inherit the placeholder's
+# exception, silently. Between "noisy when the file moves" and "silent when the
+# secret is real", this file takes the first risk.
+#
+# What replaces the fail-safe: these entries are keyed on the exact bytes of the
+# placeholder. Reword the placeholder by one character and the finding comes
+# back. gates_test.go fails loudly if that ever happens, because its plant would
+# then change nothing.
+#
+# ---------------------------------------------------------------------------
+# House rules for editing
+# ---------------------------------------------------------------------------
+#
+#   * Every entry names what the string is and why it is not a secret. An
+#     allowlist entry a reader cannot audit is a hole with documentation.
+#   * `condition = "and"` on every entry. Dropping it silently widens the entry
+#     to "anything in this file".
+#   * No entry for testdata/. That directory is kept free of token-shaped
+#     strings by construction, so an exception there could only ever hide a real
+#     regression. gates_test.go asserts no directive here names it.
+#   * New code does not get entries. If the gate objects to something you just
+#     wrote, the answer is to stop writing it down.
+
+[extend]
+# Without this there are no rules at all and the gate passes everything.
+useDefault = true
+
+# --- 1. docs/briefing/research/upstream/cg_accounts.md, lines 16 and 18 -------
+#
+# A JSON schema example of an upstream tool's account file. The flagged value is
+# the base64 of the fixed JWT header {"alg":"RS256", ... -- the same eleven
+# characters every RS256 JWT on earth starts with -- followed by the author's
+# ellipsis where the rest of the token was cut. It decodes to an algorithm name
+# and nothing else: there is no payload and no signature to steal.
+[[allowlists]]
+description = "cg_accounts.md: truncated RS256 JWT header prefix in a JSON schema example"
+targetRules = ["generic-api-key"]
+condition = "and"
+paths = ['''(^|/)docs/briefing/research/upstream/cg_accounts\.md$''']
+regexes = ['''^eyJhbGciOiJSUzI1NiIs\.\.\.$''']
+
+# --- 2. docs/briefing/research/upstream/crs_sched.js, line 22 ----------------
+#
+# Prose inside a /* */ comment block explaining how upstream distinguishes Pro
+# from Max accounts. The flagged "value" is a boolean field name and the word
+# true; the entropy heuristic reads the sentence as an assignment. There is no
+# credential on the line, only a description of one API's response shape.
+[[allowlists]]
+description = "crs_sched.js: boolean field name in a comment describing account-type logic"
+targetRules = ["generic-api-key"]
+condition = "and"
+paths = ['''(^|/)docs/briefing/research/upstream/crs_sched\.js$''']
+regexes = ['''^hasClaudePro=true$''']
+
+# --- 3. docs/briefing/research/upstream/bcf.md, lines 330, 349 and 359 -------
+#
+# better-ccflare's own README, quoted verbatim. The value is that project's
+# published placeholder: the literal prefix, then the digits 1 to 0 in order
+# preceded by abcdef, then an ellipsis. It is a shape, not a key -- the README
+# says "use your real key" on the same line.
+[[allowlists]]
+description = "bcf.md: better-ccflare's published API-key placeholder, quoted from its README"
+targetRules = ["generic-api-key"]
+condition = "and"
+paths = ['''(^|/)docs/briefing/research/upstream/bcf\.md$''']
+regexes = ['''^btr-abcdef1234567890\.\.\.$''']

@@ -1,0 +1,50 @@
+# Which files the SAST stage does NOT read.
+#
+# This file exists to make the list SHORTER, not longer. Opengrep ships a
+# built-in default list, and the moment a .semgrepignore exists at the project
+# root that default is replaced by this one -- so everything the default hid and
+# this file does not repeat is now scanned.
+#
+# What the default hid and we deliberately want back (opengrep 1.26.0 template,
+# ~/.cache/opengrep/v1.26.0/semgrep/templates/.semgrepignore):
+#
+#   test/  tests/  testsuite/  *_test.go
+#
+# Dropping those four is the point. This repository's entire test suite is Go
+# test files -- architecture_test.go alone is ~100 KB of code -- and a SAST gate
+# that skips every test file is a gate with a hole exactly the size of the code
+# nobody reviews as carefully. R4.5 says the scan covers the whole tree; "the
+# whole tree except the tests" is a different, smaller promise.
+#
+# Nothing here is a secret-scan exception. gitleaks does not read this file: it
+# walks the tree itself and honours neither .gitignore nor .semgrepignore, which
+# is what keeps R6.5 (zero findings including over testdata/) an honest claim.
+#
+# Rule for editing: an entry belongs here only if the path holds code this
+# project did not write and cannot fix. Skipping our own code because a rule is
+# noisy is what `nosem` comments are for -- they stay visible at the line.
+
+# Version-control administrative directories. Binary object stores; scanning
+# them finds nothing and costs a full walk of .git.
+.git
+.svn
+.hg
+_darcs
+CVS
+
+# Third-party and generated trees: code this project does not own.
+build/
+vendor/
+dist/
+node_modules/
+*.min.js
+
+# Language-specific dependency and build caches, same reason.
+.env/
+.tox/
+.venv/
+.npm/
+.yarn/
+_opam/
+_build/
+_cargo/
