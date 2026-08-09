@@ -271,8 +271,17 @@ func TestCollect(t *testing.T) {
 				t.Errorf("package %s reports module %q, want %q",
 					importPath, collected.ModulePath, modulePath)
 			}
-			if want := []string{"doc.go"}; !slices.Equal(collected.GoFiles, want) {
-				t.Errorf("package %s lists GoFiles %v, want %v", importPath, collected.GoFiles, want)
+			// Containment, not equality. Every internal/ package carries a
+			// doc.go and the collector must report it, but a package that
+			// grows real source alongside it is growth, not a defect --
+			// internal/observability was the first, and pinning the exact
+			// list here would have made every later package body a test
+			// failure. The stricter "names arrive bare, exactly as they sit
+			// in the directory" property that BR-4 depends on is pinned
+			// below against cmd/kyomei, which will not grow.
+			if !slices.Contains(collected.GoFiles, "doc.go") {
+				t.Errorf("package %s lists GoFiles %v, want doc.go among them",
+					importPath, collected.GoFiles)
 			}
 		}
 
