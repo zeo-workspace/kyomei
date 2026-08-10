@@ -5,6 +5,7 @@ import (
 	"context"
 	crand "crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -1091,20 +1092,120 @@ func writePassingStub(t *testing.T, dir, tool string) {
 	}
 }
 
-// freshToken returns a high-entropy, token-shaped value generated at run time.
+// freshTokenAttempts bounds the regeneration loop below. Three is generous by a
+// wide margin -- about one candidate in a hundred is discarded, so three leave
+// roughly one chance in a million of giving up on a working scanner -- and it is
+// a bound rather than an unbounded loop because "the scanner finds nothing at
+// all" has to surface as a failure rather than as a hang.
+const freshTokenAttempts = 3
+
+// freshToken returns a high-entropy, token-shaped value that this repository's
+// secret scanner is known to find.
 //
 // Generated, never a literal: a constant here would be a token-shaped string
 // inside a file the gate scans, so the clean tree would stop being clean and
 // this suite would be failing on its own fixture.
+//
+// VERIFIED, and not merely generated, which is the half that was missing. Every
+// assertion that plants one of these values assumes it is detectable, and that
+// assumption was silently false about one run in a hundred: gitleaks'
+// generic-api-key rule discards any capture containing one of its stopwords -- a
+// list of several hundred short English fragments -- and a random base64 value
+// lands on one now and then. Measured rather than reasoned: 297 of 300
+// candidates found. Entropy is not the mechanism, and it is worth saying so,
+// because entropy is what everyone reaches for first: the misses sat at Shannon
+// 4.93 and 4.83, and changing a single character of one of them -- deleting the
+// three letters that spelled a stopword -- made it detectable at the identical
+// entropy.
+//
+// The check asks gitleaks itself rather than carrying a copy of its stopword
+// list. A copy would couple this file to another project's internals and would
+// drift silently the next time that list changed; asking the tool cannot.
 func freshToken(t *testing.T) string {
 	t.Helper()
 
-	raw := make([]byte, 30)
-	if _, err := crand.Read(raw); err != nil {
-		t.Fatalf("generating a planted token failed: %v", err)
+	for range freshTokenAttempts {
+		raw := make([]byte, 30)
+		if _, err := crand.Read(raw); err != nil {
+			t.Fatalf("generating a planted token failed: %v", err)
+		}
+
+		token := base64.RawURLEncoding.EncodeToString(raw)
+		if scannerFindsSecretIn(t, token) {
+			return token
+		}
 	}
 
-	return base64.RawURLEncoding.EncodeToString(raw)
+	t.Fatalf("the secret scanner found none of %d freshly generated candidates. Every assertion that "+
+		"plants one would then fail for a reason that is not the one it tests, so the failure is "+
+		"reported here, where it says what actually happened", freshTokenAttempts)
+
+	return ""
+}
+
+// scannerFindsSecretIn reports whether gitleaks finds a secret in an assignment
+// carrying token, scanned on its own under this repository's committed config.
+//
+// The candidate is written into t.TempDir() and nowhere near the working tree.
+// The gate scans that tree as ordinary files and honours neither .gitignore nor
+// .semgrepignore, so a candidate left behind would fail the gate for everyone
+// until somebody deleted it.
+//
+// The verdict is read off the JSON report rather than off the exit status,
+// which says "a secret was found" and "something went wrong" with the same
+// number. A report that will not decode fails the test: a silent false here
+// would put the flake back exactly where it was, one level deeper.
+//
+// The stage name doubles as the executable name, which is the same equivalence
+// gateTools already relies on.
+func scannerFindsSecretIn(t *testing.T, token string) bool {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	probe := filepath.Join(dir, "candidate.txt")
+	if err := os.WriteFile(probe, []byte(secretAssignment(token)+"\n"), 0o600); err != nil {
+		t.Fatalf("writing the candidate probe failed: %v", err)
+	}
+
+	report := filepath.Join(dir, "report.json")
+
+	cmd := exec.Command(gitleaksStageName, "detect", "--no-git",
+		"--source", dir,
+		"--config", filepath.Join(moduleRoot(t), filepath.FromSlash(gitleaksConfigRelPath)),
+		"--report-format", "json",
+		"--report-path", report,
+		"--redact")
+
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		// A non-zero exit is what gitleaks reports for a finding, so it is an
+		// expected outcome here and the report below is what decides. Anything
+		// that is not an exit status means the tool never ran.
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			t.Fatalf("running the secret scanner over a candidate failed: %v\nstderr: %s",
+				err, stderr.String())
+		}
+	}
+
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatalf("the secret scanner wrote no report over a candidate: %v\nstderr: %s",
+			err, stderr.String())
+	}
+
+	// Only the count is read. The findings themselves carry the candidate, and
+	// this file makes a point of never printing one.
+	var findings []struct{}
+	if err := json.Unmarshal(raw, &findings); err != nil {
+		t.Fatalf("the secret scanner's report over a candidate does not decode: %v\nstderr: %s",
+			err, stderr.String())
+	}
+
+	return len(findings) > 0
 }
 
 // secretAssignment wraps a token in the shape a secret scanner recognises: a
