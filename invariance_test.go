@@ -2985,7 +2985,13 @@ func invarianceIteration(ctx context.Context, dir string, sw credential.Switcher
 		// time a rule is added. It is also the one rendering that cannot leak:
 		// a Finding has no field able to hold a value, so paths and character
 		// counts are all there is to print.
-		return fmt.Errorf("iteration %d: the live file did not come through the switch intact:\n%s", i, report)
+		//
+		// Returned as a TYPE rather than as the string fmt.Errorf produced here,
+		// and the text is unchanged -- invarianceDamage.Error renders exactly
+		// this sentence. What the type adds is a way to READ the verdict: Task
+		// 4's reference doubles assert which rule fired at which path, and a
+		// rendering cannot be asked that question. See the type below.
+		return &invarianceDamage{Iteration: i, Report: report}
 	}
 
 	// The fifth step (R8.3): the noise a real credential file carries, put in
@@ -3003,6 +3009,61 @@ func invarianceIteration(ctx context.Context, dir string, sw credential.Switcher
 	}
 
 	return nil
+}
+
+// invarianceDamage is the verdict one iteration returns when the comparison
+// reports damage: the index it happened at, and the report itself.
+//
+// # The type is additive
+//
+// Error() renders exactly the text the fmt.Errorf above it rendered before this
+// type existed -- the index, the sentence, and Report.String's own output --
+// so everything that reads this message as text goes on reading the same
+// message. Nothing about the verdict changed; a way to read it was added.
+//
+// # Why reading it as text is not enough
+//
+// Report.String renders paths and counts for an operator, and asserting over
+// that string is asserting over a rendering choice. A substring match for "CR-4"
+// passes against a report that named the wrong entry; it cannot tell CR-4
+// emptied at mcpOAuth.<entry> from CR-4 emptied at mcpOAuth.<entry>.accessToken
+// without reproducing the renderer's spacing -- two different switcher bugs --
+// and it says nothing at all about which iteration stopped the run.
+//
+// Task 4's five reference doubles each exist to break ONE rule, and the whole of
+// their evidence is that the failure names that rule, that kind and that path.
+// A caller recovering this with errors.As gets the findings as findings and can
+// say so. Without it the strongest available assertion is that something went
+// wrong, which is satisfied by a harness that broke.
+//
+// # Both fields are safe to print
+//
+// The iteration is an index and a Finding has no field able to hold a value, so
+// there is nothing here that could carry a credential into a log (I-17).
+type invarianceDamage struct {
+	// Iteration is the zero-based index of the switch whose after document was
+	// damaged. R8.2 asks the LOOP for it because an implementation cannot
+	// supply it: a switcher writes the same file at iteration 0 and at
+	// iteration 37 and cannot say which of a hundred it was.
+	Iteration int
+
+	// Report is the comparison's own verdict, kept whole rather than
+	// summarised. A summary drops findings the reader needs and drifts from
+	// Report.String the first time a rule is added.
+	Report credential.Report
+}
+
+// Error renders the damaged verdict: the iteration index together with the full
+// rendered report (R8.2).
+//
+// Character for character what the construction site produced before this type
+// existed. The properties sub-task 3.3 pins are properties of this TEXT -- the
+// index is in it, the damaged header is in it, the healthy verdict is not, and
+// the whole of it stays inside invarianceMaxErrorChars -- and a typed error that
+// quietly reworded it would break a promise nobody had asked to change.
+func (e *invarianceDamage) Error() string {
+	return fmt.Sprintf("iteration %d: the live file did not come through the switch intact:\n%s",
+		e.Iteration, e.Report)
 }
 
 // invarianceCount settles how many iterations to perform (R8.1).
@@ -6377,4 +6438,2215 @@ func invarianceExpiryOf(t *testing.T, label string, raw []byte, key string) int6
 	}
 
 	return value
+}
+
+// ---------------------------------------------------------------------------
+// The five reference doubles that must go red (R9.1-R9.5)
+// ---------------------------------------------------------------------------
+//
+// Everything above this line passes just as well against a comparator that
+// finds nothing. The sandbox is isolated, the loop counts, the renewal is
+// deterministic and the report is safe to paste -- and a Compare that returned
+// an empty report for every pair would leave every one of those assertions
+// green. These five doubles are the only thing in the story that says
+// otherwise, which is why the assertions here are written the long way round.
+//
+// Each double is a switcher shaped to break exactly one rule, and each row
+// asserts three things about the failure rather than the one thing that is easy
+// to assert:
+//
+//  1. WHICH FINDINGS. The rule, the kind and the path, read off the report the
+//     run carries back -- never a substring search over rendered text. A
+//     substring match for "CR-4" passes against a report that named the wrong
+//     entry, and a check for `err != nil` passes against a harness that failed
+//     because the sandbox was missing.
+//  2. WHICH ITERATION. noop, wholeFile, emptying and dropRefresh fail at 0;
+//     wrongTarget fails at 1, the first iteration that asks for account B. A
+//     wrongTarget red at iteration 0 is a broken writer wearing the right
+//     verdict, and TestInvarianceWrongTargetIsHealthyWhileItsAccountIsTheOneAsked
+//     below closes that door from the other side by requiring a green run of
+//     one iteration.
+//  3. WHAT THE DOUBLE ACTUALLY DID. A no-op that could not open the file, or an
+//     emptying double that emptied nothing, produces a red for a reason nobody
+//     asserted -- and a red for the wrong reason is a passing test hiding a
+//     broken rule. Every row therefore reads the file the double was handed and
+//     the file it left, and states the damage it is supposed to have done.
+//
+// # Why the run's damage error has to be a type
+//
+// Point 1 is unreachable through text. Report.String renders paths and counts
+// for an operator, and asserting over that string is asserting over a rendering
+// choice: it cannot tell CR-4 emptied at mcpOAuth.<entry> from CR-4 emptied at
+// mcpOAuth.<entry>.accessToken without reproducing the renderer's spacing, and
+// it says nothing at all about the iteration. invarianceRun therefore returns
+// its damage as *invarianceDamage, carrying the iteration and the report
+// itself, and these rows recover it with errors.As.
+//
+// The type is ADDITIVE and its Error() renders exactly what the message
+// rendered before it existed: invarianceCheckDamageRendering below re-states
+// the four properties sub-task 3.3 already pins -- the iteration index, the
+// damaged header, no healthy verdict, and the rendered report carried whole --
+// so a typed error that quietly changed the text fails here as well as there.
+//
+// # The set of findings is asserted as "contains, and nothing unaccounted for"
+//
+// Three of these doubles legitimately produce more than the finding their
+// requirement names, because one bug is visible to more than one clause: a
+// no-op leaves a block that is both unchanged and not the account that was
+// asked for, and wrongTarget at iteration 1 rewrites the block it already
+// wrote. Requiring an exact set would therefore pin the accident rather than
+// the rule.
+//
+// So each row names the findings it REQUIRES, and then says what else it
+// tolerates and why. Anything outside the two lists fails the row -- a double
+// that reached its rule by damaging more than it claims is red for a reason
+// nobody asserted. Two rows (wholeFile, emptying, dropRefresh) tolerate nothing
+// at all, which makes them equality assertions, and they say so.
+//
+// Nothing here prints a credential value. Rules, kinds, paths, key names,
+// widths and iteration indices only (I-17), and the one message most likely to
+// be pasted into an issue -- the run's own error -- is run through
+// invarianceCheckNoCredential with the live document among its sources.
+
+// invarianceRedSwitches is how many iterations each red row is allowed to
+// perform.
+//
+// More than the iteration every double is expected to fail at, and deliberately
+// so: "it stopped at iteration N" is only an assertion when the loop had
+// somewhere further to go. A run of exactly N+1 would report the same index for
+// a harness that stopped because it ran out of iterations.
+const invarianceRedSwitches = 5
+
+// The rule identifiers these rows assert against, written out here rather than
+// taken from internal/credential.
+//
+// They are unexported there, and that is the right place for them: a test in
+// another package that imported the constant would assert that the comparator
+// agrees with itself. R9.1 to R9.5 name CR-1, CR-2 and CR-4 as text, and this
+// is that text.
+const (
+	invarianceRuleAccount = "CR-1"
+	invarianceRuleKeySet  = "CR-2"
+	invarianceRuleMCP     = "CR-4"
+)
+
+// The finding kinds these rows assert against, for the same reason and with one
+// more: kind is what tells two findings at one path apart. A key that vanished
+// and a value that was blanked share a rule, a path and both widths, and they
+// are two different switcher bugs -- dropRefresh below fails its row if the
+// comparator reports one where it must report the other.
+const (
+	invarianceKindMissing     = "missing"
+	invarianceKindEmptied     = "emptied"
+	invarianceKindUnswitched  = "unswitched"
+	invarianceKindMistargeted = "mistargeted"
+)
+
+// invarianceRedDouble is what each of the five answers beyond
+// credential.Switcher: how many times it was called, and the live file as its
+// FIRST call found it.
+//
+// Both are what makes point 3 above assertable. A switcher can be watched only
+// through the seam it drives, so a double that records nothing can be asserted
+// to have failed the run and nothing else -- and "the run failed" is exactly
+// the assertion this group exists to be stronger than. The two methods come
+// from invarianceCounter, which every double embeds, so the recording is one
+// implementation rather than five.
+type invarianceRedDouble interface {
+	credential.Switcher
+
+	calls() int
+	startedFrom(t *testing.T) []byte
+}
+
+// The five doubles and the typed damage error, declared here so that a change
+// to any of their shapes is a compile failure in the file that asserts on them
+// rather than a row that quietly stops being about what it says.
+var (
+	_ invarianceRedDouble = (*invarianceNoop)(nil)
+	_ invarianceRedDouble = (*invarianceWrongTarget)(nil)
+	_ invarianceRedDouble = (*invarianceWholeFile)(nil)
+	_ invarianceRedDouble = (*invarianceEmptying)(nil)
+	_ invarianceRedDouble = (*invarianceDropRefresh)(nil)
+
+	_ error = (*invarianceDamage)(nil)
+)
+
+// invarianceFindingSpec is one finding a row requires, in the three fields an
+// operator acts on: which rule fired, where, and what shape the damage took.
+//
+// The widths are deliberately not part of it. They are character counts of
+// values this file may not know and must never print, and a spec carrying them
+// would pin the fixture's token widths into an assertion about a rule.
+type invarianceFindingSpec struct {
+	rule string
+	path string
+	kind string
+}
+
+// String renders a spec the way a report renders the finding it describes,
+// minus the counts, so a failure message reads in the same shape as the text
+// the reader will compare it against.
+func (s invarianceFindingSpec) String() string {
+	return fmt.Sprintf("%s %s %s", s.rule, s.path, s.kind)
+}
+
+// matches reports whether a finding is the one the spec describes.
+func (s invarianceFindingSpec) matches(finding credential.Finding) bool {
+	return finding.Rule == s.rule && finding.Path == s.path && finding.Kind == s.kind
+}
+
+// invarianceToleration is what a row accepts BEYOND the findings it requires,
+// and the reason it accepts it.
+//
+// The reason is a field rather than a comment because it is printed: a row that
+// fails on an unaccounted-for finding hands the reader both lists, and a
+// toleration nobody can justify in one sentence is a row that should have been
+// an equality.
+//
+// A nil ok is an equality assertion -- the required findings are the whole
+// report -- and it is the default on purpose. Widening a row is then an edit
+// somebody has to write a justification into.
+type invarianceToleration struct {
+	why string
+	ok  func(finding credential.Finding) bool
+}
+
+// invarianceRedChecks is everything a row asserts about its own double, past
+// the iteration and the call count every row shares.
+type invarianceRedChecks struct {
+	// want is the findings the report must carry. It is a function of t rather
+	// than a slice because two of the doubles CHOOSE the entry they damage out
+	// of the live file, so the path a finding must name is not known until the
+	// run is over.
+	want func(t *testing.T) []invarianceFindingSpec
+
+	// tolerated is what else the report may carry.
+	tolerated invarianceToleration
+
+	// did asserts the double really performed the damage its name claims,
+	// against the file it was handed and the file it left behind.
+	did func(t *testing.T, dir string)
+}
+
+// TestInvarianceRedDoublesNameTheRuleTheyBreak drives each of the five doubles
+// through the harness and asserts the failure names the rule, the kind and the
+// path that double exists to reach (R9.1, R9.2, R9.3, R9.4, R9.5).
+//
+// One table and not five tests, because the five share every structural
+// assertion -- the run failed, the error is recoverable, the loop stopped at
+// the named iteration, the switcher was called that many times and no more, the
+// report leaks nothing -- and a row that opted out of one of them by being
+// written separately is the vacuous row this group cannot afford.
+func TestInvarianceRedDoublesNameTheRuleTheyBreak(t *testing.T) {
+	accounts := invarianceRequireAccounts(t)
+
+	for _, tc := range []struct {
+		name        string
+		requirement string
+
+		// iteration is the index the run must stop at, and it is as much of
+		// the assertion as the rule is. A double that fails somewhere else
+		// fails for a reason its requirement does not describe.
+		iteration int
+
+		// build makes the double and the checks that read it. The checks close
+		// over the concrete double, so a row can ask it which entry it damaged
+		// without widening the interface every row shares.
+		build func(t *testing.T, dir string) (invarianceRedDouble, invarianceRedChecks)
+	}{
+		{
+			name:        "noop writes nothing at all",
+			requirement: "R9.1",
+			iteration:   0,
+			build: func(t *testing.T, dir string) (invarianceRedDouble, invarianceRedChecks) {
+				double := &invarianceNoop{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, invarianceRedChecks{
+					// R2.1 through CR-1: the block after the operation is the
+					// block that was there before it, so nothing happened.
+					// This is the finding that keeps the whole gate from being
+					// vacuous -- a switcher that does nothing preserves every
+					// other key perfectly, and every rule but this one says so.
+					want: func(t *testing.T) []invarianceFindingSpec {
+						return []invarianceFindingSpec{{
+							rule: invarianceRuleAccount,
+							path: invarianceAccountKey,
+							kind: invarianceKindUnswitched,
+						}}
+					},
+					tolerated: invarianceToleration{
+						why: "CR-1 mistargeted at the same path: the run establishes the live file " +
+							"from the sandbox seed, so the block a no-op leaves standing is also not " +
+							"the account iteration 0 asked for. It is tolerated rather than required " +
+							"because R9.1 is about the unswitched finding, and a harness that " +
+							"happened to establish the file from account A would produce that one " +
+							"alone",
+						ok: func(finding credential.Finding) bool {
+							return finding.Rule == invarianceRuleAccount &&
+								finding.Path == invarianceAccountKey &&
+								finding.Kind == invarianceKindMistargeted
+						},
+					},
+					did: func(t *testing.T, dir string) {
+						started := double.startedFrom(t)
+						live := invarianceReadCredential(t, dir)
+
+						// startedFrom fails the test when the double was never
+						// called, so reading it here is also the assertion
+						// that the double got as far as opening the file: a
+						// no-op that could not read it would be red because
+						// the harness broke, not because nothing was written.
+						if !bytes.Equal(live, started) {
+							t.Errorf("the live file is %d bytes and the file the no-op double was "+
+								"handed was %d, and they are not the same bytes. This double is "+
+								"asserted to write NOTHING -- one that wrote something reached "+
+								"CR-1 by a route R9.1 does not describe", len(live), len(started))
+						}
+					},
+				}
+			},
+		},
+		{
+			name:        "wrongTarget always writes account A",
+			requirement: "R9.2",
+			// The first iteration that asks for account B, and the whole point
+			// of the row. Iteration 0 asks for A and this double writes A, so a
+			// red there would be a broken writer rather than a wrong target --
+			// which is why the green half of this claim is asserted separately
+			// below.
+			iteration: 1,
+			build: func(t *testing.T, dir string) (invarianceRedDouble, invarianceRedChecks) {
+				double := &invarianceWrongTarget{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, invarianceRedChecks{
+					// R2.2 through CR-1: the block after the operation is not
+					// the account that was requested. Preserving everything is
+					// not enough if the account is wrong.
+					want: func(t *testing.T) []invarianceFindingSpec {
+						return []invarianceFindingSpec{{
+							rule: invarianceRuleAccount,
+							path: invarianceAccountKey,
+							kind: invarianceKindMistargeted,
+						}}
+					},
+					tolerated: invarianceToleration{
+						why: "CR-1 unswitched at the same path: iteration 0 already left account A " +
+							"in the file, so writing account A again at iteration 1 is also 'nothing " +
+							"happened'. R9.2 is about the target, and requiring the second finding " +
+							"would make the row depend on what the previous iteration wrote",
+						ok: func(finding credential.Finding) bool {
+							return finding.Rule == invarianceRuleAccount &&
+								finding.Path == invarianceAccountKey &&
+								finding.Kind == invarianceKindUnswitched
+						},
+					},
+					did: func(t *testing.T, dir string) {
+						const label = "the live file the wrongTarget double left"
+
+						live := invarianceReadCredential(t, dir)
+						block := invarianceAccountBlock(t, label, live)
+
+						if !invarianceEqualJSON(t, label+" against account A", block, accounts[0]) {
+							t.Errorf("%s does not hold %s. The double is asserted to write account A "+
+								"whatever it is asked for, and one that wrote something else reached "+
+								"CR-1 mistargeted without being off TARGET",
+								label, invarianceAccountLabel(0))
+						}
+
+						if invarianceEqualJSON(t, label+" against account B", block, accounts[1]) {
+							t.Errorf("%s holds %s, the account iteration %d asked for. The mistargeted "+
+								"finding then describes a switch that landed where it was told, and "+
+								"the row is about the comparator rather than about the double",
+								label, invarianceAccountLabel(1), 1)
+						}
+					},
+				}
+			},
+		},
+		{
+			name:        "wholeFile writes the account block and nothing else",
+			requirement: "R9.3",
+			iteration:   0,
+			build: func(t *testing.T, dir string) (invarianceRedDouble, invarianceRedChecks) {
+				double := &invarianceWholeFile{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, invarianceRedChecks{
+					// R3.1 through CR-2, twice. I-1's headline damage is that
+					// the MCP block and the organization identifier go with the
+					// file that was replaced, and the PAIR is the assertion: a
+					// comparator that reported one of them would leave an
+					// operator reconnecting seven servers they were never told
+					// about.
+					want: func(t *testing.T) []invarianceFindingSpec {
+						return []invarianceFindingSpec{
+							{
+								rule: invarianceRuleKeySet,
+								path: invarianceMCPKey,
+								kind: invarianceKindMissing,
+							},
+							{
+								rule: invarianceRuleKeySet,
+								path: invarianceOrganizationKey,
+								kind: invarianceKindMissing,
+							},
+						}
+					},
+					// Nothing, which makes this row an equality: the fixture
+					// carries three top-level keys, this double writes one of
+					// them, and the two it drops are the whole report. CR-1 is
+					// silent because the account block IS the requested one,
+					// CR-3 says nothing about a key that is on one side only,
+					// and CR-4 has no block left to walk.
+					tolerated: invarianceToleration{},
+					did: func(t *testing.T, dir string) {
+						const label = "the live file the wholeFile double left"
+
+						live := invarianceReadCredential(t, dir)
+						top := templateObject(t, label, live)
+
+						if len(top) != 1 {
+							t.Errorf("%s carries the top-level keys %v, want exactly [%s]. This double "+
+								"is asserted to write the account block AND NOTHING ELSE, and one "+
+								"that left another key standing is not the whole-file replacement "+
+								"R9.3 is about", label, invarianceFieldNames(top), invarianceAccountKey)
+						}
+
+						if _, held := top[invarianceAccountKey]; !held {
+							t.Fatalf("%s carries no %s at all. The double wrote a file with no account "+
+								"block in it, which is CR-1's missing finding and a different bug "+
+								"from the one this row asserts", label, invarianceAccountKey)
+						}
+
+						invarianceCheckAccountIs(t, label, live, accounts[0], 0)
+					},
+				}
+			},
+		},
+		{
+			name:        "emptying blanks one authorized entry's access token",
+			requirement: "R9.4",
+			iteration:   0,
+			build: func(t *testing.T, dir string) (invarianceRedDouble, invarianceRedChecks) {
+				double := &invarianceEmptying{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, invarianceRedChecks{
+					// R4.3 through CR-4, at the FIELD's own path. This is the
+					// row a key-set comparison misses entirely: the keys are
+					// identical on both sides and the entry is damaged.
+					want: func(t *testing.T) []invarianceFindingSpec {
+						return []invarianceFindingSpec{{
+							rule: invarianceRuleMCP,
+							path: invarianceFindingFieldPath(t, double.damaged(t), invarianceRenewalAccessKey),
+							kind: invarianceKindEmptied,
+						}}
+					},
+					// Nothing: an access token blanked in place changes no key
+					// set, touches no other top-level key and leaves the entry
+					// able to renew itself, so one finding is the whole report.
+					// An extra one means the double damaged more than it says
+					// -- or that CR-4 reported the same damage twice.
+					tolerated: invarianceToleration{},
+					did: func(t *testing.T, dir string) {
+						const (
+							startedLabel = "the file the emptying double was handed"
+							liveLabel    = "the live file the emptying double left"
+						)
+
+						started := double.startedFrom(t)
+						live := invarianceReadCredential(t, dir)
+						key := double.damaged(t)
+
+						// An entry that was never authorized carries an empty
+						// access token in a healthy file -- three of the seven
+						// servers on the reference machine do. Blanking one of
+						// those damages nothing, and the row would then be
+						// asserting that a rule fired on health.
+						invarianceCheckAuthorizedEntry(t, startedLabel, started, key)
+
+						was, held := templateStringField(t, startedLabel+"."+invarianceEntryPath(key),
+							invarianceEntryFields(t, startedLabel, started, key),
+							invarianceRenewalAccessKey)
+						if !held || strings.TrimSpace(was) == "" {
+							t.Fatalf("%s already carried no usable %s.%s, so there was nothing for this "+
+								"double to empty and the red belongs to something else", startedLabel,
+								invarianceEntryPath(key), invarianceRenewalAccessKey)
+						}
+
+						fields := invarianceEntryFields(t, liveLabel, live, key)
+
+						now, present := templateStringField(t, liveLabel+"."+invarianceEntryPath(key),
+							fields, invarianceRenewalAccessKey)
+
+						switch {
+						case !present:
+							t.Errorf("%s no longer carries %s.%s at all. This double BLANKS the field "+
+								"and keeps the key: a deletion is R4.2's damage, and it reaches CR-4 "+
+								"by a route R9.4 does not describe", liveLabel,
+								invarianceEntryPath(key), invarianceRenewalAccessKey)
+
+						case strings.TrimSpace(now) != "":
+							t.Errorf("%s still holds a %d-character %s.%s (withheld here on purpose). "+
+								"A double asserted to empty a field and observed not to have emptied "+
+								"it produced its red for a reason nobody asserted", liveLabel,
+								len(now), invarianceEntryPath(key), invarianceRenewalAccessKey)
+						}
+
+						// The switch itself still has to have happened. If the
+						// double also failed to write the account block, CR-1
+						// would fire as well and the single-finding equality
+						// above would already have failed -- this states the
+						// same requirement where a reader will look for it.
+						invarianceCheckAccountIs(t, liveLabel, live, accounts[0], 0)
+					},
+				}
+			},
+		},
+		{
+			name:        "dropRefresh deletes one authorized entry's refresh token",
+			requirement: "R9.5",
+			iteration:   0,
+			build: func(t *testing.T, dir string) (invarianceRedDouble, invarianceRedChecks) {
+				double := &invarianceDropRefresh{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, invarianceRedChecks{
+					// Two findings, and they are two different facts about one
+					// deletion. R4.2 at the FIELD -- the key is gone -- and
+					// R4.4 at the ENTRY: this server can no longer renew itself
+					// without a browser round trip. Requiring only the first
+					// would let a comparator that never asks the renewability
+					// question pass, and that question is the one ROADMAP 0.1.2
+					// writes as "no entry lost its refreshToken".
+					want: func(t *testing.T) []invarianceFindingSpec {
+						key := double.damaged(t)
+
+						return []invarianceFindingSpec{
+							{
+								rule: invarianceRuleMCP,
+								path: invarianceFindingFieldPath(t, key, invarianceRefreshField),
+								kind: invarianceKindMissing,
+							},
+							{
+								rule: invarianceRuleMCP,
+								path: invarianceFindingEntryPath(t, key),
+								kind: invarianceKindEmptied,
+							},
+						}
+					},
+					// Nothing: one deleted key is one field-set finding and one
+					// lost-renewability finding, and no third rule has anything
+					// to say about it. Tolerating an extra here would hide the
+					// mistake this row is most exposed to -- CR-4 reporting the
+					// entry-level finding at the field's path, or the reverse,
+					// which would collapse two facts into one path reported
+					// twice.
+					tolerated: invarianceToleration{},
+					did: func(t *testing.T, dir string) {
+						const (
+							startedLabel = "the file the dropRefresh double was handed"
+							liveLabel    = "the live file the dropRefresh double left"
+						)
+
+						started := double.startedFrom(t)
+						live := invarianceReadCredential(t, dir)
+						key := double.damaged(t)
+
+						// This also settles the before side of R4.4: an entry
+						// is authorized here exactly when it carried a
+						// non-empty refresh token, which is the capability the
+						// deletion is asserted to have taken away. A registered
+						// entry has none to lose, and deleting nothing would
+						// leave the row asserting a finding about health.
+						invarianceCheckAuthorizedEntry(t, startedLabel, started, key)
+
+						fields := invarianceEntryFields(t, liveLabel, live, key)
+
+						if _, still := fields[invarianceRefreshField]; still {
+							t.Errorf("%s still carries %s.%s. This double is asserted to DELETE the "+
+								"key, and a red produced without deleting it is a red for another "+
+								"reason", liveLabel, invarianceEntryPath(key), invarianceRefreshField)
+						}
+
+						invarianceCheckAccountIs(t, liveLabel, live, accounts[0], 0)
+					},
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := invarianceSandbox(t, materialiseMixedName, invarianceSandboxSeed)
+
+			double, checks := tc.build(t, dir)
+
+			err := invarianceRun(dir, double, invarianceOptions{Switches: invarianceRedSwitches})
+			if err == nil {
+				t.Fatalf("%s: the run reported success over %d iterations against a switcher that %s. "+
+					"A comparator that cannot fail here reports health on damage, and every green run "+
+					"in this file above is then evidence of nothing",
+					tc.requirement, invarianceRedSwitches, tc.name)
+			}
+
+			// errors.As and never a substring search. The findings are what
+			// this group asserts, and rendered text cannot be asked which rule
+			// fired at which path -- see the section banner.
+			var damage *invarianceDamage
+			if !errors.As(err, &damage) {
+				t.Fatalf("%s: the run failed with an error no caller can read the findings out of: %v. "+
+					"A damaged verdict has to arrive as *invarianceDamage carrying the iteration and "+
+					"the report, or the only assertion available is that something went wrong",
+					tc.requirement, err)
+			}
+
+			if damage.Iteration != tc.iteration {
+				t.Errorf("%s: the run stopped at iteration %d, want %d. The index is as much of the "+
+					"requirement as the rule is: a double that fails somewhere else fails for a "+
+					"reason its requirement does not describe", tc.requirement, damage.Iteration,
+					tc.iteration)
+			}
+
+			if got := double.calls(); got != tc.iteration+1 {
+				t.Errorf("%s: the switcher was called %d times, want %d -- every call up to the damaged "+
+					"one and none after it. A loop that runs on past damage overwrites the evidence "+
+					"with the next iteration's file", tc.requirement, got, tc.iteration+1)
+			}
+
+			invarianceCheckFindings(t, tc.requirement, damage.Report, checks.want(t), checks.tolerated)
+
+			invarianceCheckDamageRendering(t, tc.requirement, err, damage)
+
+			// I-17, on the text an operator pastes into an issue. The live
+			// document is a source as well as the one the double started from:
+			// the file the run leaves behind is the one the report is ABOUT,
+			// and for wholeFile it is the only place the account block sits.
+			invarianceCheckNoCredential(t, "the damage report from the "+tc.name+" double", err.Error(),
+				double.startedFrom(t), invarianceReadCredential(t, dir), accounts[0], accounts[1])
+
+			checks.did(t, dir)
+		})
+	}
+}
+
+// TestInvarianceWrongTargetIsHealthyWhileItsAccountIsTheOneAsked is the other
+// half of R9.2, and without it the red row above is satisfied by a switcher
+// that is simply broken.
+//
+// "It fails at the first B iteration" is two claims: it fails there, and it did
+// NOT fail before there. The second one is what makes the failure about the
+// target -- a double that cannot write a credential file at all would be red at
+// iteration 0 and red at iteration 1, and the red row alone cannot tell the two
+// apart because it never sees a healthy verdict out of this double.
+//
+// One iteration, and one exactly. Iteration 0 asks for account A, this double
+// writes account A, and every other key is written back as it was read: there
+// is nothing for any of the four rules to report, so a failure here is the
+// double's own and never the comparator's.
+func TestInvarianceWrongTargetIsHealthyWhileItsAccountIsTheOneAsked(t *testing.T) {
+	const label = "the live file the wrongTarget double left after one iteration"
+
+	accounts := invarianceRequireAccounts(t)
+
+	dir := invarianceSandbox(t, materialiseMixedName, invarianceSandboxSeed)
+	double := &invarianceWrongTarget{invarianceCounter: invarianceCounter{dir: dir}}
+
+	if err := invarianceRun(dir, double, invarianceOptions{Switches: 1}); err != nil {
+		t.Fatalf("the single-iteration run failed: %v. Iteration 0 asks for %s and this double writes "+
+			"%s while preserving every other key, so the verdict has to be healthy. A double that is "+
+			"red here is red because it cannot write the file, and its red at iteration 1 would say "+
+			"nothing about the account it wrote", err, invarianceAccountLabel(0), invarianceAccountLabel(0))
+	}
+
+	if got := double.calls(); got != 1 {
+		t.Errorf("the switcher was called %d times, want 1. A run that performed nothing reports "+
+			"success too, and the healthy verdict this test is about would then be a verdict on an "+
+			"operation nobody performed", got)
+	}
+
+	invarianceCheckAccountIs(t, label, invarianceReadCredential(t, dir), accounts[0], 0)
+}
+
+// invarianceCheckFindings asserts a report carries every finding a row requires
+// and nothing the row has not accounted for.
+//
+// Rule, path and kind, compared field by field against the report the run
+// carried back. Not a substring of the rendered text: "CR-4" appears in a
+// report that named the wrong entry, "mcpOAuth" appears in every path CR-4
+// produces, and neither says which finding the comparator actually made.
+//
+// The second loop is what stops this from being a "contains" check that grows
+// weaker as doubles grow more damaging. A double that reached its rule while
+// breaking two others is red for reasons nobody asserted, and one of those
+// reasons will be the one that survives a bug in the rule this row is about.
+//
+// Nothing printed here is a value: the report renders paths and counts by
+// construction, and the specs carry key names.
+func invarianceCheckFindings(t *testing.T, requirement string, report credential.Report,
+	want []invarianceFindingSpec, tolerated invarianceToleration) {
+	t.Helper()
+
+	if report.Healthy() {
+		t.Fatalf("%s: the run stopped with a damage error carrying a report of no findings. Something "+
+			"failed the run and it was not the comparison, so the rule this row is about was never "+
+			"observed to fire", requirement)
+	}
+
+	for _, spec := range want {
+		found := false
+
+		for _, finding := range report.Findings {
+			if spec.matches(finding) {
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			t.Errorf("%s: the report names no %q finding. What it names is:\n%s\nA double that failed "+
+				"for the wrong reason is a passing test hiding a broken rule, which is why the row "+
+				"asserts the rule, the kind AND the path rather than that the run failed",
+				requirement, spec, report)
+		}
+	}
+
+	for _, finding := range report.Findings {
+		if invarianceSpecified(want, finding) {
+			continue
+		}
+
+		if tolerated.ok != nil && tolerated.ok(finding) {
+			continue
+		}
+
+		t.Errorf("%s: the report also carries %q, which this row does not account for. It requires %s, "+
+			"and tolerates beyond them: %s. Either the double damaged more than it claims -- in which "+
+			"case its red is not the one the requirement names -- or a rule fired where it should "+
+			"not", requirement,
+			invarianceFindingSpec{rule: finding.Rule, path: finding.Path, kind: finding.Kind},
+			invarianceRenderSpecs(want), invarianceRenderToleration(tolerated))
+	}
+}
+
+// invarianceSpecified reports whether a finding is one of the required ones.
+func invarianceSpecified(want []invarianceFindingSpec, finding credential.Finding) bool {
+	for _, spec := range want {
+		if spec.matches(finding) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// invarianceRenderSpecs lists required findings for a failure message.
+func invarianceRenderSpecs(want []invarianceFindingSpec) string {
+	rendered := make([]string, 0, len(want))
+	for _, spec := range want {
+		rendered = append(rendered, spec.String())
+	}
+
+	return "[" + strings.Join(rendered, "; ") + "]"
+}
+
+// invarianceRenderToleration says what a row tolerates, including when the
+// answer is nothing.
+//
+// "nothing" is spelled out rather than left blank, because a blank there reads
+// as a message that lost a field: a row whose required findings are the whole
+// report is making a stronger claim than one that tolerates something, and the
+// reader has to be able to tell which they are looking at.
+func invarianceRenderToleration(tolerated invarianceToleration) string {
+	if tolerated.ok == nil {
+		return "nothing -- the required findings are the whole report"
+	}
+
+	return tolerated.why
+}
+
+// invarianceCheckDamageRendering re-states, against the typed error, the four
+// properties sub-task 3.3 already pins about the run's damage message.
+//
+// The type is additive: Error() has to render exactly what the message rendered
+// before *invarianceDamage existed. Asserting it here rather than trusting the
+// older tests is what makes that a property of the TYPE -- those tests drive
+// the measuring instruments, and a typed error that changed the text for the
+// doubles alone would leave them green.
+//
+// The rendered report is asserted as a whole substring rather than field by
+// field. That is the strong form: it says the message carries Report.String's
+// own output, so a hand-written summary that happened to mention the right rule
+// would fail, and the reader of a failing run gets every finding rather than
+// the first.
+func invarianceCheckDamageRendering(t *testing.T, requirement string, err error, damage *invarianceDamage) {
+	t.Helper()
+
+	msg := err.Error()
+
+	if !strings.Contains(msg, fmt.Sprintf("%d", damage.Iteration)) {
+		t.Errorf("%s: the error does not name the iteration %d the damage was found at: %v. R8.2 is "+
+			"'stop AT that iteration and report the index', and the typed error may not take that out "+
+			"of the text", requirement, damage.Iteration, err)
+	}
+
+	if !strings.Contains(msg, damage.Report.String()) {
+		t.Errorf("%s: the error does not carry the rendered report it is holding: %v. The type is "+
+			"additive -- it adds a way to READ the findings, and Error() still renders the full "+
+			"report R8.2 asks for", requirement, err)
+	}
+
+	if !strings.Contains(msg, invarianceDamagedHeader) {
+		t.Errorf("%s: the error does not carry the damaged header %q: %v. Anything reading this by "+
+			"line has to be able to tell a verdict from a note about one",
+			requirement, invarianceDamagedHeader, err)
+	}
+
+	if strings.Contains(msg, invarianceHealthyVerdict) {
+		t.Errorf("%s: the error carries the healthy verdict %q as well as the damage: %v. Anything "+
+			"reading this by line can then be handed either answer",
+			requirement, invarianceHealthyVerdict, err)
+	}
+}
+
+// invarianceFindingEntryPath is the path CR-4 reports one server entry at: the
+// block, a dot, and the key the block holds the entry under.
+//
+// Built here rather than read off the comparator, because a test that asked the
+// comparator where it reports damage would agree with it whatever it answered.
+//
+// The key is checked for the characters that would make the comparator quote it
+// instead of splicing it in bare. Every key in the committed fixtures is
+// letters, digits and hyphens, so the two renderings agree today -- and a
+// fixture that later carried a key with a dot or a space in it would make this
+// helper silently wrong rather than loudly wrong, which is what the check is
+// for.
+func invarianceFindingEntryPath(t *testing.T, key string) string {
+	t.Helper()
+
+	if key == "" {
+		t.Fatalf("a server entry with an empty key cannot be named in a path, so there is no finding " +
+			"to assert against")
+	}
+
+	if strings.ContainsAny(key, ". \"\\") {
+		t.Fatalf("the server key of width %d carries a path or line separator, a quote or a backslash "+
+			"(withheld here), so the comparator renders it quoted and this helper's bare path would "+
+			"assert against text no rule produces", len(key))
+	}
+
+	for _, r := range key {
+		if r < 0x20 || r > 0x7e {
+			t.Fatalf("the server key of width %d carries a rune the comparator escapes rather than "+
+				"splices, so this helper's bare path would assert against text no rule produces",
+				len(key))
+		}
+	}
+
+	return invarianceMCPKey + "." + key
+}
+
+// invarianceFindingFieldPath is the path CR-4 reports one field of one entry
+// at. It composes through the entry path above, so the two levels cannot start
+// disagreeing about how a key is rendered.
+func invarianceFindingFieldPath(t *testing.T, key, field string) string {
+	t.Helper()
+
+	return invarianceFindingEntryPath(t, key) + "." + field
+}
+
+// invarianceAccountBlock lifts the account block out of a document, failing the
+// test when there is none: every caller is about to compare it against the
+// account that was requested, and "there was no block" is a different finding
+// from "the block was the wrong one".
+func invarianceAccountBlock(t *testing.T, label string, raw []byte) json.RawMessage {
+	t.Helper()
+
+	top := templateObject(t, label, raw)
+
+	block, held := top[invarianceAccountKey]
+	if !held {
+		t.Fatalf("%s carries no %s block", label, invarianceAccountKey)
+	}
+
+	return block
+}
+
+// invarianceCheckAccountIs asserts a document's account block is the account at
+// index, by canonical equality.
+//
+// It is what makes a red about MCP damage a red about MCP damage: a double that
+// also failed to write the account block would trip CR-1 as well, and a row
+// asserting one CR-4 finding would then be failing for two reasons and saying
+// so for one.
+//
+// The blocks are compared and counted, never printed (I-17).
+func invarianceCheckAccountIs(t *testing.T, label string, raw []byte, want json.RawMessage, index int) {
+	t.Helper()
+
+	block := invarianceAccountBlock(t, label, raw)
+
+	if !invarianceEqualJSON(t, label+" against "+invarianceAccountLabel(index), block, want) {
+		t.Errorf("%s holds a %d-character account block that is not %s (%d characters). The double is "+
+			"asserted to perform the switch and damage one thing beside it, and one that got the "+
+			"account wrong too is red for a reason this row does not name",
+			label, len(block), invarianceAccountLabel(index), len(want))
+	}
+}
+
+// invarianceEntryFields returns one server entry's fields, failing the test when
+// the entry is not there.
+//
+// A caller reaching for a field of an entry that vanished is asking a question
+// about damage nobody asserted -- an entry that is GONE is CR-4's missing
+// finding at the entry, a different bug from the field-level ones these rows are
+// about -- so the absence is fatal here rather than an empty map that would read
+// as "the field is not there either".
+func invarianceEntryFields(t *testing.T, label string, raw []byte, key string) map[string]json.RawMessage {
+	t.Helper()
+
+	top := templateObject(t, label, raw)
+
+	block := templateObjectField(t, label+"."+invarianceMCPKey, top, invarianceMCPKey)
+	if len(block) == 0 {
+		t.Fatalf("%s carries no %s entries at all, so there is no entry to read a field off",
+			label, invarianceMCPKey)
+	}
+
+	entry, held := block[key]
+	if !held {
+		t.Fatalf("%s carries no %s", label, invarianceEntryPath(key))
+	}
+
+	return templateObject(t, label+"."+invarianceEntryPath(key), entry)
+}
+
+// invarianceCheckAuthorizedEntry asserts the entry a double damaged is one that
+// had something to lose.
+//
+// Three of the seven servers in the mixed fixture are registered and never
+// authorized: they carry an empty access token, no refresh token, no expiry and
+// no scope, and I-1 calls that health. A double that picked one of those would
+// blank a token that was already blank, or delete a key that was never there,
+// and the comparator would rightly report nothing -- so the row would be
+// asserting that a rule fires on a healthy file rather than that it discriminates.
+//
+// The double's own answer is what is checked, rather than a key written down
+// here: it chooses the entry out of the file it was handed, and an assertion
+// against a hard-coded key would break the moment the fixture's key order
+// changed while proving nothing extra.
+func invarianceCheckAuthorizedEntry(t *testing.T, label string, raw []byte, key string) {
+	t.Helper()
+
+	if key == "" {
+		t.Fatalf("%s: the double reports having damaged no entry at all. A red produced without "+
+			"damaging anything is a red for another reason", label)
+	}
+
+	keys, servers := invarianceServers(t, label, raw)
+	authorized, unauthorized := invarianceSplitServers(t, label, keys, servers)
+
+	for _, candidate := range authorized {
+		if candidate == key {
+			return
+		}
+	}
+
+	t.Fatalf("%s: the double damaged %s, which is not one of the %d authorized entries %v -- the %d "+
+		"registered-but-never-authorized ones are %v. Those carry an empty access token and no "+
+		"refresh token in a HEALTHY file, so damaging one of them damages nothing and the finding "+
+		"this row asserts would be a rule firing on health",
+		label, invarianceEntryPath(key), len(authorized), authorized, len(unauthorized), unauthorized)
+}
+
+// ---------------------------------------------------------------------------
+// The five doubles themselves
+// ---------------------------------------------------------------------------
+//
+// Each is invarianceCounter plus ONE deviation, and the deviation is the whole
+// of what it is. The counting base is extended rather than reimplemented for
+// two reasons the rows above depend on:
+//
+//   - it already performs the CORRECT key-wise write -- decode the top level,
+//     replace claudeAiOauth, re-encode, every other value written back as the
+//     bytes it was read as -- so a double's red can only come from its own
+//     deviation. A second writer written from scratch would be a second chance
+//     to get the correct part of "correct except for one thing" wrong, and a
+//     double whose accidental damage reaches its own rule is a red nobody
+//     asserted;
+//   - it already records the call count and the live file as the FIRST call
+//     found it, which is what lets a row assert what the double actually DID
+//     rather than only that the run failed.
+//
+// None of them opens a file. Every read and every write goes through the
+// counter's guarded path, which resolves the live file inside the sandbox at
+// each access and refuses a directory that is empty, relative or an existing
+// symlink. A double that reached around the guard would be the one piece of
+// this harness able to leave a materialised credential outside t.TempDir().
+//
+// Four of the five damage the document. The fifth damages it by leaving it
+// exactly as it found it, which is the whole of the requirement it carries.
+
+// invarianceAmendment is what one double does to the decoded top level after the
+// correct key-wise switch has been applied to it and before it is written back.
+//
+// It returns an error because a double that CANNOT perform the damage it is
+// named for has to say so rather than write a file it did not damage. The loop
+// then stops with a switch failure, which no row can mistake for a verdict: a
+// switch failure is not an *invarianceDamage, so errors.As fails loudly instead
+// of a row passing against a comparator that never fired.
+type invarianceAmendment func(top map[string]json.RawMessage) error
+
+// switchKeywise is the correct key-wise write with one hook in it: record the
+// call, read the live file, decode the top level, put the requested block under
+// claudeAiOauth, let amend damage whatever it damages, and write the result back
+// through the guard.
+//
+// A nil amendment is the correct switch and nothing else, which is exactly what
+// sub-task 4.2's two green doubles are -- this helper with nothing to add, and
+// this helper with the sanctioned renewal to add -- so they reuse it as it
+// stands.
+//
+// It is written here rather than beside writeAccount because it is Task 4's
+// shape and not the measuring instruments'. Those four damage at ONE chosen
+// call and switch correctly at every other; these five deviate on every call by
+// construction, and there is no `at` to check.
+func (c *invarianceCounter) switchKeywise(ctx context.Context, target json.RawMessage,
+	amend invarianceAmendment) error {
+	before, err := c.record(ctx, target)
+	if err != nil {
+		return err
+	}
+
+	top, err := c.decode(before)
+	if err != nil {
+		return err
+	}
+
+	// The switch itself, first and always. Everything past this line is the
+	// double's deviation, and a row asserting one CR-4 finding would fail twice
+	// over against a double that also forgot to switch -- once on the finding
+	// it required and once on CR-1, which it does not tolerate.
+	top[invarianceAccountKey] = target
+
+	if amend != nil {
+		if err := amend(top); err != nil {
+			return err
+		}
+	}
+
+	return c.encode(top)
+}
+
+// invarianceNoop reports success and writes nothing at all (R9.1).
+//
+// The double that keeps this whole gate from being vacuous. It preserves every
+// key, every value, every entry and every token perfectly -- CR-2, CR-3 and CR-4
+// have nothing whatever to say about it -- and it did not do the one thing it
+// was asked to do. Only CR-1 can tell, which is why R9.1 has to be OBSERVED to
+// fail rather than assumed: a comparator missing that rule is green on a hundred
+// iterations of nothing happening.
+//
+// It still READS the live file, through the counter's record, and that read is
+// not decoration. It is what makes "this double wrote nothing" assertable: the
+// row compares the file the double was handed against the file it left, and a
+// no-op that could not reach the file would fail the run as a switch error --
+// red, and for a reason nobody asserted.
+type invarianceNoop struct {
+	invarianceCounter
+}
+
+// Switch records the call and returns success, having written nothing.
+//
+// A nil error is a CLAIM that the switch happened, and the loop never takes it
+// as one: it re-reads the file and asks CR-1 whether the account block is the
+// requested one. This double is that claim at its emptiest.
+func (n *invarianceNoop) Switch(ctx context.Context, target json.RawMessage) error {
+	_, err := n.record(ctx, target)
+
+	return err
+}
+
+// invarianceWrongTarget performs a perfectly correct key-wise switch onto the
+// wrong account (R9.2).
+//
+// Preserving everything is not enough if the account is wrong. Every rule except
+// CR-1 reports health here -- the key set is intact, the untouched top-level
+// values are untouched, every MCP entry comes through whole -- and the operator
+// is left on the account they asked to leave.
+//
+// # Why it writes the account it was asked for FIRST
+//
+// Rather than a block written down here. Iteration 0 asks for account A, so this
+// writes A and the comparison is healthy; iteration 1 asks for B, it writes A
+// again, and CR-1 reports the mistargeting. That green-then-red pair is the
+// whole claim, and a double whose account came from anywhere but the run's own
+// first target could be red at iteration 0 for a reason that has nothing to do
+// with the target -- which would still satisfy "it fails at the first B
+// iteration". TestInvarianceWrongTargetIsHealthyWhileItsAccountIsTheOneAsked
+// closes that door from the other side; this closes it by construction.
+type invarianceWrongTarget struct {
+	invarianceCounter
+}
+
+// Switch writes the first account it ever saw, key-wise, whatever it was asked
+// for.
+//
+// The block comes out of the counter's own recorded clone and never out of the
+// caller's slice. The loop hands over a fresh copy per iteration and owns the
+// one it reuses, so a double holding on to the argument would be writing
+// whatever that slice later became.
+func (w *invarianceWrongTarget) Switch(ctx context.Context, target json.RawMessage) error {
+	return w.switchKeywise(ctx, target, func(top map[string]json.RawMessage) error {
+		// Over the top of the correct write, which is precisely what this
+		// double is: the switch is performed properly and then aimed elsewhere.
+		top[invarianceAccountKey] = w.targets[0]
+
+		return nil
+	})
+}
+
+// invarianceWholeFile writes {"claudeAiOauth": target} and nothing else (R9.3).
+//
+// I-1's headline damage, and the shape a naive implementation reaches for: the
+// switch is performed by serialising the account block over the file, so the MCP
+// block and the organization identifier go with the file that was replaced. The
+// account itself is perfect -- CR-1 has nothing to report about it -- and the
+// operator reconnects seven MCP servers nobody told them about.
+//
+// TWO findings and not one, which is what R9.3 is about. A comparator that named
+// the MCP block and stayed silent about organizationUuid would describe half the
+// damage, and half a description of this bug is the half that gets fixed.
+type invarianceWholeFile struct {
+	invarianceCounter
+}
+
+// Switch replaces the whole document with the account block.
+//
+// It records first, and so reads the file it is about to throw away. A real
+// whole-file writer would have no reason to; this one does, because startedFrom
+// is what the row measures the damage against.
+func (w *invarianceWholeFile) Switch(ctx context.Context, target json.RawMessage) error {
+	if _, err := w.record(ctx, target); err != nil {
+		return err
+	}
+
+	return w.encode(map[string]json.RawMessage{invarianceAccountKey: target})
+}
+
+// invarianceDamagedEntry records which server entry a double damaged, for the
+// two doubles that CHOOSE one out of the live file.
+//
+// The choice cannot be written down beside the assertion. Which entries are
+// authorized is a fact about the fixture, and a row comparing against a key
+// somebody typed would break the moment the fixture's keys changed while proving
+// nothing extra. So the double answers, and the row asserts the answer is one of
+// the authorized entries of the file the double was handed.
+//
+// One embedded recorder rather than a field and its methods per double, and it
+// carries both halves of the book: damageOneEntry writes the entry down as it
+// damages it, and damaged reads it back for the row. Keeping them together is
+// what lets "the double damaged nothing" be refused in one place instead of two.
+type invarianceDamagedEntry struct {
+	entry string
+}
+
+// damaged is the entry the double really damaged.
+//
+// It fails the test when there is none rather than returning the empty string:
+// an empty key composes into a path no rule ever reports, so the row would fail
+// on a finding it could not find while the actual fault was a double that
+// damaged nothing at all.
+func (d *invarianceDamagedEntry) damaged(t *testing.T) string {
+	t.Helper()
+
+	if d.entry == "" {
+		t.Fatalf("the double reports having damaged no %s entry at all. Whatever made its run fail was "+
+			"not the damage its requirement names, and a red for the wrong reason is a passing test "+
+			"hiding a broken rule", invarianceMCPKey)
+	}
+
+	return d.entry
+}
+
+// damageOneEntry is the amendment both entry-damaging doubles switch through:
+// find the sorted-first entry eligible accepts, damage it, and RECORD which one
+// it was.
+//
+// The recording lives inside the amendment rather than beside each call site,
+// which is what makes it structural. "The double really did what it claims" is
+// the third thing every row asserts, and a double that damaged an entry and
+// forgot to name it would be red with no way left to check the red was its own
+// -- so forgetting is made impossible rather than remembered.
+func (d *invarianceDamagedEntry) damageOneEntry(wanted string,
+	eligible func(fields map[string]json.RawMessage) bool,
+	damage func(fields map[string]json.RawMessage)) invarianceAmendment {
+	return func(top map[string]json.RawMessage) error {
+		key, err := invarianceDamageServerEntry(top, wanted, eligible, damage)
+		if err != nil {
+			return err
+		}
+
+		d.entry = key
+
+		return nil
+	}
+}
+
+// invarianceEmptying performs a correct key-wise switch and blanks one
+// authorized entry's accessToken in place (R9.4).
+//
+// The partial damage a key list alone misses entirely. The top-level key set is
+// intact, the MCP block is there, the entry is there, its field set is
+// unchanged -- and the server cannot answer a request. Only a rule that asks
+// what a field HELD, on both sides, can tell, which is why CR-4 is written as a
+// transition rather than as a shape check.
+//
+// Authorized, and that is the whole of the choice. Three of the seven entries in
+// the mixed fixture are registered and never authorized: their accessToken is
+// already the empty string, so blanking one would damage nothing and the row
+// would be asserting that a rule fires on health.
+type invarianceEmptying struct {
+	invarianceCounter
+	invarianceDamagedEntry
+}
+
+// Switch performs the switch, then blanks one access token.
+//
+// Blanked and never deleted. The key stays and the string goes, which is R4.3's
+// damage; deleting it is R4.2's -- a different kind at the same path -- and a
+// double that reached CR-4 by the other route would be red for a rule this
+// requirement does not name.
+func (e *invarianceEmptying) Switch(ctx context.Context, target json.RawMessage) error {
+	return e.switchKeywise(ctx, target, e.damageOneEntry("a usable access token to blank", invarianceEmptyable,
+		func(fields map[string]json.RawMessage) {
+			fields[invarianceRenewalAccessKey] = json.RawMessage(`""`)
+		}))
+}
+
+// invarianceDropRefresh performs a correct key-wise switch and deletes one
+// authorized entry's refreshToken (R9.5).
+//
+// ROADMAP 0.1.2 writes the invariant as "no entry lost its refreshToken", and
+// this is the double that turns those words into a gate. One deleted key is two
+// facts -- the field set changed, and this server can no longer renew itself
+// without a browser round trip -- and a comparator that only ever noticed the
+// first would pass every key-set check while the operator's next session died at
+// a login prompt.
+type invarianceDropRefresh struct {
+	invarianceCounter
+	invarianceDamagedEntry
+}
+
+// Switch performs the switch, then deletes one refresh token key.
+//
+// Deleted and never blanked, for the reason emptying is blanked and never
+// deleted: the two are different kinds at the field's path, and the row fails if
+// the comparator reports one where it must report the other.
+func (d *invarianceDropRefresh) Switch(ctx context.Context, target json.RawMessage) error {
+	return d.switchKeywise(ctx, target, d.damageOneEntry("a refresh token to delete", invarianceRenewable,
+		func(fields map[string]json.RawMessage) {
+			delete(fields, invarianceRenewalRefreshKey)
+		}))
+}
+
+// invarianceDamageServerEntry applies damage to the sorted-first server entry
+// eligible accepts, and returns the key it damaged.
+//
+// wanted names what the double was looking for, in the shape a refusal reads in:
+// "none of the 7 mcpOAuth entries carries a refresh token to delete".
+//
+// # Everything it did not damage comes through as the bytes it was read as
+//
+// Only the chosen entry is decoded and re-marshalled; the other six are written
+// back untouched, and so is every top-level key the caller did not replace. The
+// re-encoding of the one entry legitimately loses the template's indentation and
+// the entry's key ORDER, and neither is damage under a canonical comparison --
+// but an entry nothing meant to touch has to come through untouched, or the
+// double would be damaging more than it claims and every row's "and nothing
+// unaccounted for" would be measuring the wrong thing.
+//
+// # An eligible entry that is not there is an error
+//
+// Never a quiet success. A double that damaged nothing writes a perfectly
+// healthy file, the run comes back green, and the row fails with "the run
+// reported success" -- which reads as a broken comparator and is a broken
+// double. Returning the error instead stops the loop with a switch failure that
+// says which entry it wanted and could not find.
+//
+// Paths, key names and counts only, never a value (I-17).
+func invarianceDamageServerEntry(top map[string]json.RawMessage, wanted string,
+	eligible func(fields map[string]json.RawMessage) bool,
+	damage func(fields map[string]json.RawMessage)) (string, error) {
+	block, carried := top[invarianceMCPKey]
+	if !carried {
+		return "", fmt.Errorf("the double needed an entry with %s and the document carries no %s block "+
+			"at all, so there was nothing for it to damage", wanted, invarianceMCPKey)
+	}
+
+	servers, err := invarianceDoubleObject(invarianceMCPKey, block)
+	if err != nil {
+		return "", err
+	}
+
+	key, fields, err := invarianceEligibleEntry(servers, wanted, eligible)
+	if err != nil {
+		return "", err
+	}
+
+	damage(fields)
+
+	entry, err := json.Marshal(fields)
+	if err != nil {
+		return "", fmt.Errorf("the double encoding the %d fields of %s back: %w",
+			len(fields), invarianceEntryPath(key), err)
+	}
+
+	servers[key] = entry
+
+	rewritten, err := json.Marshal(servers)
+	if err != nil {
+		return "", fmt.Errorf("the double encoding the %s block back with its %d entries: %w",
+			invarianceMCPKey, len(servers), err)
+	}
+
+	top[invarianceMCPKey] = rewritten
+
+	return key, nil
+}
+
+// invarianceEligibleEntry returns the sorted-first server entry eligible
+// accepts, with its fields decoded ready to damage.
+//
+// SORTED, because Go randomises map iteration deliberately. A double that
+// damaged whichever entry the runtime reached first would satisfy every row here
+// -- they compare against its own answer -- and a failing run would name a
+// different entry each time, which is a failure nobody can go back to.
+func invarianceEligibleEntry(servers map[string]json.RawMessage, wanted string,
+	eligible func(fields map[string]json.RawMessage) bool) (string, map[string]json.RawMessage, error) {
+	keys := make([]string, 0, len(servers))
+	for key := range servers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	for _, key := range keys {
+		fields, err := invarianceDoubleObject(invarianceEntryPath(key), servers[key])
+		if err != nil {
+			return "", nil, err
+		}
+
+		if eligible(fields) {
+			return key, fields, nil
+		}
+	}
+
+	return "", nil, fmt.Errorf("none of the %d %s entries carries %s, so this double would damage nothing "+
+		"and its run would come back healthy", len(servers), invarianceMCPKey, wanted)
+}
+
+// invarianceEmptyable reports whether an entry has an access token there is any
+// point blanking.
+//
+// Two questions, and both are needed. AUTHORIZED, because the row asserts the
+// damaged entry is one of the four that had something to lose -- damaging a
+// registered-but-never-authorized entry would be a rule firing on health. And a
+// USABLE accessToken, because that is the value R4.3 is about: an entry whose
+// access token was already empty comes through this double unchanged, and the
+// comparator would rightly report nothing.
+func invarianceEmptyable(fields map[string]json.RawMessage) bool {
+	return invarianceRenewable(fields) && invarianceUsableString(fields[invarianceRenewalAccessKey])
+}
+
+// invarianceUsableString reports whether a raw JSON value is a string carrying
+// something other than whitespace.
+//
+// The doubles' own copy of the question CR-4 asks on both sides of a transition,
+// written here rather than imported: the comparator's predicate is unexported,
+// and a double that asked the comparator what counts as empty would agree with
+// it whatever it answered. Absent bytes decode to an error and read as unusable,
+// which is the answer a caller indexing a field the entry does not carry wants.
+func invarianceUsableString(raw json.RawMessage) bool {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return false
+	}
+
+	return strings.TrimSpace(text) != ""
+}
+
+// invarianceDoubleObject decodes one raw JSON value a double is about to damage
+// as an object, saying what it was reading and how much of it there was -- and
+// never any of it.
+//
+// The byte count is the whole diagnostic on purpose: the bytes are a credential
+// file, and this message travels out through the loop into a log somebody pastes
+// into an issue (I-17).
+func invarianceDoubleObject(what string, raw json.RawMessage) (map[string]json.RawMessage, error) {
+	var obj map[string]json.RawMessage
+
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return nil, fmt.Errorf("the double reading %s as a JSON object out of %d bytes: %w",
+			what, len(raw), err)
+	}
+
+	return obj, nil
+}
+
+// ---------------------------------------------------------------------------
+// The two reference doubles that must go green (R9.6, R9.7)
+// ---------------------------------------------------------------------------
+//
+// The five reds above are only half of the evidence, and on their own they are
+// the weaker half. A Compare that reported damage on EVERY pair satisfies all
+// five of them completely: five doubles fail, five rows pass, and the rules were
+// never asked to discriminate between damage and health. These two doubles are
+// the other half -- the pairs that must come back with an EMPTY report -- and
+// without them nothing in this file distinguishes a comparator that judges from
+// one that simply refuses.
+//
+// # What each of the two is for
+//
+// keywise is the GREEN BASELINE. It performs the switch the way a correct
+// implementation performs it -- decode the top level, replace claudeAiOauth,
+// re-encode, every other value written back as the bytes it was read as -- and
+// it is the shared key-wise helper used with nothing added. That is deliberate:
+// a second correct writer written from scratch would be a second chance to get
+// the correct part wrong, and a baseline that was red for a reason of its own
+// would prove nothing about the five reds it is meant to make meaningful.
+//
+// keywiseRotating is CR-5 and CR-6 under load. It is keywise plus a sanctioned
+// renewal of every authorized entry, applied INSIDE the switch -- so the pair the
+// comparator judges genuinely carries changed token values. That is the whole
+// difference from the harness's own between-iteration injector: the loop renews
+// AFTER it compares, so the comparator never meets those values as a change. Only
+// this double puts "same keys, fresh values" in front of the rules and requires
+// them to call it health. Without it, "a renewed token is not damage" is a claim
+// this harness makes and never tests.
+//
+// # Why neither is the merge ROADMAP 0.3 owns
+//
+// keywise is deliberately naive: no temporary file, no fsync, no rename, no
+// locks, and it lives in test code. It is a REFERENCE, and the moment somebody
+// mistakes it for the implementation, 0.3 has been quietly consumed by a double
+// that survives no crash and races every other writer on the machine.
+//
+// # Four combinations, and why one fixture would not do
+//
+// Both doubles are driven against BOTH committed fixtures.
+// mixed-four-authorized-three-registered carries this machine's measured split:
+// three of its seven entries were registered and never authorized, and such an
+// entry -- empty accessToken, no refreshToken -- is shape-identical to one
+// damaged in place. uniform-seven-authorized is R6.4 read literally: every entry
+// complete, nothing to except. A comparator trained on the uniform file alone
+// reports the mixed file's three healthy entries as damage; one trained on the
+// mixed file alone can excuse damage anywhere by calling the entry
+// unauthorized. Each fixture is the other's blind spot, so a green on one of
+// them is not a green on the pair.
+//
+// # Why a green row is the easiest thing in the world to fake
+//
+// "It stayed green" passes against a harness that did nothing at all. So past
+// "the run returned nil" every row asserts four things:
+//
+//  1. THE SWITCHES HAPPENED. The double was called the configured number of
+//     times. A run of zero iterations that returned nil is indistinguishable,
+//     from the outside, from a hundred healthy ones.
+//  2. THE FILE REALLY CHANGED. The live file's account block is the one the LAST
+//     iteration asked for, and it is not the block the fixture established. A
+//     switcher nobody ever reached would otherwise pass by being ignored.
+//  3. THE REPORT WAS EMPTY, not merely the error nil. The last pair the run
+//     produced is handed back to Compare here and required to be Healthy, so the
+//     row rests on a verdict it watched being made rather than on a nil it was
+//     handed.
+//  4. THE DOCUMENT SURVIVED WHOLE. Three top-level keys, seven entries, and the
+//     fixture's own authorized/registered split still standing at the end.
+//
+// The full configured count, and never a token three. R9.6 and R9.7 say "every
+// iteration", the gate's iteration count is the hundred ROADMAP 0.1.2 names, and
+// a comparator that starts reporting damage at iteration 40 is green over three.
+//
+// What each double DID beyond completing the run is asserted separately, below
+// the table and outside the loop: one switch, watched directly, with the file it
+// was handed and the file it left both in hand. Inside a run those two facts are
+// unobservable -- the harness renews the file after every iteration, so the
+// document the double wrote is gone by the time the run ends -- and "the renewal
+// happened inside the switch" is precisely what R9.7 is about.
+//
+// Nothing here prints a credential value. Paths, key names, widths, counts and
+// iteration indices only (I-17).
+
+// invarianceGreenDouble is what each of the two answers beyond
+// credential.Switcher, and it is the same pair the red doubles answer: how many
+// times it was called, and the live file as its FIRST call found it.
+//
+// Both come from the embedded invarianceCounter, so the recording is one
+// implementation rather than seven. The interface is declared separately from
+// invarianceRedDouble because the two groups assert opposite things and a shared
+// name would invite a row to be moved between them without being reread.
+type invarianceGreenDouble interface {
+	credential.Switcher
+
+	calls() int
+	startedFrom(t *testing.T) []byte
+}
+
+// The two doubles, declared here so that a change to either shape is a compile
+// failure in the file that asserts on them rather than a row that quietly stops
+// being about what it says.
+var (
+	_ invarianceGreenDouble = (*invarianceKeywise)(nil)
+	_ invarianceGreenDouble = (*invarianceKeywiseRotating)(nil)
+)
+
+// invarianceGreenSwitchesFloor is the fewest switches a green row can be run at
+// and still mean what it says.
+//
+// Two, because the run alternates. At one switch the last iteration IS the
+// first, so "the file holds the account the last iteration asked for" would be
+// an assertion about iteration 0 wearing the name of the last, and the row would
+// go on passing while a switcher that could only ever write account A stood
+// behind it.
+const invarianceGreenSwitchesFloor = 2
+
+// TestInvarianceGreenDoublesCompleteTheFullCountOnBothFixtures drives keywise and
+// keywiseRotating through the full configured count against both committed
+// fixtures, and requires every iteration of all four combinations to come back
+// with an empty report (R9.6, R9.7).
+//
+// One table over two doubles and two fixtures rather than four tests, for the
+// reason the red group is one table: the four share every structural assertion,
+// and a row written separately is a row that can opt out of one of them without
+// anybody noticing.
+func TestInvarianceGreenDoublesCompleteTheFullCountOnBothFixtures(t *testing.T) {
+	accounts := invarianceRequireAccounts(t)
+	switches := invarianceFullCount(t)
+
+	for _, double := range []struct {
+		name        string
+		requirement string
+
+		// build makes the double and hands back its recorder as well. The
+		// recorder is what the "the report was empty" assertion reads: the file
+		// the last switch was handed, and the account it was asked for.
+		build func(dir string) (invarianceGreenDouble, *invarianceCounter)
+	}{
+		{
+			name:        "keywise",
+			requirement: "R9.6",
+			build: func(dir string) (invarianceGreenDouble, *invarianceCounter) {
+				double := &invarianceKeywise{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, &double.invarianceCounter
+			},
+		},
+		{
+			name:        "keywiseRotating",
+			requirement: "R9.7",
+			build: func(dir string) (invarianceGreenDouble, *invarianceCounter) {
+				double := &invarianceKeywiseRotating{invarianceCounter: invarianceCounter{dir: dir}}
+
+				return double, &double.invarianceCounter
+			},
+		},
+	} {
+		for _, fixture := range []struct {
+			name           string
+			template       string
+			wantAuthorized int
+		}{
+			{
+				// The awkward file first. Three of its seven entries are
+				// registered and never authorized, which is the shape a
+				// comparator trained on the tidy fixture reports as damage.
+				name:           "the measured four-authorized, three-registered split",
+				template:       materialiseMixedName,
+				wantAuthorized: invarianceMixedAuthorized,
+			},
+			{
+				// R6.4 read literally. A comparator that learned to excuse
+				// damage by calling an entry unauthorized has nothing to excuse
+				// here: every entry is complete on both sides.
+				name:           "the uniform file where all seven are authorized",
+				template:       materialiseUniformName,
+				wantAuthorized: templateMCPServerCount,
+			},
+		} {
+			t.Run(double.name+" over "+fixture.name, func(t *testing.T) {
+				label := fmt.Sprintf("the live file the %s double left after %d switches over %s",
+					double.name, switches, fixture.template)
+				startedLabel := fmt.Sprintf("the file the %s double's first switch was handed, from %s",
+					double.name, fixture.template)
+
+				dir := invarianceSandbox(t, fixture.template, invarianceSandboxSeed)
+				green, counter := double.build(dir)
+
+				err := invarianceRun(dir, green, invarianceOptions{
+					Switches: switches,
+					Fixture:  fixture.template,
+				})
+				invarianceRequireGreenRun(t, double.requirement, double.name, fixture.template, switches, err)
+
+				// (1) The switches really happened.
+				if got := green.calls(); got != switches {
+					t.Fatalf("%s: the %s double was called %d times over %s, want %d. A loop that "+
+						"performed nothing and returned nil is the vacuous pass this story exists to "+
+						"rule out -- from the outside it cannot be told apart from %d healthy switches",
+						double.requirement, double.name, got, fixture.template, switches, switches)
+				}
+
+				if counter.ctxProblems != 0 {
+					t.Errorf("%s: %d of the %d calls arrived without a usable context. R7.1 puts a "+
+						"context in the seam because ROADMAP 0.4.2 bounds the lock wait with it, and a "+
+						"nil or already-cancelled one leaves that deadline with nothing to travel on",
+						double.requirement, counter.ctxProblems, green.calls())
+				}
+
+				started := green.startedFrom(t)
+				live := invarianceReadCredential(t, dir)
+
+				// (2) The file really changed, and changed to the account the
+				// LAST iteration asked for. The run alternates, so which account
+				// that is depends on the parity of the count rather than on a
+				// number written down here.
+				last := (switches - 1) % len(accounts)
+				invarianceCheckAccountIs(t, label, live, accounts[last], last)
+
+				if invarianceEqualJSON(t, label+" against the block the fixture established",
+					invarianceAccountBlock(t, label, live),
+					invarianceAccountBlock(t, startedLabel, started)) {
+					t.Errorf("%s still holds the account block the fixture established, unchanged after "+
+						"%d switches. A double that wrote nothing at all would pass a green row by "+
+						"being ignored, and this is the assertion that stops it",
+						label, switches)
+				}
+
+				// (4) The document survived whole: three top-level keys, seven
+				// entries, and the fixture's own split. A run that ended holding
+				// the right account inside a file that had lost its MCP block
+				// would satisfy everything above.
+				invarianceCheckSplit(t, label, live, fixture.wantAuthorized)
+
+				// (3) The report was EMPTY, and observed to be.
+				invarianceCheckLastPairHealthy(t, double.requirement, double.name, counter, live)
+			})
+		}
+	}
+}
+
+// TestInvarianceKeywiseWritesTheAccountBlockAndTouchesNothingElse watches ONE
+// keywise switch from the outside and requires it to be the naive key-wise write
+// R9.6 describes: the requested block under claudeAiOauth, every other top-level
+// value byte-identical.
+//
+// One switch and no loop, because the loop cannot answer this question. The
+// harness renews the file after every iteration, so by the time a run ends the
+// document the double wrote has been overwritten -- and "keywise touched nothing
+// else" would be an assertion about the injector's output.
+//
+// It matters twice over. It is what makes keywise the BASELINE: a green run from
+// a double that also renewed tokens would say nothing about a switch that only
+// switches. And it is half of what tells the two doubles apart -- without it,
+// keywiseRotating could be keywise under another name and all four rows above
+// would still be green.
+func TestInvarianceKeywiseWritesTheAccountBlockAndTouchesNothingElse(t *testing.T) {
+	const (
+		beforeLabel = "the file the keywise double was handed"
+		afterLabel  = "the file the keywise double left"
+	)
+
+	accounts := invarianceRequireAccounts(t)
+
+	dir := invarianceSandbox(t, materialiseMixedName, invarianceSandboxSeed)
+	double := &invarianceKeywise{invarianceCounter: invarianceCounter{dir: dir}}
+
+	before := invarianceReadCredential(t, dir)
+
+	// A clone, for the reason the loop hands over a clone: a switcher that filled
+	// the buffer it was given would otherwise be writing into the very value the
+	// assertions below judge the file against.
+	if err := double.Switch(context.Background(), json.RawMessage(bytes.Clone(accounts[0]))); err != nil {
+		t.Fatalf("the keywise double refused a single switch: %v. This double is the green baseline -- "+
+			"every red above is only evidence because this one succeeds, and a baseline that cannot "+
+			"write the file leaves them all equally consistent with a comparator that fails on "+
+			"everything", err)
+	}
+
+	if got := double.calls(); got != 1 {
+		t.Fatalf("the keywise double recorded %d calls for one Switch, want 1. The recording is what "+
+			"every other assertion here reads the file through", got)
+	}
+
+	after := invarianceReadCredential(t, dir)
+
+	invarianceCheckAccountIs(t, afterLabel, after, accounts[0], 0)
+
+	beforeTop := templateObject(t, beforeLabel, before)
+	afterTop := templateObject(t, afterLabel, after)
+
+	// The top-level key set, before against after. A key-wise write replaces one
+	// value and drops none: losing mcpOAuth here is I-1's headline damage, and
+	// wholeFile above is the double that exists to prove the comparator sees it.
+	templateRequireKeySet(t, afterLabel, afterTop, invarianceFieldNames(beforeTop))
+
+	for _, key := range invarianceFieldNames(beforeTop) {
+		if key == invarianceAccountKey {
+			continue
+		}
+
+		value, carried := afterTop[key]
+		if !carried {
+			// Already reported by the key-set assertion above; repeating it here
+			// would bury it.
+			continue
+		}
+
+		// Compaction and not canonicalisation. A value written back as the bytes
+		// it was read as legitimately loses the template's indentation and
+		// nothing else: the key order it was written in, the exact text of every
+		// number and every character of every string all survive, and a canonical
+		// comparison would accept a document the real file never produced.
+		was := invarianceCompactJSON(t, beforeLabel+"."+key, beforeTop[key])
+		is := invarianceCompactJSON(t, afterLabel+"."+key, value)
+
+		if was != is {
+			t.Errorf("%s.%s changed (%d characters before, %d after; both withheld: I-17). keywise is "+
+				"the NAIVE baseline -- it replaces %s and writes every other value back as the bytes "+
+				"it read. A double that also renews a token is keywiseRotating, and a green run from "+
+				"this one would then say nothing about a switch that only switches",
+				afterLabel, key, len(was), len(is), invarianceAccountKey)
+		}
+	}
+
+	// The comparator's own verdict over the pair this double produced, asserted
+	// where the pair is still in hand. R9.6 is "complete every iteration without
+	// a finding", and this is the single pair that claim is made of.
+	invarianceCheckPairHealthy(t, "R9.6", "a single keywise switch", before, after, accounts[0])
+}
+
+// TestInvarianceKeywiseRotatingRenewsEveryAuthorizedEntryInsideTheSwitch watches
+// ONE keywiseRotating switch and requires the renewal to have happened where R9.7
+// puts it: inside the switch, in the pair the comparator judges.
+//
+// This is the assertion the whole of R9.7 rests on. The harness renews between
+// iterations too, and the comparator never sees those values as a change -- the
+// loop renews AFTER it compares. So a keywiseRotating that renewed nothing would
+// complete all four rows above exactly as keywise does, and "a renewed token is
+// health, not damage" would be a claim this harness makes and never tests.
+//
+// Both fixtures, because the two halves of the claim live in different files.
+// The mixed one carries three registered-but-never-authorized entries the
+// renewal must leave alone -- CR-6's health, and the easiest thing in the world
+// to "fix" helpfully -- and the uniform one puts all seven through the renewal at
+// once.
+func TestInvarianceKeywiseRotatingRenewsEveryAuthorizedEntryInsideTheSwitch(t *testing.T) {
+	accounts := invarianceRequireAccounts(t)
+
+	for _, tc := range []struct {
+		name             string
+		fixture          string
+		wantAuthorized   int
+		wantUnauthorized int
+	}{
+		{
+			name:             "the mixed template, where only four of the seven may move",
+			fixture:          materialiseMixedName,
+			wantAuthorized:   invarianceMixedAuthorized,
+			wantUnauthorized: invarianceMixedUnauthorized,
+		},
+		{
+			name:             "the uniform template, where all seven are authorized",
+			fixture:          materialiseUniformName,
+			wantAuthorized:   templateMCPServerCount,
+			wantUnauthorized: 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			beforeLabel := "the file the keywiseRotating double was handed, from " + tc.fixture
+			afterLabel := "the file the keywiseRotating double left, from " + tc.fixture
+
+			dir := invarianceSandbox(t, tc.fixture, invarianceSandboxSeed)
+			double := &invarianceKeywiseRotating{invarianceCounter: invarianceCounter{dir: dir}}
+
+			before := invarianceReadCredential(t, dir)
+
+			if err := double.Switch(context.Background(), json.RawMessage(bytes.Clone(accounts[0]))); err != nil {
+				t.Fatalf("the keywiseRotating double refused a single switch over %s: %v. R9.7 is "+
+					"keywise plus a sanctioned renewal, and a double that cannot perform the switch "+
+					"proves nothing about the renewal", tc.fixture, err)
+			}
+
+			after := invarianceReadCredential(t, dir)
+
+			// The switch itself still has to have happened. A double that renewed
+			// beautifully and forgot to switch is CR-1's damage wearing R9.7's
+			// name.
+			invarianceCheckAccountIs(t, afterLabel, after, accounts[0], 0)
+
+			beforeKeys, beforeServers := invarianceServers(t, beforeLabel, before)
+			afterKeys, afterServers := invarianceServers(t, afterLabel, after)
+
+			if strings.Join(beforeKeys, ",") != strings.Join(afterKeys, ",") {
+				t.Fatalf("%s carries %d server entries and %s carries %d, and the key sets differ. A "+
+					"renewal renews what is there: an entry invented or dropped is CR-4's R4.1 damage, "+
+					"and every assertion below would be about the wrong set",
+					beforeLabel, len(beforeKeys), afterLabel, len(afterKeys))
+			}
+
+			authorized, unauthorized := invarianceSplitServers(t, beforeLabel, beforeKeys, beforeServers)
+
+			if len(authorized) != tc.wantAuthorized || len(unauthorized) != tc.wantUnauthorized {
+				t.Fatalf("%s has %d authorized entries and %d registered-but-unauthorized, want %d and "+
+					"%d. The split is what this test is about -- with it wrong, 'exactly the authorized "+
+					"entries were renewed' is a claim about the wrong set",
+					beforeLabel, len(authorized), len(unauthorized), tc.wantAuthorized, tc.wantUnauthorized)
+			}
+
+			// Which entries can renew themselves is not something a renewal
+			// changes. R4.4 reports the loss of exactly that capability, and a
+			// double that authorized a registered entry -- or unauthorized an
+			// authorized one -- would be damaging the file it is asserted to keep
+			// healthy.
+			afterAuthorized, afterUnauthorized := invarianceSplitServers(t, afterLabel, afterKeys, afterServers)
+
+			if strings.Join(afterAuthorized, ",") != strings.Join(authorized, ",") {
+				t.Errorf("%s: the authorized entries are %v before the switch and %v after it. A "+
+					"sanctioned renewal renews the entries that were already authorized and creates no "+
+					"new one: an entry that gained a refresh token it never had is a document no MCP "+
+					"server ever wrote", afterLabel, authorized, afterAuthorized)
+			}
+
+			for _, key := range authorized {
+				invarianceCheckRenewedInPlace(t, beforeLabel, afterLabel, key,
+					beforeServers[key], afterServers[key])
+			}
+
+			// The registered-but-never-authorized entries, byte for byte. I-1
+			// calls an entry with an empty access token and no refresh token
+			// HEALTHY, and a double that helpfully filled one in would destroy
+			// the only fixture carrying this machine's real shape -- silently,
+			// because what it left behind is a perfectly valid credential file.
+			for _, key := range unauthorized {
+				was := invarianceCompactJSON(t, beforeLabel+"."+invarianceEntryPath(key), beforeServers[key])
+				is := invarianceCompactJSON(t, afterLabel+"."+invarianceEntryPath(key), afterServers[key])
+
+				if was != is {
+					t.Errorf("%s.%s changed (%d characters before, %d after; both withheld: I-17). It was "+
+						"registered and never authorized, which is HEALTH: a renewal that touched it is "+
+						"the double damaging the entry CR-6 exists to leave alone",
+						afterLabel, invarianceEntryPath(key), len(was), len(is))
+				}
+			}
+
+			if len(afterUnauthorized) != tc.wantUnauthorized {
+				t.Errorf("%s carries %d registered-but-unauthorized entries and %s carries %d. The count "+
+					"is the fixture's measured shape, and a renewal does not change it",
+					beforeLabel, tc.wantUnauthorized, afterLabel, len(afterUnauthorized))
+			}
+
+			// Everything outside the two blocks the double is allowed to touch.
+			// organizationUuid is not a token and no server rotates it: rewriting
+			// it would be health by I-1's own definition and a document the real
+			// file has never produced.
+			beforeTop := templateObject(t, beforeLabel, before)
+			afterTop := templateObject(t, afterLabel, after)
+
+			templateRequireKeySet(t, afterLabel, afterTop, invarianceFieldNames(beforeTop))
+
+			for _, key := range invarianceFieldNames(beforeTop) {
+				if key == invarianceAccountKey || key == invarianceMCPKey {
+					continue
+				}
+
+				value, carried := afterTop[key]
+				if !carried {
+					continue
+				}
+
+				was := invarianceCompactJSON(t, beforeLabel+"."+key, beforeTop[key])
+				is := invarianceCompactJSON(t, afterLabel+"."+key, value)
+
+				if was != is {
+					t.Errorf("%s.%s changed (%d characters before, %d after; both withheld: I-17). This "+
+						"double is keywise plus a renewal of the MCP entries, and a value it rewrote "+
+						"beyond those two is damage no rule reports -- same key, different value is "+
+						"health by I-1", afterLabel, key, len(was), len(is))
+				}
+			}
+
+			// The heart of R9.7: the comparator MEETS the changed tokens here --
+			// this pair spans the renewal, which no pair the loop judges ever does
+			// -- and is required to call it health.
+			invarianceCheckPairHealthy(t, "R9.7", "a single keywiseRotating switch over "+tc.fixture,
+				before, after, accounts[0])
+		})
+	}
+}
+
+// invarianceFullCount is the number of switches the four green rows perform: the
+// configured count, which is the hundred ROADMAP 0.1.2 names unless somebody
+// debugging asked for fewer on the command line.
+//
+// The flag and never a literal. R9.6 and R9.7 are "complete EVERY iteration
+// without a finding", and the iteration count they are about is the gate's own --
+// a row that ran three would stay green against a comparator that begins
+// reporting damage at iteration 40, which is the drift a hundred iterations exist
+// to find. TestInvarianceRunPerformsTheConfiguredCount pins that the default is
+// a hundred; this only refuses to run a green row at a count too small to mean
+// anything.
+//
+// Fewer than two is a FAILURE and not a skip. A skip here is a green run over a
+// gate nobody ran, and the count comes from a flag somebody chose -- there is
+// nothing pending, only a run that cannot make the claim it is about to print.
+func invarianceFullCount(t *testing.T) int {
+	t.Helper()
+
+	switches := *invarianceSwitches
+
+	if switches < invarianceGreenSwitchesFloor {
+		t.Fatalf("-%s is %d and a green row needs at least %d. The run alternates between two accounts: "+
+			"below that the last iteration IS the first, and 'the file holds the account the last "+
+			"iteration asked for' becomes an assertion about iteration 0 that a switcher able to write "+
+			"only account A would pass", invarianceSwitchesFlagName, switches, invarianceGreenSwitchesFloor)
+	}
+
+	return switches
+}
+
+// invarianceRequireGreenRun fails the test when a run that had to complete did
+// not, and reads the verdict out of the error rather than printing it raw.
+//
+// A green double stopped by a FINDING is the failure this whole group exists to
+// catch, and it is a different bug from a run that broke: the first is a rule
+// firing on health -- which makes every red above equally consistent with a
+// comparator that fails on everything -- and the second is the harness or the
+// double. The two get different sentences so nobody goes to read the comparison
+// rules for a sandbox that would not build.
+//
+// The report is rendered whole. A Finding has no field able to hold a value, so
+// paths and counts are all it can carry (I-17).
+func invarianceRequireGreenRun(t *testing.T, requirement, name, fixture string, switches int, err error) {
+	t.Helper()
+
+	if err == nil {
+		return
+	}
+
+	var damage *invarianceDamage
+	if errors.As(err, &damage) {
+		t.Fatalf("%s: the %s double was stopped at iteration %d of %d over %s by a report of %d "+
+			"finding(s):\n%s\nThis double performs the switch correctly, so a finding here is the "+
+			"COMPARATOR reporting damage on a healthy pair. Every red in the group above is evidence "+
+			"only for as long as this stays green: a rule that fires on health fails the five doubles "+
+			"just as loudly as a rule that discriminates",
+			requirement, name, damage.Iteration, switches, fixture, len(damage.Report.Findings),
+			damage.Report)
+	}
+
+	t.Fatalf("%s: the %s double's run of %d switches over %s failed before any verdict was reached: %v. "+
+		"That is the harness, the sandbox or the double itself -- not the comparison -- and until it is "+
+		"fixed this row proves nothing either way", requirement, name, switches, fixture, err)
+}
+
+// invarianceCheckLastPairHealthy re-compares the last pair a run produced and
+// requires the report to be EMPTY.
+//
+// A nil error out of invarianceRun already means every iteration came back
+// healthy, and that is exactly why this is here: the row would otherwise rest on
+// a nil it was handed rather than on a verdict it watched being made. The before
+// side is the file the LAST switch was handed, straight off the double's own
+// recorder, and the after side is the file the run left behind.
+//
+// That pair spans the harness's closing renewal, which no pair the loop judges
+// ever does -- the loop renews after it compares. So this is a second, sharper
+// question as well as a re-statement: the renewed tokens are put in front of the
+// rules and required to be health (CR-5), on a document the switch has already
+// been applied to.
+func invarianceCheckLastPairHealthy(t *testing.T, requirement, name string, counter *invarianceCounter, live []byte) {
+	t.Helper()
+
+	if len(counter.seen) == 0 || len(counter.targets) == 0 {
+		t.Fatalf("%s: the %s double recorded no call, so there is no pair to re-compare. A run that "+
+			"performed nothing returns nil too, and this assertion is what stops that nil from reading "+
+			"as a hundred empty reports", requirement, name)
+	}
+
+	invarianceCheckPairHealthy(t, requirement,
+		fmt.Sprintf("the last of the %s double's %d switches", name, counter.calls()),
+		counter.seen[len(counter.seen)-1], live, counter.targets[len(counter.targets)-1])
+}
+
+// invarianceCheckPairHealthy asserts Compare finds nothing at all in one
+// before/after pair.
+//
+// Healthy() AND the finding count, because they answer two questions. Healthy is
+// the verdict a caller acts on; len(Findings) is what makes "an empty report"
+// literal, and a Report that answered healthy while carrying findings would be a
+// comparator whose verdict and evidence disagree -- the one failure a caller
+// reading either alone could never see.
+func invarianceCheckPairHealthy(t *testing.T, requirement, what string, before, after []byte, target json.RawMessage) {
+	t.Helper()
+
+	report := credential.Compare(
+		invarianceParseDocument(t, "the before side of "+what, before),
+		invarianceParseDocument(t, "the after side of "+what, after),
+		target)
+
+	if !report.Healthy() {
+		t.Errorf("%s: the pair %s produced is reported damaged, with %d finding(s):\n%s\nR9.6 and R9.7 "+
+			"are 'every iteration without a finding'. A rule that fires here fires on a healthy file, "+
+			"and an operator whose switch worked perfectly is told their credentials were damaged",
+			requirement, what, len(report.Findings), report)
+
+		return
+	}
+
+	if len(report.Findings) != 0 {
+		t.Errorf("%s: the pair %s produced is reported HEALTHY while carrying %d finding(s):\n%s\nThe "+
+			"verdict and the evidence disagree, and a caller reading either one alone can never see it",
+			requirement, what, len(report.Findings), report)
+	}
+}
+
+// invarianceCheckRenewedInPlace asserts one authorized entry came through a
+// sanctioned renewal: the same field set, two fresh tokens of the measured MCP
+// width, and every field the renewal does not name byte-identical.
+//
+// It is written for the green side and it asserts the opposite of what
+// invarianceEmptying and invarianceDropRefresh are asserted to produce. The two
+// tokens must have CHANGED and must still be usable: a token blanked in place is
+// R4.3's damage and a key deleted is R4.2's, and a double reaching either while
+// claiming to renew would be handing the comparator damage and calling it health.
+//
+// The expiry is excluded from the byte-identical sweep because a renewal advances
+// it; whether it advanced is invarianceRotate's own assertion, not this one's --
+// this test is about what the double did to the tokens the comparator judges.
+//
+// Widths, field names and counts only. Neither the old value nor the new one is
+// ever printed (I-17).
+func invarianceCheckRenewedInPlace(t *testing.T, beforeLabel, afterLabel, key string, was, is json.RawMessage) {
+	t.Helper()
+
+	beforePath := beforeLabel + "." + invarianceEntryPath(key)
+	afterPath := afterLabel + "." + invarianceEntryPath(key)
+
+	wasFields := templateObject(t, beforePath, was)
+	isFields := templateObject(t, afterPath, is)
+
+	// The exact field set. A renewal that added a field -- or dropped one it
+	// thought empty -- is CR-4's R4.2 damage, and the double is asserted to leave
+	// the comparator nothing to report.
+	templateRequireKeySet(t, afterPath, isFields, invarianceFieldNames(wasFields))
+
+	for _, field := range invarianceRenewedFields {
+		old, hadOld := templateStringField(t, beforePath, wasFields, field)
+		fresh, hasFresh := templateStringField(t, afterPath, isFields, field)
+
+		if !hadOld || !hasFresh {
+			t.Errorf("%s.%s is missing or is not a string on one side (before: %v, after: %v). An "+
+				"authorized entry carries both tokens, and a renewal replaces both",
+				afterPath, field, hadOld, hasFresh)
+
+			continue
+		}
+
+		switch {
+		case fresh == old:
+			t.Errorf("%s.%s is the %d-character value it already held (withheld: I-17). The renewal R9.7 "+
+				"names happens INSIDE the switch, so the comparison sees the changed value -- that is "+
+				"the whole difference from the harness's own between-iteration injector, which the "+
+				"comparator never meets as a change. A double that renewed nothing proves only that "+
+				"keywise passes twice", afterPath, field, len(old))
+
+		case strings.TrimSpace(fresh) == "":
+			t.Errorf("%s.%s came back blank (%d characters, withheld: I-17). A blanked token is CR-4's "+
+				"R4.3 damage and not a renewal, and the entry holding it now needs a browser round trip",
+				afterPath, field, len(fresh))
+
+		case len(fresh) != materialiseWantMCPWidth:
+			t.Errorf("%s.%s came back %d characters, want exactly %d. That is the measured MCP width in "+
+				"testdata/README.md -- NOT the %d of the account tokens, and rendering them alike is "+
+				"exactly the error the fixtures exist to catch",
+				afterPath, field, len(fresh), materialiseWantMCPWidth, materialiseWantAccountWidth)
+		}
+	}
+
+	// Everything the renewal does not name, byte for byte. Without this, "the
+	// entry changed" is satisfied by a double that also rewrote scope, clientId
+	// or the server's own URL -- none of which any MCP server rotates, all of
+	// which a later stage is asked to trust, and every one of which the
+	// comparator would rightly call health.
+	for _, field := range invarianceFieldNames(wasFields) {
+		if field == invarianceExpiryField || invarianceRenewedField(field) {
+			continue
+		}
+
+		fresh, carried := isFields[field]
+		if !carried {
+			// Already reported by the field-set assertion above.
+			continue
+		}
+
+		wasValue := invarianceCompactJSON(t, beforePath+"."+field, wasFields[field])
+		isValue := invarianceCompactJSON(t, afterPath+"."+field, fresh)
+
+		if wasValue != isValue {
+			t.Errorf("%s.%s changed (%d characters before, %d after; both withheld: I-17). A sanctioned "+
+				"renewal replaces the two tokens and the expiry and nothing else: rewriting a field no "+
+				"server rotates makes the harness gate a document the real file never produces",
+				afterPath, field, len(wasValue), len(isValue))
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// The two green doubles themselves
+// ---------------------------------------------------------------------------
+//
+// invarianceCounter plus nothing, and invarianceCounter plus a renewal. They
+// sit below the rows that drive them for the reason the five reds sit below
+// theirs: a double is the evidence rather than the fixture, and a reader who
+// has just read what a row CLAIMS is one screen away from what the double did.
+//
+// Neither opens a file. Every read and every write goes through the counter's
+// guarded path, which resolves the live file inside the sandbox at each access
+// -- a double that reached around the guard would be the one piece of this
+// harness able to leave a materialised credential outside t.TempDir().
+//
+// # Why neither of them is the merge ROADMAP 0.3 owns
+//
+// switchKeywise is a read, a decode, one map assignment, a marshal and an
+// os.WriteFile straight over the live file. No temporary file, no fsync, no
+// rename, no lock. A crash halfway through leaves a truncated credential file
+// where the operator's tokens were, and any second writer on the machine
+// interleaves with it freely -- which is tolerable in a double driven by one
+// sequential loop over a disposable sandbox, and is exactly what makes it unfit
+// to be lifted anywhere near cmd/. 0.3 owns the merge; the moment this is
+// mistaken for it, that task has been consumed by a writer that survives no
+// crash.
+//
+// Nothing here prints a credential value. Paths, key names, counts and switch
+// indices only (I-17).
+
+// invarianceKeywise performs the switch a correct implementation performs:
+// decode the top level, replace claudeAiOauth, re-encode, every other value
+// written back as the bytes it was read as (R9.6).
+//
+// It is the shared key-wise helper with NOTHING added, and that is the whole of
+// it. A second correct writer written from scratch would be a second chance to
+// get the correct part wrong, and a baseline red for a reason of its own would
+// leave every red above equally consistent with a comparator that reports
+// damage on everything.
+type invarianceKeywise struct {
+	invarianceCounter
+}
+
+// Switch performs that write and nothing else.
+//
+// A nil amendment, which is what makes this the BASELINE rather than a sixth
+// writer: the bytes it leaves behind are the bytes switchKeywise leaves behind,
+// and each of the five reds is that same write plus one deviation.
+func (k *invarianceKeywise) Switch(ctx context.Context, target json.RawMessage) error {
+	return k.switchKeywise(ctx, target, nil)
+}
+
+// invarianceKeywiseRotatingSeed is the seed the rotating double derives its
+// renewed tokens from.
+//
+// Its OWN chain, and deliberately not the run's. Switch is told the account and
+// nothing else, so the double has to bring a seed; bringing the run's would
+// derive the very values invarianceRenew is about to write between iterations,
+// and the harness's renewal would then re-write what this double had already
+// written. R8.3's noise would quietly stop being noise for every run this
+// double drives, and the loop would go on reporting that it had renewed.
+const invarianceKeywiseRotatingSeed = "invariance-keywise-rotating"
+
+// invarianceKeywiseRotating is invarianceKeywise plus a sanctioned renewal of
+// every authorized entry, applied INSIDE the switch (R9.7).
+//
+// The placement is the requirement. The harness renews between iterations too
+// and the comparator never meets those values as a change -- the loop renews
+// after it compares -- so only this double puts "same keys, fresh values"
+// inside the pair the rules judge and requires them to call it health. That is
+// CR-5 and CR-6 asked at every iteration rather than assumed.
+//
+// Sanctioned means the injector's own definition, reused rather than restated:
+// the two token fields and the expiry, on the entries design C7 calls
+// authorized, at the measured 82-character MCP width -- with every other field,
+// and every registered-but-never-authorized entry, left as the bytes it was
+// read as. A double renewing by a rule of its own would be gating a document no
+// MCP server ever wrote.
+type invarianceKeywiseRotating struct {
+	invarianceCounter
+}
+
+// Switch performs the key-wise switch and renews every authorized entry before
+// the document is written back.
+//
+// The renewal is indexed by the double's OWN call count, read before the
+// counter records this call, so the first switch renews at 0. There is no loop
+// index to borrow -- Switch carries the account and nothing else -- and an
+// index is what keeps a hundred switches from writing one value a hundred
+// times: without it every iteration after the first would renew a document into
+// exactly what it already held, and "the renewal changed something" would be
+// true once.
+func (r *invarianceKeywiseRotating) Switch(ctx context.Context, target json.RawMessage) error {
+	at := r.calls()
+
+	return r.switchKeywise(ctx, target, func(top map[string]json.RawMessage) error {
+		return invarianceRenewInsideSwitch(top, at)
+	})
+}
+
+// invarianceRenewInsideSwitch applies one sanctioned renewal to a decoded top
+// level, in place, at the rotating double's own seed and the given switch
+// index.
+//
+// It calls invarianceRotateServers exactly as invarianceRotate calls it, so
+// what this double writes is the renewal testdata/README.md measured and R8.3
+// sanctions rather than a second account of one. Only the plumbing is written
+// here, because the two are handed different things: the injector takes a
+// document's bytes and hands bytes back, and an amendment is handed the top
+// level the switch has already been applied to. Marshalling that map out again
+// only to have invarianceRotate decode it would put the account block through a
+// round trip for nothing, and CR-1 judges that block.
+//
+// A document with no mcpOAuth block, or none this renewal could move, is an
+// ERROR and never a quiet success. The renewal is the whole of what tells this
+// double apart from keywise: one that moved nothing would go green as keywise
+// wearing another name, with R9.7's claim resting on it.
+//
+// Paths, key names, counts and the index only (I-17).
+func invarianceRenewInsideSwitch(top map[string]json.RawMessage, at int) error {
+	block, carried := top[invarianceMCPKey]
+	if !carried {
+		return fmt.Errorf("the rotating double found no %s block at switch %d, so there is nothing for "+
+			"the renewal R9.7 names to move and the pair the comparator judges would carry no changed "+
+			"token at all", invarianceMCPKey, at)
+	}
+
+	servers, err := invarianceDoubleObject(invarianceMCPKey, block)
+	if err != nil {
+		return err
+	}
+
+	// The entry it finds is discarded: what is wanted here is the REFUSAL. It
+	// walks sorted keys and decodes each entry on the way, so a block this
+	// renewal could not move is refused identically on every run.
+	wanted := "a non-empty " + invarianceRenewalRefreshKey + " this renewal could move"
+
+	if _, _, err := invarianceEligibleEntry(servers, wanted, invarianceRenewable); err != nil {
+		return err
+	}
+
+	renewed, err := invarianceRotateServers(servers, invarianceKeywiseRotatingSeed, at)
+	if err != nil {
+		return err
+	}
+
+	rewritten, err := json.Marshal(renewed)
+	if err != nil {
+		return fmt.Errorf("the rotating double encoding the %s block back with its %d entries: %w",
+			invarianceMCPKey, len(renewed), err)
+	}
+
+	top[invarianceMCPKey] = rewritten
+
+	return nil
 }
