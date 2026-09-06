@@ -12,7 +12,7 @@ before the next thing starts. It does **not** restate *why* — that lives in th
 | **This file** | **In what order**, with **dependencies**, **risks** and the **gate that closes each stage** |
 | [`05-invariantes.md`](05-invariantes.md) | The rules under which none of this destroys someone's credential |
 
-> **This is the one document in `` written in English**, by explicit decision. The other
+> **This is the one document in `docs/overview/` written in English**, by explicit decision. The other
 > eight are deliberately in Portuguese, for continuity with the 15 briefing reports. This one is read
 > while implementing, next to code and commit messages that are English by convention
 > ([`04-estrutura.md §4`](04-estrutura.md)) — so it matches what it sits beside.
@@ -83,8 +83,8 @@ sizing signal.
 |-------|------|------------|---------------|-------------|--------|-----------|----------------|--------------|
 | **B** | **Bootstrap** | | | | | | | |
 | B.1 | Repository initialization | Simple | ❌ No | ❌ No | ❌ None | — | Wrong name enters import path | None |
-| B.1.1 | `git init` and rename to `kyomei` | Simple | ❌ No | ❌ No | ❌ None | — | `vibe-proxy` leaks into URLs | None |
-| B.1.2 | Verify `.epic` in `.gitignore` | Trivial | ❌ No | ❌ No | ❌ None | — | Already present — verify, do not duplicate | B.1.1 |
+| B.1.1 | `git init` under the `kyomei` name | Simple | ❌ No | ❌ No | ❌ None | — | A non-ASCII name leaks into URLs | None |
+| B.1.2 | Create `.gitignore` with `.epic` | Trivial | ❌ No | ❌ No | ❌ None | — | No `.gitignore` exists — create it, then verify | B.1.1 |
 | B.1.3 | `go mod init` with ASCII module path | Simple | ✅ Yes | ❌ No | ❌ None | — | Macron in path breaks Go tooling | B.1.1 |
 | B.2 | Package skeleton | Simple | ❌ No | ❌ No | Unit | — | Layout drift from `04-estrutura` | B.1 |
 | B.2.1 | Create `cmd/` trees | Simple | ❌ No | ❌ No | ❌ None | — | Three binaries, not one | B.1.3 |
@@ -262,20 +262,23 @@ These apply to every task above and are not repeated per stage.
 
 ## Stage B: Bootstrap
 
-The repository does not exist yet. This stage produces one that can be trusted to fail loudly.
+This stage produces a repository that can be trusted to fail loudly.
 
 **1. Repository initialization**
 
-1.1 **`git init` and rename the working directory to `kyomei`**
-- **TODO**: Initialize the repository and rename `v0 - vibe-proxy` to `kyomei` before the first commit
-- **WHY**: The current name predates the architecture decision, and *proxy* is precisely what was
-  **not** chosen. Renaming later means fixing the import path, the README and every URL
+1.1 **`git init` under the `kyomei` name**
+- **TODO**: Initialize the repository with the working directory already named `kyomei`
+- **WHY**: The earlier name carried *proxy*, precisely what was **not** chosen. Renaming after the
+  first commit means fixing the import path, the README and every URL
 - **DO NOT**: Use `kyōmei` anywhere machine-readable — a Go module path is ASCII
 
-1.2 **Verify `.epic` is in `.gitignore`**
-- **TODO**: Confirm the entry exists; it already does in the current `.gitignore`
-- **WHY**: Epic artifacts are working state, never history
-- **DO NOT**: Add a second entry — verify, do not duplicate
+1.2 **Create `.gitignore` with `.epic` in it**
+- **TODO**: Create the file — the repository has none — with `.epic/` as an entry, then verify the
+  ignore rules actually resolve it
+- **WHY**: Epic artifacts are working state, never history. An earlier draft of this line claimed the
+  entry was already present; it was not, and a "verify" step over a file that does not exist passes by
+  finding nothing
+- **DO NOT**: Add a second entry once it is there — from then on, verify rather than duplicate
 
 1.3 **`go mod init` with an ASCII module path**
 - **TODO**: Initialize the module as `<host>/<owner>/kyomei`, and commit `go.sum` from the start
@@ -1155,51 +1158,56 @@ Deliberately ungated: nothing here blocks anything.
 Each top-level task maps to one story slug for the `epic` skill. Sub-tasks become that story's tasks.
 Pull work with `epic: run <slug>`.
 
-| Task | Story slug |
-|---|---|
-| B.1–B.5 | `bootstrap-foundation` |
-| S1 | `spike-windows-lock-semantics` |
-| 0.1 | `credential-invariance-test-harness` |
-| 0.2 | `credential-atomic-write` |
-| 0.3 | `credential-keywise-merge` |
-| 0.4 | `credential-lock-ordering` |
-| 0.5, 0.6 | `credential-archive-identity-only` |
-| 0.7 | `vault-local-encrypted-slots` |
-| 0.8 | `switch-atomic-sequence` |
-| 0.9, 0.10 | `account-import-and-switch` |
-| 0.11–0.13 | `cli-contract-and-listing` |
-| S2 | `spike-sessionstart-ordering` |
-| S3 | `spike-vault-migration-policy` |
-| 1.1, 1.2 | `refresh-cas-and-persistence-queue` |
-| 1.3, 1.4 | `refresh-idle-and-quarantine` |
-| 1.5 | `active-account-detection` |
-| 1.6, 1.7 | `hook-logout-alarm` |
-| S4 | `spike-switch-latency-budget` |
-| 2.1 | `quota-polling-budget` |
-| 2.2, 2.3 | `quota-projection-and-scoping` |
-| 2.4 | `strategy-table-exhaustive` |
-| 2.5, 2.6 | `suggest-and-pool-control` |
-| 2.7 | `event-stream-watch` |
-| 2.8, 2.9 | `systemd-unit-and-doctor` |
-| S5 | `spike-tailscale-mesh` |
-| S6 | `spike-backup-cadence` |
-| 3.1 | `mesh-transport-metadata-only` |
-| 3.2 | `coordinator-epoch-and-fencing` |
-| 3.3, 3.4 | `vault-backup-and-failover-drill` |
-| 3.5, 3.6 | `badge-issuance-and-reissuance` |
-| 3.7–3.9 | `team-invitation-and-revocation` |
-| 3.10, 3.11 | `badge-distribution-and-session-visibility` |
-| 3.12 | `signed-release-fail-closed` |
-| 3.13, 3.14 | `setup-token-hatch-and-team-cli` |
-| 4.1, 4.2 | `ban-detection-and-session-warning` |
-| 4.3–4.5 | `usage-reporting-and-limits` |
-| 4.6 | `daemon-hardening` |
-| 4.7 | `client-version-uniformity` |
-| 5.1, 5.2 | `mcp-delegate-and-plugin` |
-| 5.3–5.5 | `tui-web-and-api-surfaces` |
-| 5.6–5.9 | `profile-binding-and-env-delivery` |
-| 5.10 | `wails-desktop` |
-| 6.x | *(triaged in Stage 6, no slugs pre-allocated)* |
+**Status is `✅ Done` only when that story's own gate ran green on this machine and the run was
+pasted into a commit.** An implementation that compiles is not a status; the executed evidence is.
+Everything else reads `—`, whether it is next or years away — this table sequences work, and a
+second shade of *not done* would only invite reading one as progress.
+
+| Task | Story slug | Status |
+|---|---|---|
+| B.1–B.5 | `bootstrap-foundation` | ✅ **Done** |
+| S1 | `spike-windows-lock-semantics` | — |
+| 0.1 | `credential-invariance-test-harness` | ✅ **Done** |
+| 0.2 | `credential-atomic-write` | — |
+| 0.3 | `credential-keywise-merge` | — |
+| 0.4 | `credential-lock-ordering` | — |
+| 0.5, 0.6 | `credential-archive-identity-only` | — |
+| 0.7 | `vault-local-encrypted-slots` | — |
+| 0.8 | `switch-atomic-sequence` | — |
+| 0.9, 0.10 | `account-import-and-switch` | — |
+| 0.11–0.13 | `cli-contract-and-listing` | — |
+| S2 | `spike-sessionstart-ordering` | — |
+| S3 | `spike-vault-migration-policy` | — |
+| 1.1, 1.2 | `refresh-cas-and-persistence-queue` | — |
+| 1.3, 1.4 | `refresh-idle-and-quarantine` | — |
+| 1.5 | `active-account-detection` | — |
+| 1.6, 1.7 | `hook-logout-alarm` | — |
+| S4 | `spike-switch-latency-budget` | — |
+| 2.1 | `quota-polling-budget` | — |
+| 2.2, 2.3 | `quota-projection-and-scoping` | — |
+| 2.4 | `strategy-table-exhaustive` | — |
+| 2.5, 2.6 | `suggest-and-pool-control` | — |
+| 2.7 | `event-stream-watch` | — |
+| 2.8, 2.9 | `systemd-unit-and-doctor` | — |
+| S5 | `spike-tailscale-mesh` | — |
+| S6 | `spike-backup-cadence` | — |
+| 3.1 | `mesh-transport-metadata-only` | — |
+| 3.2 | `coordinator-epoch-and-fencing` | — |
+| 3.3, 3.4 | `vault-backup-and-failover-drill` | — |
+| 3.5, 3.6 | `badge-issuance-and-reissuance` | — |
+| 3.7–3.9 | `team-invitation-and-revocation` | — |
+| 3.10, 3.11 | `badge-distribution-and-session-visibility` | — |
+| 3.12 | `signed-release-fail-closed` | — |
+| 3.13, 3.14 | `setup-token-hatch-and-team-cli` | — |
+| 4.1, 4.2 | `ban-detection-and-session-warning` | — |
+| 4.3–4.5 | `usage-reporting-and-limits` | — |
+| 4.6 | `daemon-hardening` | — |
+| 4.7 | `client-version-uniformity` | — |
+| 5.1, 5.2 | `mcp-delegate-and-plugin` | — |
+| 5.3–5.5 | `tui-web-and-api-surfaces` | — |
+| 5.6–5.9 | `profile-binding-and-env-delivery` | — |
+| 5.10 | `wails-desktop` | — |
+| 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — |
 
 ---
 

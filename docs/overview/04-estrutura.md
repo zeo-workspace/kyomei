@@ -89,7 +89,7 @@ existe na TUI, está no lugar errado.
 - `testdata/` nunca contém credencial real. Os tokens sintéticos seguem o formato
   (`sk-ant-oat01-` + 95 caracteres) para que validação de formato veja o que espera.
 - **`.epic` no `.gitignore` antes do primeiro commit.**
-- **O repositório se chama `kyomei`.** O diretório de trabalho atual (`vibe-proxy`) é anterior à
-  decisão de arquitetura, e *proxy* é exatamente o que **não** foi escolhido
-  ([Arquitetura §1](02-arquitetura.md)). Renomear na criação do repo, antes que o nome errado entre em
-  import path, README e URL.
+- **O repositório se chama `kyomei`** — diretório, module path (`github.com/lucascouts/kyomei`) e
+  README. O nome anterior carregava *proxy*, que é exatamente o que **não** foi escolhido
+  ([Arquitetura §1](02-arquitetura.md)). Nunca usar `kyōmei` em nada legível por máquina: module
+  path Go é ASCII.
