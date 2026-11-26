@@ -93,4 +93,4 @@ Run `make check` before pushing. It runs anyway via the pre-push hook, once `mak
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+Apache-2.0 — see [`LICENSE`](LICENSE).
