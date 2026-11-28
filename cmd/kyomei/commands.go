@@ -314,6 +314,36 @@ func (a *app) remove(ctx context.Context, args []string) error {
 	return nil
 }
 
+// alias names a slot (ROADMAP 0.13). Directories already delivered keep working: a delivery is
+// recorded by slot number, never by the alias it was asked for.
+func (a *app) alias(ctx context.Context, args []string) error {
+	if len(args) != 2 {
+		return usageError{"alias needs REF and NAME"}
+	}
+	ref, name := args[0], strings.TrimSpace(args[1])
+
+	var number int
+	err := a.store.Update(ctx, func(st *vault.State) error {
+		account, err := st.Resolve(ref)
+		if err != nil {
+			return err
+		}
+		if err := st.ValidateAlias(name, account.Number); err != nil {
+			return err
+		}
+		account.Alias = name
+		number = account.Number
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.stderr, "kyomei: account %d is now %q\n", number, name)
+
+	return nil
+}
+
 func newFlags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

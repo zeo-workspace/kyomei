@@ -55,6 +55,7 @@ const usage = `usage: kyomei <command> [flags]
   redeliver                                  rewrite every badge with under an hour left
   renew REF                                  renew REF's access token now
   remove REF                                 drop REF from the vault (no logout)
+  alias REF NAME                             name REF (an empty NAME clears it)
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -161,6 +162,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.renew(ctx, rest)
 	case "remove":
 		return a.remove(ctx, rest)
+	case "alias":
+		return a.alias(ctx, rest)
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, usage)
 
