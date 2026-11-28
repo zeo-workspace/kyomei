@@ -40,7 +40,7 @@ print their version.
 |---|---|---|
 | B · Bootstrap | Go module, package skeleton, architectural boundary test, local quality gate, pre-push hook, synthetic fixtures, redaction-in-the-logger observability | ✅ Done |
 | 0.1 | The credential invariance comparator and the hundred-switch harness — the instrument every later Stage 0 delivery is judged by | ✅ Done |
-| Local slice (2026-11-28) | Atomic write (0.2.1–0.2.2), key-wise merge (0.3.1), Claude Code's three locks (0.4.1–0.4.2), re-read under lock (0.5), identity-only `.claude.json` (0.6), the encrypted versioned vault (0.7), `list`/`add`/`import`/`remove` (0.9, 0.12), exit codes and `--json` (0.11), renewal with CAS and quarantine (1.1, 1.2, 1.4, 1.7), and from Stage 3 only badge issuance without a refresh token (3.5) -- local, with no coordinator, epoch or mesh | ✅ Done, **not yet proved against the real endpoint** |
+| Local slice (2026-11-28) | Atomic write (0.2.1–0.2.2), key-wise merge (0.3.1), Claude Code's three locks (0.4.1–0.4.2), re-read under lock (0.5), identity-only `.claude.json` (0.6), the encrypted versioned vault (0.7), `list`/`add`/`import`/`remove` (0.9, 0.12), exit codes and `--json` (0.11), renewal with CAS and quarantine (1.1, 1.2, 1.4, 1.7), and from Stage 3 only badge issuance without a refresh token (3.5) -- local, with no coordinator, epoch or mesh | ✅ Done; proved live 2026-11-28 on CLI 2.1.332 (badge used, file untouched; renewal rotates and persists; a renewal revokes the previous access token; a running session re-reads the rewritten badge) |
 | The rest of Stage 0–2 | `switch` of the host's own login, `alias`, the property tests, quota, strategies, `suggest` | — |
 
 [`docs/overview/ROADMAP.md`](docs/overview/ROADMAP.md) carries the full sequence, its dependencies,

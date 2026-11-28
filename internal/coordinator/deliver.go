@@ -209,7 +209,15 @@ func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
 	written := 0
 	var errs []error
 	for _, d := range state.Deliveries {
-		stale, err := k.badgeIsStale(state, d)
+		// Re-read per directory: a delivery earlier in this loop may have renewed the account,
+		// and a renewal revokes the access token every other directory still holds (measured
+		// 2026-11-28 against the real endpoint: "OAuth token revoked"). Judging the rest
+		// against the snapshot taken before that renewal would miss it.
+		current, err := k.Store.Read()
+		if err != nil {
+			return written, errors.Join(append(errs, err)...)
+		}
+		stale, err := k.badgeIsStale(current, d)
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrNotDelivered) {
 			if err := k.forget(ctx, d.ConfigDir); err != nil {
 				errs = append(errs, err)
