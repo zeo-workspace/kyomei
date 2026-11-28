@@ -278,7 +278,8 @@ func TestCollect(t *testing.T) {
 			// list here would have made every later package body a test
 			// failure. The stricter "names arrive bare, exactly as they sit
 			// in the directory" property that BR-4 depends on is pinned
-			// below against cmd/kyomei, which will not grow.
+			// below against cmd/kyomei-hook, which will not grow. (cmd/kyomei
+			// was the pinned package until the CLI got its commands.)
 			if !slices.Contains(collected.GoFiles, "doc.go") {
 				t.Errorf("package %s lists GoFiles %v, want doc.go among them",
 					importPath, collected.GoFiles)
@@ -286,13 +287,14 @@ func TestCollect(t *testing.T) {
 		}
 
 		// Every field BR-1, BR-3 and BR-4 read must survive the decode.
-		// cmd/kyomei is the known package: its source imports fmt and nothing
-		// else, and its only non-test file is main.go.
+		// cmd/kyomei-hook is the known package: its source imports fmt and
+		// nothing else, and its only non-test file is main.go. It replaced
+		// cmd/kyomei here when the CLI grew its commands.
 		//
 		// The module root package is deliberately not the one checked here: it
 		// holds no non-test .go file, so go list omits GoFiles from its record
 		// entirely. Not every listed package has GoFiles.
-		knownPath := modulePath + "/cmd/kyomei"
+		knownPath := modulePath + "/cmd/kyomei-hook"
 		known, ok := byImportPath[knownPath]
 		if !ok {
 			t.Fatalf("package %s is missing from the collected graph", knownPath)
@@ -2120,9 +2122,9 @@ func Open() {}
 		// the very package that BR-5 just passed over, relabelled as one under
 		// internal/, must go red on the source that is already parsed.
 		t.Run("BR-5-fires-on-that-same-source-when-it-sits-under-internal", func(t *testing.T) {
-			command, ok := byImportPath[modulePath+"/cmd/kyomei"]
+			command, ok := byImportPath[modulePath+"/cmd/kyomei-hook"]
 			if !ok {
-				t.Fatalf("package %s/cmd/kyomei was not loaded", modulePath)
+				t.Fatalf("package %s/cmd/kyomei-hook was not loaded", modulePath)
 			}
 
 			relabelled := astPkg{
@@ -2133,13 +2135,13 @@ func Open() {}
 
 			got := checkInternalStdout(fset, []astPkg{relabelled})
 			if len(got) != 1 {
-				t.Fatalf("BR-5 reported %d violation(s) over cmd/kyomei's own source relabelled "+
+				t.Fatalf("BR-5 reported %d violation(s) over cmd/kyomei-hook's own source relabelled "+
 					"under internal/, want exactly 1:\n%s", len(got), formatViolations(got))
 			}
 			if want := "fmt.Println"; got[0].Detail != want {
 				t.Errorf("BR-5 reported %q, want %q", got[0].Detail, want)
 			}
-			if want := filepath.Join("cmd", "kyomei", "main.go"); got[0].Pos.File != want {
+			if want := filepath.Join("cmd", "kyomei-hook", "main.go"); got[0].Pos.File != want {
 				t.Errorf("BR-5 reported file %q, want %q", got[0].Pos.File, want)
 			}
 			if got[0].Pos.Line <= 0 || got[0].Pos.Col <= 0 {

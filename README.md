@@ -31,16 +31,38 @@ the code.
 
 ## Status
 
-**Pre-alpha. Nothing is user-facing yet, and the three binaries do nothing but print their version.**
+**Pre-alpha.** The `kyomei` CLI is a working *local* keyring -- one machine, no mesh: accounts in an
+encrypted vault, renewal under a compare-and-swap, and badges (access tokens without their refresh
+token) delivered into Claude Code configuration directories. `kyomeid` and `kyomei-hook` still only
+print their version.
 
 | Stage | What it delivered | State |
 |---|---|---|
 | B · Bootstrap | Go module, package skeleton, architectural boundary test, local quality gate, pre-push hook, synthetic fixtures, redaction-in-the-logger observability | ✅ Done |
 | 0.1 | The credential invariance comparator and the hundred-switch harness — the instrument every later Stage 0 delivery is judged by | ✅ Done |
-| 0.2 onward | Atomic write, key-wise merge, lock ordering, the vault, the real switch, the CLI | — |
+| Local slice (2026-11-28) | Atomic write (0.2.1–0.2.2), key-wise merge (0.3.1), Claude Code's three locks (0.4.1–0.4.2), re-read under lock (0.5), identity-only `.claude.json` (0.6), the encrypted versioned vault (0.7), `list`/`add`/`import`/`remove` (0.9, 0.12), exit codes and `--json` (0.11), renewal with CAS and quarantine (1.1, 1.2, 1.4, 1.7), and from Stage 3 only badge issuance without a refresh token (3.5) -- local, with no coordinator, epoch or mesh | ✅ Done, **not yet proved against the real endpoint** |
+| The rest of Stage 0–2 | `switch` of the host's own login, `alias`, the property tests, quota, strategies, `suggest` | — |
 
 [`docs/overview/ROADMAP.md`](docs/overview/ROADMAP.md) carries the full sequence, its dependencies,
 and the gate that closes each stage.
+
+## Using it (local keyring)
+
+```sh
+kyomei add --alias work                 # a fresh login in a scratch dir (browser), stored in the vault
+kyomei list                             # number, alias, e-mail, auth status, directories served
+kyomei deliver work --config-dir DIR    # DIR/.credentials.json gets the access token only
+kyomei import --config-dir DIR          # move DIR's existing login into the vault, leave a badge
+kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
+```
+
+`add` is a separate login, not a copy: a copy shares one single-use refresh token and kills its
+twin, a second login is a token family of its own. `import` refuses `~/.claude`, the desktop's own
+login. `contrib/systemd/` has a `--user` timer that runs `redeliver` every ten minutes.
+
+The vault is `$XDG_DATA_HOME/kyomei/vault.json` (AES-256-GCM); its key is
+`$XDG_CONFIG_HOME/kyomei/vault.key` (0600), in another directory so a copy of the data alone carries
+no key. `KYOMEI_VAULT` and `KYOMEI_KEY` override both.
 
 ## Build
 

@@ -1,0 +1,370 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lucascouts/kyomei/internal/vault"
+)
+
+// schemaVersion is the one version of every --json payload (ROADMAP 0.11.2).
+const schemaVersion = 1
+
+// authVariables are cleared from a login's environment: any of them would
+// make `claude auth login` -- or the session it opens -- use a different
+// credential than the one being created (briefing 14 §2.1, the precedence).
+var authVariables = []string{
+	"ANTHROPIC_API_KEY",
+	"ANTHROPIC_AUTH_TOKEN",
+	"CLAUDE_CODE_OAUTH_TOKEN",
+	"CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+	"CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+}
+
+type accountView struct {
+	Number     int        `json:"number"`
+	Alias      string     `json:"alias,omitempty"`
+	Email      string     `json:"email,omitempty"`
+	AuthStatus string     `json:"authStatus"`
+	PoolStatus string     `json:"poolStatus"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	Deliveries []string   `json:"deliveries"`
+}
+
+type listView struct {
+	SchemaVersion int `json:"schemaVersion"`
+	// ActiveAccountNumber is the contract's single source of "active"
+	// (06-interfaces.md §1.3). A local keyring that delivers per directory
+	// has no machine-wide active account, so it is null.
+	ActiveAccountNumber *int          `json:"activeAccountNumber"`
+	Accounts            []accountView `json:"accounts"`
+}
+
+func (a *app) list(args []string) error {
+	fs := newFlags("list")
+	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
+	if err := parse(fs, args, 0); err != nil {
+		return err
+	}
+
+	state, err := a.store.Read()
+	if err != nil {
+		return err
+	}
+	view := listView{SchemaVersion: schemaVersion, Accounts: []accountView{}}
+	for _, acct := range state.Accounts {
+		view.Accounts = append(view.Accounts, a.describe(state, acct))
+	}
+
+	if *asJSON {
+		return writeJSON(a.stdout, view)
+	}
+	if len(view.Accounts) == 0 {
+		fmt.Fprintln(a.stderr, "kyomei: no accounts yet; add one with `kyomei add`")
+
+		return errNothingToDo
+	}
+	for _, v := range view.Accounts {
+		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), v.AuthStatus, len(v.Deliveries))
+	}
+
+	return nil
+}
+
+func (a *app) describe(state *vault.State, acct vault.Account) accountView {
+	view := accountView{Number: acct.Number, Alias: acct.Alias, Email: acct.Email, PoolStatus: "eligible", Deliveries: []string{}}
+	for _, d := range state.Deliveries {
+		if d.Account == acct.Number {
+			view.Deliveries = append(view.Deliveries, d.ConfigDir)
+		}
+	}
+	if acct.Quarantined {
+		view.AuthStatus, view.PoolStatus = "invalid_grant", "quarantined"
+
+		return view
+	}
+	left, err := a.keyring.Renewal.Remaining(acct.OAuth)
+	switch {
+	case err != nil, left <= 0:
+		// Expired is normal for an idle slot: the next delivery renews it.
+		view.AuthStatus = "expired"
+	case left < time.Hour:
+		view.AuthStatus = "expiring"
+	default:
+		view.AuthStatus = "valid"
+	}
+	if err == nil {
+		at := a.keyring.Renewal.Now().Add(left).UTC().Truncate(time.Second)
+		view.ExpiresAt = &at
+	}
+
+	return view
+}
+
+// add logs in to an account in a scratch configuration directory and moves
+// the result into the vault. A fresh login is a token family of its own, so it
+// is safe beside any other login of the same account -- unlike a copy, which
+// shares one single-use refresh token (README, "Why it has to exist").
+func (a *app) add(ctx context.Context, args []string) error {
+	fs := newFlags("add")
+	alias := fs.String("alias", "", "a name to refer to the account by")
+	email := fs.String("email", "", "pre-fill the login page's e-mail")
+	if err := parse(fs, args, 0); err != nil {
+		return err
+	}
+
+	claude := a.getenv("KYOMEI_CLAUDE")
+	if claude == "" {
+		found, err := exec.LookPath("claude")
+		if err != nil {
+			return fmt.Errorf("finding the claude CLI on PATH (set KYOMEI_CLAUDE to its path): %w", err)
+		}
+		claude = found
+	}
+
+	scratch, err := os.MkdirTemp("", "kyomei-login-*")
+	if err != nil {
+		return fmt.Errorf("creating a scratch configuration directory: %w", err)
+	}
+	// The scratch directory holds a refresh token once the login succeeds;
+	// removing it is what leaves the vault as its only copy.
+	defer func() { _ = os.RemoveAll(scratch) }()
+
+	loginArgs := []string{"auth", "login", "--claudeai"}
+	if *email != "" {
+		loginArgs = append(loginArgs, "--email", *email)
+	}
+	login := exec.CommandContext(ctx, claude, loginArgs...)
+	login.Env = append(withoutAuth(os.Environ()), "CLAUDE_CONFIG_DIR="+scratch)
+	login.Stdin, login.Stdout, login.Stderr = os.Stdin, a.stderr, a.stderr
+	fmt.Fprintln(a.stderr, "kyomei: opening the Claude login; finish it in the browser")
+	if err := login.Run(); err != nil {
+		return fmt.Errorf("claude auth login did not finish: %w", err)
+	}
+
+	stored, created, err := a.keyring.Adopt(ctx, scratch, *alias, false)
+	if err != nil {
+		return err
+	}
+	verb := "updated"
+	if created {
+		verb = "added"
+	}
+	fmt.Fprintf(a.stderr, "kyomei: %s account %d (%s)\n", verb, stored.Number, orDash(stored.Email))
+	fmt.Fprintln(a.stdout, stored.Number)
+
+	return nil
+}
+
+func (a *app) importDir(ctx context.Context, args []string) error {
+	fs := newFlags("import")
+	dir := fs.String("config-dir", "", "the Claude Code configuration directory to take the login from")
+	alias := fs.String("alias", "", "a name to refer to the account by")
+	if err := parse(fs, args, 0); err != nil {
+		return err
+	}
+	if *dir == "" {
+		return usageError{"import needs --config-dir"}
+	}
+	if err := a.refuseHostConfig(*dir); err != nil {
+		return err
+	}
+
+	stored, created, err := a.keyring.Adopt(ctx, *dir, *alias, true)
+	if err != nil {
+		return err
+	}
+	verb := "updated"
+	if created {
+		verb = "added"
+	}
+	fmt.Fprintf(a.stderr, "kyomei: %s account %d (%s); %s now holds a badge\n", verb, stored.Number, orDash(stored.Email), *dir)
+	fmt.Fprintln(a.stdout, stored.Number)
+
+	return nil
+}
+
+// refuseHostConfig keeps `import` away from the desktop's own login. Adopting
+// it would turn the host's Claude Code into a badge holder that stops working
+// whenever kyomei is not around to redeliver -- a decision too large to take
+// as a side effect of an import.
+func (a *app) refuseHostConfig(dir string) error {
+	if a.home == "" {
+		return nil
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if filepath.Clean(abs) == filepath.Join(a.home, ".claude") {
+		return errors.New("refusing to import ~/.claude, the desktop's own login; use `kyomei add` for a separate login of the same account")
+	}
+
+	return nil
+}
+
+func (a *app) deliver(ctx context.Context, args []string) error {
+	ref, rest := splitRef(args)
+	fs := newFlags("deliver")
+	dir := fs.String("config-dir", "", "the Claude Code configuration directory to write the badge into")
+	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
+	if err := parse(fs, rest, 0); err != nil {
+		return err
+	}
+	if ref == "" || *dir == "" {
+		return usageError{"deliver needs REF and --config-dir"}
+	}
+	if err := a.refuseHostConfig(*dir); err != nil {
+		return err
+	}
+
+	delivered, err := a.keyring.Deliver(ctx, ref, *dir)
+	if err != nil {
+		return err
+	}
+	// Other directories holding the same account may carry an access token
+	// the delivery just replaced; bring them along now rather than at the
+	// next timer tick.
+	if _, err := a.keyring.Redeliver(ctx); err != nil {
+		fmt.Fprintln(a.stderr, "kyomei: redelivering to the other directories:", err)
+	}
+
+	if *asJSON {
+		return writeJSON(a.stdout, struct {
+			SchemaVersion int `json:"schemaVersion"`
+			Delivered     any `json:"delivered"`
+		}{schemaVersion, delivered})
+	}
+	fmt.Fprintf(a.stdout, "%d\t%s\t%s\n", delivered.Account, delivered.ConfigDir, delivered.ExpiresAt.UTC().Format(time.RFC3339))
+
+	return nil
+}
+
+func (a *app) redeliver(ctx context.Context, args []string) error {
+	if err := parse(newFlags("redeliver"), args, 0); err != nil {
+		return err
+	}
+	written, err := a.keyring.Redeliver(ctx)
+	if err != nil {
+		return err
+	}
+	if written == 0 {
+		return errNothingToDo
+	}
+	fmt.Fprintln(a.stdout, written)
+
+	return nil
+}
+
+func (a *app) renew(ctx context.Context, args []string) error {
+	ref, rest := splitRef(args)
+	if err := parse(newFlags("renew"), rest, 0); err != nil {
+		return err
+	}
+	if ref == "" {
+		return usageError{"renew needs REF"}
+	}
+	// A minimum life longer than any token forces the renewal.
+	account, err := a.keyring.Renewal.EnsureFresh(ctx, ref, 24*time.Hour)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(a.stdout, account.Number)
+
+	_, err = a.keyring.Redeliver(ctx)
+
+	return err
+}
+
+func (a *app) remove(ctx context.Context, args []string) error {
+	ref, rest := splitRef(args)
+	if err := parse(newFlags("remove"), rest, 0); err != nil {
+		return err
+	}
+	if ref == "" {
+		return usageError{"remove needs REF"}
+	}
+
+	var removed int
+	err := a.store.Update(ctx, func(st *vault.State) error {
+		account, err := st.Resolve(ref)
+		if err != nil {
+			return err
+		}
+		removed = account.Number
+		st.Remove(account.Number)
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.stderr, "kyomei: removed account %d; directories it was delivered to keep their badge until it expires\n", removed)
+
+	return nil
+}
+
+func newFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	return fs
+}
+
+func parse(fs *flag.FlagSet, args []string, positional int) error {
+	if err := fs.Parse(args); err != nil {
+		return usageError{fmt.Sprintf("%s: %v", fs.Name(), err)}
+	}
+	if fs.NArg() != positional {
+		return usageError{fmt.Sprintf("%s: unexpected arguments %q", fs.Name(), fs.Args())}
+	}
+
+	return nil
+}
+
+// splitRef takes the leading positional REF, so flags may follow it.
+func splitRef(args []string) (string, []string) {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return "", args
+	}
+
+	return args[0], args[1:]
+}
+
+func withoutAuth(env []string) []string {
+	kept := env[:0:0]
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		if name == "CLAUDE_CONFIG_DIR" || slices.Contains(authVariables, name) {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+
+	return kept
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+
+	return enc.Encode(v)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+
+	return s
+}

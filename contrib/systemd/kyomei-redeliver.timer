@@ -1,0 +1,12 @@
+# OnCalendar, never OnBootSec: in a --user manager OnBootSec never fires
+# (ROADMAP 2.8.2). Every 10 minutes keeps a badge far above the 30-minute
+# floor of I-18, since redelivery starts at 60 minutes left.
+[Unit]
+Description=kyomei: rewrite Claude Code badges every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+
+[Install]
+WantedBy=timers.target

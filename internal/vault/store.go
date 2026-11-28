@@ -1,0 +1,282 @@
+package vault
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"github.com/lucascouts/kyomei/internal/platform"
+)
+
+// stateVersion is the version of the decrypted document, separate from the
+// envelope's: the cipher and the account model can change independently.
+const stateVersion = 1
+
+// State is the decrypted vault.
+type State struct {
+	Version    int        `json:"version"`
+	Accounts   []Account  `json:"accounts"`
+	Deliveries []Delivery `json:"deliveries"`
+}
+
+// Account is one slot. OAuth is the claudeAiOauth block exactly as Claude Code
+// wrote it, refresh token included -- this is the one place it is kept.
+// Identity is the oauthAccount block of .claude.json (I-8).
+type Account struct {
+	Number      int             `json:"number"`
+	Alias       string          `json:"alias,omitempty"`
+	Email       string          `json:"email,omitempty"`
+	AccountUUID string          `json:"accountUuid,omitempty"`
+	OAuth       json.RawMessage `json:"oauth"`
+	Identity    json.RawMessage `json:"identity,omitempty"`
+
+	// Quarantined is set when the refresh token was refused for good
+	// (invalid_grant): retrying cannot help, a human must log in again.
+	Quarantined bool `json:"quarantined,omitempty"`
+}
+
+// Delivery is a configuration directory that received an account's badge and
+// must be rewritten before that badge expires.
+type Delivery struct {
+	ConfigDir string `json:"configDir"`
+	Account   int    `json:"account"`
+}
+
+// Store is the vault on disk.
+type Store struct {
+	paths platform.Paths
+}
+
+// New returns the store at paths. Nothing is read until Read or Update.
+func New(paths platform.Paths) *Store {
+	return &Store{paths: paths}
+}
+
+// lock serializes writers. Every mutation -- a renewal persisting a rotated
+// token, a new account, a delivery record -- re-reads the file under it, so a
+// write never lands on a stale copy (I-4, I-11's serialized persistence).
+func (s *Store) lock() platform.DirLock {
+	return platform.DirLock{Path: s.paths.VaultFile + ".lock", Stale: 60 * time.Second}
+}
+
+// Read returns the current state; an absent vault reads as an empty one.
+// It takes no lock: writes are atomic renames, so a read sees a whole file.
+func (s *Store) Read() (*State, error) {
+	raw, err := platform.ReadFileIfRegular(s.paths.VaultFile)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return &State{Version: stateVersion}, nil
+	}
+	key, err := loadKey(s.paths.KeyFile, false)
+	if err != nil {
+		return nil, err
+	}
+	plaintext, err := open(key, raw)
+	if err != nil {
+		return nil, err
+	}
+
+	var state State
+	if err := json.Unmarshal(plaintext, &state); err != nil {
+		return nil, fmt.Errorf("vault: decoding the decrypted vault: %w", err)
+	}
+	if state.Version != stateVersion {
+		return nil, fmt.Errorf("%w: state %d", ErrUnsupportedVersion, state.Version)
+	}
+
+	return &state, nil
+}
+
+// Update runs fn on the current state under the vault lock and writes the
+// result back. When fn returns an error nothing is written.
+func (s *Store) Update(ctx context.Context, fn func(*State) error) error {
+	if err := platform.EnsurePrivateDir(filepath.Dir(s.paths.VaultFile)); err != nil {
+		return err
+	}
+	held, err := s.lock().Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = held.Release() }()
+
+	state, err := s.Read()
+	if err != nil {
+		return err
+	}
+	if err := fn(state); err != nil {
+		return err
+	}
+
+	plaintext, err := json.Marshal(state)
+	if err != nil {
+		return fmt.Errorf("vault: encoding the state: %w", err)
+	}
+	key, err := loadKey(s.paths.KeyFile, true)
+	if err != nil {
+		return err
+	}
+	sealed, err := seal(key, plaintext)
+	if err != nil {
+		return err
+	}
+
+	return platform.WriteFileAtomic(s.paths.VaultFile, sealed, 0o600)
+}
+
+// ErrNoSuchAccount reports a reference that names no slot.
+var ErrNoSuchAccount = errors.New("vault: no account matches")
+
+// ErrAmbiguous reports a reference that names more than one slot.
+var ErrAmbiguous = errors.New("vault: the reference matches more than one account")
+
+// Resolve finds the slot ref names: a slot number first, then an alias, then
+// an e-mail (ROADMAP 0.10). Each step must match exactly one slot.
+func (st *State) Resolve(ref string) (*Account, error) {
+	if number, ok := parseNumber(ref); ok {
+		for i := range st.Accounts {
+			if st.Accounts[i].Number == number {
+				return &st.Accounts[i], nil
+			}
+		}
+	}
+	for _, match := range []func(Account) bool{
+		func(a Account) bool { return a.Alias != "" && a.Alias == ref },
+		func(a Account) bool { return a.Email != "" && a.Email == ref },
+	} {
+		var found *Account
+		for i := range st.Accounts {
+			if !match(st.Accounts[i]) {
+				continue
+			}
+			if found != nil {
+				return nil, fmt.Errorf("%w: %q", ErrAmbiguous, ref)
+			}
+			found = &st.Accounts[i]
+		}
+		if found != nil {
+			return found, nil
+		}
+	}
+
+	return nil, fmt.Errorf("%w: %q", ErrNoSuchAccount, ref)
+}
+
+// Upsert stores a login. A login of an account already in the vault (same
+// accountUuid) replaces that slot's tokens and keeps its number and alias, so
+// logging in again revives a quarantined slot instead of adding a twin.
+func (st *State) Upsert(incoming Account) (*Account, bool) {
+	if incoming.AccountUUID != "" {
+		for i := range st.Accounts {
+			existing := &st.Accounts[i]
+			if existing.AccountUUID != incoming.AccountUUID {
+				continue
+			}
+			existing.OAuth = incoming.OAuth
+			existing.Identity = incoming.Identity
+			existing.Email = incoming.Email
+			existing.Quarantined = false
+			if incoming.Alias != "" {
+				existing.Alias = incoming.Alias
+			}
+
+			return existing, false
+		}
+	}
+
+	next := 1
+	for _, a := range st.Accounts {
+		next = max(next, a.Number+1)
+	}
+	incoming.Number = next
+	st.Accounts = append(st.Accounts, incoming)
+
+	return &st.Accounts[len(st.Accounts)-1], true
+}
+
+// ValidateAlias refuses an alias that a slot number, an e-mail or another
+// slot's alias already answers to (ROADMAP 13.1): resolution would become
+// order-dependent.
+func (st *State) ValidateAlias(alias string, self int) error {
+	if alias == "" {
+		return nil
+	}
+	if _, ok := parseNumber(alias); ok {
+		return fmt.Errorf("vault: alias %q is a number and would shadow a slot", alias)
+	}
+	for _, a := range st.Accounts {
+		if a.Number == self {
+			continue
+		}
+		if a.Alias == alias || a.Email == alias {
+			return fmt.Errorf("vault: alias %q is already used by account %d", alias, a.Number)
+		}
+	}
+
+	return nil
+}
+
+// Remove drops a slot and every delivery made from it. It does not log the
+// account out: logout revokes the whole token family (I-6).
+func (st *State) Remove(number int) bool {
+	for i, a := range st.Accounts {
+		if a.Number != number {
+			continue
+		}
+		st.Accounts = append(st.Accounts[:i], st.Accounts[i+1:]...)
+		kept := st.Deliveries[:0]
+		for _, d := range st.Deliveries {
+			if d.Account != number {
+				kept = append(kept, d)
+			}
+		}
+		st.Deliveries = kept
+
+		return true
+	}
+
+	return false
+}
+
+// RecordDelivery remembers that dir holds account's badge, replacing what the
+// directory held before: one directory, one account.
+func (st *State) RecordDelivery(dir string, account int) {
+	for i := range st.Deliveries {
+		if st.Deliveries[i].ConfigDir == dir {
+			st.Deliveries[i].Account = account
+
+			return
+		}
+	}
+	st.Deliveries = append(st.Deliveries, Delivery{ConfigDir: dir, Account: account})
+}
+
+// ForgetDelivery drops dir from the redelivery list.
+func (st *State) ForgetDelivery(dir string) {
+	kept := st.Deliveries[:0]
+	for _, d := range st.Deliveries {
+		if d.ConfigDir != dir {
+			kept = append(kept, d)
+		}
+	}
+	st.Deliveries = kept
+}
+
+func parseNumber(ref string) (int, bool) {
+	if ref == "" || len(ref) > 6 {
+		return 0, false
+	}
+	n := 0
+	for _, r := range ref {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+		n = n*10 + int(r-'0')
+	}
+
+	return n, n > 0
+}

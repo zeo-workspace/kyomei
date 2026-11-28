@@ -1,0 +1,13 @@
+# Rewrites every kyomei badge with under an hour left (ROADMAP 2.8).
+# Install: copy both files to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now kyomei-redeliver.timer
+[Unit]
+Description=kyomei: rewrite Claude Code badges before they expire
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kyomei redeliver
+# 2 is "nothing was stale" and is normal. 3 -- blocked: a lock held or an
+# account quarantined -- is deliberately NOT here, so it stays red in
+# `systemctl --user status` until someone looks (ROADMAP 2.8.1).
+SuccessExitStatus=0 2
