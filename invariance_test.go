@@ -2698,10 +2698,12 @@ const (
 	// invarianceSandbox builds. It is the mode every test in this file runs in.
 	invarianceSandboxRun invarianceMode = iota
 
-	// invarianceLiveSession drives a real Claude Code session, which is what
-	// ROADMAP 0.1.2 asks for and what ROADMAP 0.8 has still to make possible.
-	// Declared and refused: the declaration is where 0.8 plugs in, and the
-	// refusal is what keeps the run from claiming to have done it meanwhile.
+	// invarianceLiveSession drives the sandbox with a second process writing
+	// it the way Claude Code does (fakeClaudeSession, live_session_test.go),
+	// which is what ROADMAP 0.1.2 asks for. ROADMAP 0.8 supplied the switch it
+	// drives (story 003, R8.1). In this mode the harness's own writes take
+	// Claude Code's three locks and replace the file by rename, or they would
+	// tear under the writer.
 	invarianceLiveSession
 )
 
@@ -2751,26 +2753,18 @@ func invarianceModeDeclared(mode invarianceMode) bool {
 // invarianceRequireMode prints it, so a reader meets one sentence wherever they
 // meet it, and a change to the sentence cannot reach only one of them.
 //
-// "0.8" is written out here rather than taken from the constant the assertions
-// compare against. A message formatted from the very string it is checked for
-// would pass that check whatever the number said, and this message exists to
-// carry the number.
+// Both declared modes run: the live-session refusal was lifted when ROADMAP
+// 0.8 supplied the switch it drives (story 003, R8.1). What is left is the
+// refusal of a value nobody declared.
 //
-// Neither sentence names a verdict on the credential file. Nothing has been
-// read, nothing written and nothing compared, so reporting health or damage
-// would send somebody to read the comparison rules for a bug that is not there.
+// The sentence names no verdict on the credential file. Nothing has been read,
+// nothing written and nothing compared, so reporting health or damage would
+// send somebody to read the comparison rules for a bug that is not there.
 func invarianceModeRefusal(mode invarianceMode) error {
 	if !invarianceModeDeclared(mode) {
 		return fmt.Errorf("%s is not a mode this harness declares, and a value the selector does not know "+
 			"is not a value it may treat as the default: the run would go on in the %s while its caller "+
 			"believed it had asked for something else", mode, invarianceSandboxRun)
-	}
-
-	if mode == invarianceLiveSession {
-		return fmt.Errorf("the %s mode cannot run yet: ROADMAP 0.8 is the task that supplies the credential "+
-			"switch it would drive, and until that task lands a live Claude Code session has nothing to "+
-			"switch between -- the %s mode is what the rest of this harness runs in",
-			invarianceLiveSession, invarianceSandboxRun)
 	}
 
 	return nil
@@ -2785,11 +2779,12 @@ func invarianceModeRefusal(mode invarianceMode) error {
 // doing it -- so the run refuses in the way its caller can observe, and this
 // refuses in the way a test run can.
 //
-// Skip and Fatal are not two spellings of one outcome. A mode waiting on
-// ROADMAP 0.8 is work that has not landed: the run says why it stopped and
-// carries on, which is the whole of R8.5. A mode nobody declared is a mistake
-// in the caller, and filing it under "not implemented yet" would hide it among
-// the skips it does not belong with.
+// Skip and Fatal are not two spellings of one outcome. A declared mode waiting
+// on work that has not landed says why it stopped and carries on, which is the
+// whole of R8.5; no declared mode waits today, since story 003 lifted the
+// live-session refusal. A mode nobody declared is a mistake in the caller, and
+// filing it under "not implemented yet" would hide it among the skips it does
+// not belong with.
 //
 // t.Helper so the reason is decorated with the CALLER's line. A skip pointing
 // into this helper would send every reader to the same three lines, whichever
@@ -2908,9 +2903,11 @@ func invarianceRun(dir string, sw credential.Switcher, opts invarianceOptions) e
 		// i%len(accounts) and not i%2. It is the same alternation for the two
 		// defaults, and it stays correct for the explicit list a caller
 		// supplies instead of indexing past the end of it.
-		if err := invarianceIteration(ctx, dir, sw, accounts[i%len(accounts)], seed, i); err != nil {
+		if err := invarianceIteration(ctx, dir, sw, accounts[i%len(accounts)], seed, i, opts.Mode); err != nil {
 			return err
 		}
+
+		invarianceLiveGap(opts.Mode)
 	}
 
 	return nil
@@ -2936,7 +2933,7 @@ func invarianceRun(dir string, sw credential.Switcher, opts invarianceOptions) e
 // from a document an MCP server has since renewed itself in. Renewing before
 // the comparison would put the harness's own writes inside the pair it judges,
 // and the report would then be about the injector.
-func invarianceIteration(ctx context.Context, dir string, sw credential.Switcher, target json.RawMessage, seed string, i int) error {
+func invarianceIteration(ctx context.Context, dir string, sw credential.Switcher, target json.RawMessage, seed string, i int, mode invarianceMode) error {
 	before, err := invarianceReadDocument(dir)
 	if err != nil {
 		return fmt.Errorf("iteration %d, reading the live file before the switch: %w", i, err)
@@ -3004,7 +3001,7 @@ func invarianceIteration(ctx context.Context, dir string, sw credential.Switcher
 	// Its failure is the run's fourth, and it names neither health nor damage:
 	// a renewal the harness could not apply is the harness's own problem, and
 	// reporting it as a verdict would blame the switcher for it.
-	if err := invarianceRenew(dir, seed, i); err != nil {
+	if err := invarianceRenew(dir, seed, i, mode); err != nil {
 		return fmt.Errorf("iteration %d, applying the sanctioned renewal the next iteration starts from: %w", i, err)
 	}
 
@@ -3211,19 +3208,23 @@ func invarianceEstablish(dir string, opts invarianceOptions) error {
 		return err
 	}
 
-	path, err := invarianceLivePath(dir)
-	if err != nil {
-		return err
-	}
+	// In the live-session mode the write takes the writer's locks and lands by
+	// rename (invarianceUnderLiveLocks); in the sandbox it is what it was.
+	return invarianceUnderLiveLocks(dir, opts.Mode, func() error {
+		path, err := invarianceLivePath(dir)
+		if err != nil {
+			return err
+		}
 
-	// 0o600, matching the file this one stands in for, for the reason the
-	// sandbox's own first write uses it: a fixture laxer than the real thing
-	// teaches the harness the wrong permissions.
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		return fmt.Errorf("writing the %d-byte live file %s the run starts from: %w", len(raw), path, err)
-	}
+		// 0o600, matching the file this one stands in for, for the reason the
+		// sandbox's own first write uses it: a fixture laxer than the real thing
+		// teaches the harness the wrong permissions.
+		if err := invarianceWriteLive(opts.Mode, path, raw); err != nil {
+			return fmt.Errorf("writing the %d-byte live file %s the run starts from: %w", len(raw), path, err)
+		}
 
-	return nil
+		return nil
+	})
 }
 
 // invarianceSeed settles the seed one run materialises AND renews from (R8.4,
@@ -3422,35 +3423,41 @@ const (
 // rule the instruments follow: a resolved path that is remembered is a path
 // that stopped being checked, and a component of it turning into a symlink
 // between the two is precisely what the guard exists for.
-func invarianceRenew(dir, seed string, i int) error {
-	readPath, err := invarianceLivePath(dir)
-	if err != nil {
-		return err
-	}
+//
+// In the live-session mode the read and the write both happen under the
+// writer's three locks: a renewal read outside them would write back over a
+// renewal the writer made in between.
+func invarianceRenew(dir, seed string, i int, mode invarianceMode) error {
+	return invarianceUnderLiveLocks(dir, mode, func() error {
+		readPath, err := invarianceLivePath(dir)
+		if err != nil {
+			return err
+		}
 
-	raw, err := os.ReadFile(readPath)
-	if err != nil {
-		return fmt.Errorf("reading %s to renew it: %w", readPath, err)
-	}
+		raw, err := os.ReadFile(readPath)
+		if err != nil {
+			return fmt.Errorf("reading %s to renew it: %w", readPath, err)
+		}
 
-	renewed, err := invarianceRotate(raw, seed, i)
-	if err != nil {
-		return err
-	}
+		renewed, err := invarianceRotate(raw, seed, i)
+		if err != nil {
+			return err
+		}
 
-	writePath, err := invarianceLivePath(dir)
-	if err != nil {
-		return err
-	}
+		writePath, err := invarianceLivePath(dir)
+		if err != nil {
+			return err
+		}
 
-	// 0o600, matching the file this one stands in for, for the reason the run's
-	// establishing write uses it: a fixture laxer than the real thing teaches
-	// the harness the wrong permissions.
-	if err := os.WriteFile(writePath, renewed, 0o600); err != nil {
-		return fmt.Errorf("writing the %d-byte renewed live file %s: %w", len(renewed), writePath, err)
-	}
+		// 0o600, matching the file this one stands in for, for the reason the run's
+		// establishing write uses it: a fixture laxer than the real thing teaches
+		// the harness the wrong permissions.
+		if err := invarianceWriteLive(mode, writePath, renewed); err != nil {
+			return fmt.Errorf("writing the %d-byte renewed live file %s: %w", len(renewed), writePath, err)
+		}
 
-	return nil
+		return nil
+	})
 }
 
 // invarianceRotate applies a sanctioned MCP renewal to a credential document:
@@ -4914,14 +4921,11 @@ var (
 	_                                  = invarianceOptions{Mode: invarianceLiveSession}
 )
 
-// The two subjects the subprocess assertions drive, named as `go test -v`
-// reports them. Spelled out rather than derived, because they are what the -run
-// pattern selects: a rename that left a constant behind selects nothing at all,
-// which is why every assertion below first insists its subject ran.
-const (
-	invarianceLiveSubjectName       = "TestInvarianceLiveSessionModeSkips"
-	invarianceUndeclaredSubjectName = "TestInvarianceUndeclaredModeSubject"
-)
+// The subject the subprocess assertion drives, named as `go test -v` reports
+// it. Spelled out rather than derived, because it is what the -run pattern
+// selects: a rename that left the constant behind selects nothing at all, which
+// is why the assertion below first insists its subject ran.
+const invarianceUndeclaredSubjectName = "TestInvarianceUndeclaredModeSubject"
 
 // invarianceModeSubjectVar is how the undeclared-mode subject is told it is
 // being driven, and invarianceModeSubjectDriven is what it is told.
@@ -4934,11 +4938,6 @@ const (
 	invarianceModeSubjectVar    = "KYOMEI_INVARIANCE_MODE_SUBJECT"
 	invarianceModeSubjectDriven = "1"
 )
-
-// invarianceSwitchTask is the ROADMAP task that supplies the switch the live
-// leg lacks, and the one string the skip message has to carry. "Not yet" tells
-// a reader nothing they can act on; "0.8" tells them where the work lives.
-const invarianceSwitchTask = "0.8"
 
 // invarianceModeReturnedSentinel marks the failure a subject writes when
 // invarianceRequireMode RETURNS where it should have stopped the test.
@@ -5098,41 +5097,39 @@ func TestInvarianceRequireModeLeavesASandboxRunAlone(t *testing.T) {
 	}
 }
 
-// TestInvarianceLiveSessionModeSkips is R8.5 itself, and it is the line an
-// operator sees: `go test -race -v -run Invariance ./...` reports it SKIPPED,
-// with a reason naming ROADMAP 0.8 as the task that supplies the switch the
-// live leg lacks.
-//
-// The skip is not this test excusing itself. It is the behaviour under test,
-// and it is read back from outside by
-// TestInvarianceRequireModeSkipNamesTheTaskSupplyingTheSwitch, which drives
-// this very test as a subprocess and asserts on the reason it printed.
-func TestInvarianceLiveSessionModeSkips(t *testing.T) {
-	// The name that observer's -run pattern selects. A rename that left the
-	// constant behind would select nothing, and the observer would then be
-	// reading an empty run rather than a skip; failing here says which line to
-	// fix, before anything downstream reports the absence as a mystery.
-	if t.Name() != invarianceLiveSubjectName {
-		t.Fatalf("this test is named %q and invarianceLiveSubjectName says %q. The assertion on the skip "+
-			"MESSAGE selects this test by that constant, so the two names have to be one name",
-			t.Name(), invarianceLiveSubjectName)
+// TestInvarianceRequireModeLetsTheLiveSessionModeRun is the new contract of
+// R8.5 (story 003, R8.1): ROADMAP 0.8 supplied the switch, so the live-session
+// mode no longer skips. Observed from outside, as the sandbox row above is: a
+// skip stops the inner function on its line, and the flag set after the call
+// tells "it carried on" apart from "it skipped".
+func TestInvarianceRequireModeLetsTheLiveSessionModeRun(t *testing.T) {
+	var (
+		inner   *testing.T
+		carried bool
+	)
+
+	passed := t.Run("the run the helper was asked about", func(st *testing.T) {
+		inner = st
+
+		invarianceRequireMode(st, invarianceLiveSession)
+
+		carried = true
+	})
+
+	if inner == nil {
+		t.Fatalf("the inner test never ran, so nothing here observed the helper at all")
 	}
 
-	invarianceRequireMode(t, invarianceLiveSession)
-
-	// Unreachable for as long as ROADMAP 0.8 does not exist. Reaching it means
-	// the live leg has started reporting success with no switch implementation
-	// behind it -- the vacuous pass at its most expensive, because it would be
-	// a green hundred-iteration run over a session nobody ever opened.
-	t.Fatalf("%s: invarianceRequireMode returned instead of skipping -- %s. R8.5 is 'skip and state which "+
-		"task supplies the switch it lacks', and ROADMAP %s is the task: until it lands there is nothing "+
-		"for a live-session run to drive, and a mode that silently does nothing is worse than one that "+
-		"says why it stopped", invarianceModeReturnedSentinel, invarianceLiveSession, invarianceSwitchTask)
+	if inner.Skipped() || !carried || !passed {
+		t.Errorf("invarianceRequireMode stopped a %s run (skipped=%v, carried=%v, subtest passed=%v). Story "+
+			"003 lifted that refusal: the mode now runs the hundred switches with a live writer, and a skip "+
+			"here would hide that run", invarianceLiveSession, inner.Skipped(), carried, passed)
+	}
 }
 
 // TestInvarianceUndeclaredModeSubject is the subject of "an undeclared mode
 // fails rather than skips". It is driven, and only driven, by
-// TestInvarianceRequireModeSkipNamesTheTaskSupplyingTheSwitch, which runs it as
+// TestInvarianceRequireModeFailsAnUndeclaredMode, which runs it as
 // a subprocess with invarianceModeSubjectVar set and observes it go red.
 //
 // A t.Fatal cannot be observed from inside the binary that suffers it: the test
@@ -5158,102 +5155,51 @@ func TestInvarianceUndeclaredModeSubject(t *testing.T) {
 		"something else", invarianceModeReturnedSentinel, invarianceUndeclaredMode, int(invarianceUndeclaredMode))
 }
 
-// TestInvarianceRequireModeSkipNamesTheTaskSupplyingTheSwitch is the assertion
-// R8.5 is written for: the live-session skip names ROADMAP 0.8, and an
+// TestInvarianceRequireModeFailsAnUndeclaredMode is what is left of R8.5's
+// subprocess assertion once story 003 lifted the live-session skip: an
 // undeclared mode fails instead of skipping.
 //
-// Both are read out of ONE child run, because both are facts about a test run
-// and nothing inside this process can answer either: Skipped() reports that a
-// test skipped and the testing package keeps the reason to itself.
-func TestInvarianceRequireModeSkipNamesTheTaskSupplyingTheSwitch(t *testing.T) {
+// It is read out of a child run, because it is a fact about a test run and
+// nothing inside this process can observe a t.Fatal it suffers.
+func TestInvarianceRequireModeFailsAnUndeclaredMode(t *testing.T) {
 	// runGoTest is gates_test.go's, reused rather than copied: it is the one
 	// place that knows to defeat the result cache with -count=1 -- a cached run
 	// prints a summary line and none of the per-test verdicts read below -- and
 	// to bound the child so a hung run fails instead of hanging this one. Its
 	// timeout message talks about the recursion guard, which is the wrong story
-	// for this call: neither subject starts a process, so nothing here can
-	// recurse.
+	// for this call: the subject starts no process, so nothing here can recurse.
 	//
-	// The pattern is anchored so it selects the two subjects and not this test,
-	// which would recurse, and not the sandbox-mode assertions, which need no
-	// child at all.
-	pattern := fmt.Sprintf("^(%s|%s)$", invarianceLiveSubjectName, invarianceUndeclaredSubjectName)
+	// The pattern is anchored so it selects the subject and not this test,
+	// which would recurse.
+	pattern := fmt.Sprintf("^%s$", invarianceUndeclaredSubjectName)
 
 	run := runGoTest(t, pattern, append(os.Environ(), invarianceModeSubjectVar+"="+invarianceModeSubjectDriven))
 
-	t.Run("the live-session mode skips, and the skip names the task", func(t *testing.T) {
-		block, verdict := invarianceVerdict(t, run, invarianceLiveSubjectName)
+	block, verdict := invarianceVerdict(t, run, invarianceUndeclaredSubjectName)
 
-		if verdict != invarianceVerdictSkip {
-			t.Fatalf("%s ended in %s, want %s. R8.5 is 'skip and state which task supplies the switch it "+
-				"lacks': a live-session run that PASSES reports success over a session nobody opened, and "+
-				"one that FAILS reads as a broken harness rather than as work that has not landed\n%s",
-				invarianceLiveSubjectName, verdict, invarianceVerdictSkip, block)
-		}
+	if verdict != invarianceVerdictFail {
+		t.Fatalf("the undeclared mode %d ended in %s, want %s. A mode nobody declared is not a mode "+
+			"waiting on work that has not landed: skipping would file an unknown value under 'not implemented "+
+			"yet', and passing would run it as the sandbox while its caller believed otherwise\n%s",
+			int(invarianceUndeclaredMode), verdict, invarianceVerdictFail, block)
+	}
 
-		if strings.TrimSpace(block) == "" {
-			t.Fatalf("%s skipped and printed no reason at all. A silent skip is the outcome this whole "+
-				"sub-task exists to prevent: the gap ROADMAP 0.1.2 names then leaves the output entirely, "+
-				"and the run reads as a hundred switches somebody chose not to bother with",
-				invarianceLiveSubjectName)
-		}
+	if strings.Contains(block, invarianceModeReturnedSentinel) {
+		t.Errorf("the failure came from the subject rather than from invarianceRequireMode, which "+
+			"accepted the undeclared mode and returned:\n%s\nBoth outcomes are red, and only one of "+
+			"them is the helper refusing a value nobody declared", block)
+	}
 
-		if !strings.Contains(block, invarianceSwitchTask) {
-			t.Errorf("the skip does not name ROADMAP %s, the task that supplies the switch it is waiting "+
-				"for:\n%s\n'Not yet' tells a reader nothing they can act on. The whole deliverable of this "+
-				"mode is a line that says where the missing work lives", invarianceSwitchTask, block)
-		}
-
-		if !strings.Contains(block, invarianceLiveSession.String()) {
-			t.Errorf("the skip does not name the mode %s it refused:\n%s\nA reader meeting this line in a "+
-				"hundred-line verbose run has to know which of the two modes stopped, or the sandbox is "+
-				"the one they will go and read", invarianceLiveSession, block)
-		}
-
-		// What it is waiting FOR, and not merely which task it is waiting on. A
-		// message carrying a bare task number tells a reader where to look and
-		// not what they would be looking at.
-		if !strings.Contains(strings.ToLower(block), "switch") {
-			t.Errorf("the skip never says what ROADMAP %s supplies:\n%s\nR8.5 asks it to state which task "+
-				"supplies THE SWITCH IT LACKS -- a number on its own is a cross-reference, not a reason",
-				invarianceSwitchTask, block)
-		}
-
-		// The sentinel belongs to the subject's own t.Fatalf, one line past the
-		// helper. Its presence would mean the helper returned and the subject
-		// failed on its behalf -- and this test would then be reading a message
-		// written here rather than a skip written there.
-		if strings.Contains(block, invarianceModeReturnedSentinel) {
-			t.Errorf("%s reports that invarianceRequireMode RETURNED for %s:\n%s",
-				invarianceLiveSubjectName, invarianceLiveSession, block)
-		}
-	})
-
-	t.Run("an undeclared mode fails rather than skipping", func(t *testing.T) {
-		block, verdict := invarianceVerdict(t, run, invarianceUndeclaredSubjectName)
-
-		if verdict != invarianceVerdictFail {
-			t.Fatalf("the undeclared mode %d ended in %s, want %s. A mode nobody declared is not a mode "+
-				"waiting on ROADMAP %s: skipping would file an unknown value under 'not implemented yet', "+
-				"and passing would run it as the sandbox while its caller believed otherwise\n%s",
-				int(invarianceUndeclaredMode), verdict, invarianceVerdictFail, invarianceSwitchTask, block)
-		}
-
-		if strings.Contains(block, invarianceModeReturnedSentinel) {
-			t.Errorf("the failure came from the subject rather than from invarianceRequireMode, which "+
-				"accepted the undeclared mode and returned:\n%s\nBoth outcomes are red, and only one of "+
-				"them is the helper refusing a value nobody declared", block)
-		}
-
-		if !strings.Contains(block, invarianceUndeclaredMode.String()) {
-			t.Errorf("the failure does not name the mode %s it refused:\n%s\nThe caller passed a value from "+
-				"somewhere; naming it is the difference between a reader who finds that line and a reader "+
-				"who re-reads the mode selector", invarianceUndeclaredMode, block)
-		}
-	})
+	if !strings.Contains(block, invarianceUndeclaredMode.String()) {
+		t.Errorf("the failure does not name the mode %s it refused:\n%s\nThe caller passed a value from "+
+			"somewhere; naming it is the difference between a reader who finds that line and a reader "+
+			"who re-reads the mode selector", invarianceUndeclaredMode, block)
+	}
 }
 
-// TestInvarianceRunRefusesTheLiveSessionMode pins the run-level half of R8.5.
+// TestInvarianceRunRefusesAnUndeclaredMode pins the run-level half of R8.5.
+// The live-session row left it with story 003 (R8.1): that mode now runs, and
+// live_session_mode_test.go drives it.
 //
 // invarianceRun takes no *testing.T and so cannot skip -- that is the property
 // Task 4's red doubles rest on, and the compile-time declaration beside the
@@ -5261,17 +5207,12 @@ func TestInvarianceRequireModeSkipNamesTheTaskSupplyingTheSwitch(t *testing.T) {
 // is refuse, and it has to refuse BEFORE performing any switch: "it returned an
 // error" would otherwise be satisfied by a run that did the work over a
 // credential file and complained afterwards.
-func TestInvarianceRunRefusesTheLiveSessionMode(t *testing.T) {
+func TestInvarianceRunRefusesAnUndeclaredMode(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		mode invarianceMode
 		why  string
 	}{
-		{
-			name: "the live-session mode, which ROADMAP 0.8 has still to supply",
-			mode: invarianceLiveSession,
-			why:  "there is no switch implementation for a live session to drive",
-		},
 		{
 			name: "a mode nobody declared",
 			mode: invarianceUndeclaredMode,
@@ -5896,7 +5837,7 @@ func TestInvarianceWritingThroughAPlantedSymlinkIsRefused(t *testing.T) {
 
 		live := invarianceLinkOverLiveFile(t, dir, behind)
 
-		err := invarianceRenew(dir, invarianceRotateSeed, 0)
+		err := invarianceRenew(dir, invarianceRotateSeed, 0, invarianceSandboxRun)
 
 		after, readErr := os.ReadFile(behind)
 		if readErr != nil {
