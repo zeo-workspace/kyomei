@@ -1067,6 +1067,10 @@ func buildScannerOnlyPATH(t *testing.T) string {
 	// opengrep shells out to git to decide what a project is, so a PATH without
 	// it changes the behaviour under test rather than merely narrowing it.
 	linkRealTool(t, dir, "git")
+	// opengrep runs `uname -s` before fetching a registry ruleset (p/golang):
+	// measured 2026-11-30, without it the scan exits 2 with "run ['uname'
+	// '-s']: No such file or directory" on a clean tree.
+	linkRealTool(t, dir, "uname")
 
 	for _, tool := range gateTools {
 		switch tool {
@@ -1589,6 +1593,10 @@ func buildHookPATH(t *testing.T, omit, failing string) string {
 	dir := t.TempDir()
 	linkRealTool(t, dir, "bash")
 	linkRealTool(t, dir, "git")
+	// opengrep runs `uname -s` before fetching a registry ruleset (p/golang):
+	// measured 2026-11-30, without it the scan exits 2 with "run ['uname'
+	// '-s']: No such file or directory" on a clean tree.
+	linkRealTool(t, dir, "uname")
 
 	for _, tool := range gateTools {
 		switch tool {
