@@ -10,12 +10,13 @@ package kyomei_test
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"math/rand/v2"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,7 +107,7 @@ func (w *fakeWriter) run(ctx context.Context) error {
 			return err
 		}
 
-		if live, err := w.idle(ctx, fakeWriterIdleMin+rand.N(fakeWriterIdleSpan)); err != nil || !live {
+		if live, err := w.idle(ctx, fakeWriterIdleMin+randomBelow(fakeWriterIdleSpan)); err != nil || !live {
 			return err
 		}
 	}
@@ -429,7 +430,7 @@ func (h *fakeWriterHeld) release() error {
 }
 
 func fakeWriterJitter() time.Duration {
-	return fakeWriterJitterMin + rand.N(fakeWriterJitterSpan)
+	return fakeWriterJitterMin + randomBelow(fakeWriterJitterSpan)
 }
 
 // fakeWriterSleep waits d and reports true, or reports false as soon as ctx
@@ -443,4 +444,17 @@ func fakeWriterSleep(ctx context.Context, d time.Duration) bool {
 	case <-timer.C:
 		return true
 	}
+}
+
+// randomBelow is a uniform duration in [0, span), drawn from crypto/rand: the
+// project's SAST floor (p/golang) refuses math/rand anywhere, and a jitter
+// costs nothing to draw from the better source. A failing source -- it does
+// not fail on Linux -- falls back to half the span rather than to no jitter.
+func randomBelow(span time.Duration) time.Duration {
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(span)))
+	if err != nil {
+		return span / 2
+	}
+
+	return time.Duration(n.Int64())
 }

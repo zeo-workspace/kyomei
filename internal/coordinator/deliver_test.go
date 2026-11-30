@@ -165,6 +165,7 @@ func TestDeliverWritesABadgeAndKeepsTheDirectorysOwnKeys(t *testing.T) {
 	if id, _ := credential.ReadIdentity(settings[credential.IdentityKey]); id.EmailAddress != "op@example.invalid" {
 		t.Errorf("identity not delivered: %+v", id)
 	}
+	//lint:ignore SA1019 a jail's locks are the same under ClaudeLocks and ClaudeTarget.Locks; story 003 task 1.2 kept this test unmodified on purpose.
 	for _, l := range platform.ClaudeLocks(jail) {
 		if _, err := os.Stat(l.Path); !os.IsNotExist(err) {
 			t.Errorf("lock %s left behind", l.Path)
