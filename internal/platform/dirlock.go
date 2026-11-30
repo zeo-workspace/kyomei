@@ -28,6 +28,11 @@ type DirLock struct {
 	// Stale is the age past which a lock nobody refreshes is taken as
 	// abandoned: 60 s for the two outer locks, 10 s for .claude.json's.
 	Stale time.Duration
+
+	// Wait bounds how long Acquire waits for someone else's live lock. Zero
+	// is Claude Code's own 9 s; a test sets less so a deadlock fails in
+	// seconds instead of minutes.
+	Wait time.Duration
 }
 
 // Held is a lock this process owns until Release.
@@ -47,12 +52,33 @@ const touchEvery = 5 * time.Second
 // while it is already retrying around us.
 const lockWait = 9 * time.Second
 
+func (l DirLock) wait() time.Duration {
+	if l.Wait > 0 {
+		return l.Wait
+	}
+
+	return lockWait
+}
+
 // Acquire takes the lock, removing it first when it is stale, and retries
-// with 250-500 ms of jitter until lockWait or ctx ends.
+// with 250-500 ms of jitter until the lock's wait or ctx ends.
 func (l DirLock) Acquire(ctx context.Context) (*Held, error) {
-	ctx, cancel := context.WithTimeout(ctx, lockWait)
+	ctx, cancel := context.WithTimeout(ctx, l.wait())
 	defer cancel()
 
+	for {
+		held, err := l.try()
+		if err != nil || held != nil {
+			return held, err
+		}
+		if err := sleepJitter(ctx); err != nil {
+			return nil, fmt.Errorf("%w: %s", ErrLockTimeout, l.Path)
+		}
+	}
+}
+
+// try makes one attempt: the lock, or nil when someone else holds it live.
+func (l DirLock) try() (*Held, error) {
 	for {
 		err := os.Mkdir(l.Path, 0o700)
 		if err == nil {
@@ -61,18 +87,22 @@ func (l DirLock) Acquire(ctx context.Context) (*Held, error) {
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("platform: creating lock %s: %w", l.Path, err)
 		}
-		if l.removeIfStale() {
-			continue
+		if !l.removeIfStale() {
+			return nil, nil
 		}
+	}
+}
 
-		// The jitter only has to keep two waiters from retrying in step, so
-		// the clock's nanoseconds are enough; it is no secret.
-		wait := 250*time.Millisecond + time.Duration(time.Now().UnixNano()%int64(250*time.Millisecond))
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("%w: %s", ErrLockTimeout, l.Path)
-		case <-time.After(wait):
-		}
+// sleepJitter waits 250-500 ms, or returns ctx's error first. The jitter only
+// has to keep two waiters from retrying in step, so the clock's nanoseconds
+// are enough; it is no secret.
+func sleepJitter(ctx context.Context) error {
+	wait := 250*time.Millisecond + time.Duration(time.Now().UnixNano()%int64(250*time.Millisecond))
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(wait):
+		return nil
 	}
 }
 
@@ -124,6 +154,9 @@ func (h *Held) Release() error {
 // ClaudeLocks is the set of three locks Claude Code takes around a credential
 // write, in its order (I-3): .oauth_refresh.lock inside the config dir, the
 // config dir's own "<dir>.lock" beside it, then .claude.json.lock.
+//
+// Deprecated: use ClaudeTarget.Locks, which places lock 3 beside the global
+// config -- ~/.claude.json.lock on the host, which this function gets wrong.
 func ClaudeLocks(configDir string) []DirLock {
 	clean := filepath.Clean(configDir)
 
@@ -136,6 +169,11 @@ func ClaudeLocks(configDir string) []DirLock {
 
 // AcquireAll takes locks in order and returns a release that frees them in
 // reverse. On a failure the locks already taken are released before returning.
+//
+// Locks 1 and 2 are taken as a pair the way Claude Code's CKi takes them: when
+// lock 2 is held by someone else, lock 1 is released before waiting and the
+// pair retried (briefing 13 §5.1). Holding lock 1 while waiting on lock 2
+// deadlocks against a session that holds 2 and waits on 1.
 func AcquireAll(ctx context.Context, locks []DirLock) (func() error, error) {
 	held := make([]*Held, 0, len(locks))
 	release := func() error {
@@ -143,11 +181,21 @@ func AcquireAll(ctx context.Context, locks []DirLock) (func() error, error) {
 		for _, h := range slices.Backward(held) {
 			errs = append(errs, h.Release())
 		}
+		held = held[:0]
 
 		return errors.Join(errs...)
 	}
 
-	for _, lock := range locks {
+	rest := locks
+	if len(locks) >= 2 {
+		pair, err := acquirePair(ctx, locks[0], locks[1])
+		if err != nil {
+			return nil, err
+		}
+		held = append(held, pair...)
+		rest = locks[2:]
+	}
+	for _, lock := range rest {
 		h, err := lock.Acquire(ctx)
 		if err != nil {
 			return nil, errors.Join(err, release())
@@ -156,4 +204,36 @@ func AcquireAll(ctx context.Context, locks []DirLock) (func() error, error) {
 	}
 
 	return release, nil
+}
+
+// acquirePair takes first then second, letting go of first whenever second is
+// contended, until second's wait runs out.
+func acquirePair(ctx context.Context, first, second DirLock) ([]*Held, error) {
+	ctx, cancel := context.WithTimeout(ctx, second.wait())
+	defer cancel()
+
+	for {
+		h1, err := first.Acquire(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// One jittered retry while holding first, as CKi does, then let go:
+		// a session waiting on first gets its window during the sleep below.
+		h2, err := second.try()
+		if err == nil && h2 == nil && sleepJitter(ctx) == nil {
+			h2, err = second.try()
+		}
+		if err != nil {
+			return nil, errors.Join(err, h1.Release())
+		}
+		if h2 != nil {
+			return []*Held{h1, h2}, nil
+		}
+		if err := h1.Release(); err != nil {
+			return nil, err
+		}
+		if err := sleepJitter(ctx); err != nil {
+			return nil, fmt.Errorf("%w: %s", ErrLockTimeout, second.Path)
+		}
+	}
 }

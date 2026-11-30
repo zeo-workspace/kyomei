@@ -42,6 +42,37 @@ type Keyring struct {
 	Store   *vault.Store
 	Renewal *refresh.Renewal
 	Events  *observability.Emitter
+
+	// Getenv and Home locate the host's Claude Code config (ResolveTarget).
+	// They are values, never the process's own environment read in here, so
+	// a test cannot reach the operator's ~/.claude. A nil Getenv reads as an
+	// empty environment; resolving an explicit directory needs neither.
+	Getenv func(string) string
+	Home   string
+
+	// betweenRenames runs between the credential rename and the global
+	// config rename of a switch. Nil in production; a test sets it to
+	// simulate the process stopping there (R4.7).
+	betweenRenames func()
+}
+
+func (k *Keyring) getenv(name string) string {
+	if k.Getenv == nil {
+		return ""
+	}
+
+	return k.Getenv(name)
+}
+
+// resolve maps a configuration directory -- empty for the host -- to the
+// files and locks Claude Code uses for it.
+func (k *Keyring) resolve(configDir string) (platform.ClaudeTarget, error) {
+	target, err := platform.ResolveTarget(configDir, k.getenv, k.Home)
+	if err != nil {
+		return platform.ClaudeTarget{}, fmt.Errorf("coordinator: resolving Claude Code's files for %q: %w", configDir, err)
+	}
+
+	return target, nil
 }
 
 // Delivered describes one badge written.
@@ -79,11 +110,15 @@ func (k *Keyring) Deliver(ctx context.Context, ref, configDir string) (Delivered
 	if err := platform.EnsurePrivateDir(dir); err != nil {
 		return Delivered{}, err
 	}
-	release, err := platform.AcquireAll(ctx, platform.ClaudeLocks(dir))
+	target, err := k.resolve(dir)
 	if err != nil {
 		return Delivered{}, err
 	}
-	writeErr := writeBadge(dir, account)
+	release, err := platform.AcquireAll(ctx, target.Locks())
+	if err != nil {
+		return Delivered{}, err
+	}
+	writeErr := writeBadge(target, account)
 	if err := errors.Join(writeErr, release()); err != nil {
 		return Delivered{}, err
 	}
@@ -117,20 +152,25 @@ func (k *Keyring) Adopt(ctx context.Context, configDir, alias string, deliverBac
 	if err != nil {
 		return vault.Account{}, false, err
 	}
-	release, err := platform.AcquireAll(ctx, platform.ClaudeLocks(dir))
+	target, err := k.resolve(dir)
+	if err != nil {
+		return vault.Account{}, false, err
+	}
+	release, err := platform.AcquireAll(ctx, target.Locks())
 	if err != nil {
 		return vault.Account{}, false, err
 	}
 
-	stored, created, adoptErr := k.adoptLocked(ctx, dir, alias, deliverBack)
+	stored, created, adoptErr := k.adoptLocked(ctx, target, alias, deliverBack)
 
 	return stored, created, errors.Join(adoptErr, release())
 }
 
-func (k *Keyring) adoptLocked(ctx context.Context, dir, alias string, deliverBack bool) (vault.Account, bool, error) {
+func (k *Keyring) adoptLocked(ctx context.Context, target platform.ClaudeTarget, alias string, deliverBack bool) (vault.Account, bool, error) {
+	dir := target.ConfigDir
 	// Re-read under the locks, never from an earlier copy (I-4): Claude Code
 	// may have renewed between any earlier read and now.
-	creds, err := readDocument(filepath.Join(dir, credentialsFile))
+	creds, err := readDocument(target.Credentials())
 	if err != nil {
 		return vault.Account{}, false, err
 	}
@@ -147,7 +187,7 @@ func (k *Keyring) adoptLocked(ctx context.Context, dir, alias string, deliverBac
 	}
 
 	incoming := vault.Account{Alias: alias, OAuth: block}
-	settings, err := readDocument(filepath.Join(dir, identityFile))
+	settings, err := readDocument(target.GlobalConfig)
 	if err != nil {
 		return vault.Account{}, false, err
 	}
@@ -187,7 +227,7 @@ func (k *Keyring) adoptLocked(ctx context.Context, dir, alias string, deliverBac
 	}
 
 	if deliverBack {
-		if err := writeBadge(dir, stored); err != nil {
+		if err := writeBadge(target, stored); err != nil {
 			return vault.Account{}, false, fmt.Errorf("account %d is in the vault, but writing its badge back to %s failed: %w", stored.Number, dir, err)
 		}
 		k.emit(ctx, observability.EventBadgeIssued, stored.Number, slog.String("via", "adopt"))
@@ -303,14 +343,15 @@ func (k *Keyring) emit(ctx context.Context, event observability.Event, account i
 	k.Events.Emit(ctx, event, append([]slog.Attr{slog.Int("account", account)}, attrs...)...)
 }
 
-// writeBadge merges account's badge into dir's .credentials.json and its
-// identity into dir's .claude.json. The caller holds the three locks.
-func writeBadge(dir string, account vault.Account) error {
+// writeBadge merges account's badge into the target's .credentials.json and
+// its identity into the target's global config. The caller holds the three
+// locks.
+func writeBadge(target platform.ClaudeTarget, account vault.Account) error {
 	badge, err := credential.Badge(account.OAuth)
 	if err != nil {
 		return err
 	}
-	if err := mergeInto(filepath.Join(dir, credentialsFile), func(live credential.Document) (credential.Document, error) {
+	if err := mergeInto(target.Credentials(), func(live credential.Document) (credential.Document, error) {
 		return credential.WithAccount(live, badge)
 	}); err != nil {
 		return err
@@ -319,7 +360,7 @@ func writeBadge(dir string, account vault.Account) error {
 		return nil
 	}
 
-	return mergeInto(filepath.Join(dir, identityFile), func(live credential.Document) (credential.Document, error) {
+	return mergeInto(target.GlobalConfig, func(live credential.Document) (credential.Document, error) {
 		return credential.WithIdentity(live, account.Identity)
 	})
 }
