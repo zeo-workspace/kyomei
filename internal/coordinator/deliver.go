@@ -26,11 +26,6 @@ const (
 	neverIssueBelow = 30 * time.Minute
 )
 
-const (
-	credentialsFile = ".credentials.json"
-	identityFile    = ".claude.json"
-)
-
 // ErrNotDelivered reports a configuration directory that holds a login of its
 // own -- a refresh token kyomei did not put there. Overwriting it would throw
 // that login away without asking, so redelivery leaves such a directory alone.
@@ -93,18 +88,9 @@ func (k *Keyring) Deliver(ctx context.Context, ref, configDir string) (Delivered
 	if err != nil {
 		return Delivered{}, err
 	}
-	// Renewal happens before any Claude Code lock is taken: network I/O
-	// inside them would stall a live session for as long as the call takes.
-	account, err := k.Renewal.EnsureFresh(ctx, ref, reissueBelow)
+	account, left, err := k.freshAccount(ctx, ref)
 	if err != nil {
 		return Delivered{}, err
-	}
-	left, err := k.Renewal.Remaining(account.OAuth)
-	if err != nil {
-		return Delivered{}, err
-	}
-	if left < neverIssueBelow {
-		return Delivered{}, fmt.Errorf("coordinator: account %d has %s left after renewal, under the %s floor", account.Number, left.Round(time.Second), neverIssueBelow)
 	}
 
 	if err := platform.EnsurePrivateDir(dir); err != nil {
@@ -138,6 +124,26 @@ func (k *Keyring) Deliver(ctx context.Context, ref, configDir string) (Delivered
 		ConfigDir: dir,
 		ExpiresAt: k.Renewal.Now().Add(left),
 	}, nil
+}
+
+// freshAccount returns account ref renewed to at least reissueBelow, and the
+// time it has left. It runs before any Claude Code lock is taken: network I/O
+// inside them would stall a live session for as long as the call takes. A
+// renewal that still leaves under neverIssueBelow is refused (I-18).
+func (k *Keyring) freshAccount(ctx context.Context, ref string) (vault.Account, time.Duration, error) {
+	account, err := k.Renewal.EnsureFresh(ctx, ref, reissueBelow)
+	if err != nil {
+		return vault.Account{}, 0, err
+	}
+	left, err := k.Renewal.Remaining(account.OAuth)
+	if err != nil {
+		return vault.Account{}, 0, err
+	}
+	if left < neverIssueBelow {
+		return vault.Account{}, 0, fmt.Errorf("coordinator: account %d has %s left after renewal, under the %s floor", account.Number, left.Round(time.Second), neverIssueBelow)
+	}
+
+	return account, left, nil
 }
 
 // Adopt moves the login in configDir into the vault and, when deliverBack is
@@ -246,6 +252,13 @@ func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
 		return 0, err
 	}
 
+	// A keyring with no home and no CLAUDE_CONFIG_DIR has no host: every
+	// delivery is a jail's, and the zero target equals no resolved one.
+	host, err := k.resolve("")
+	if err != nil {
+		host = platform.ClaudeTarget{}
+	}
+
 	written := 0
 	var errs []error
 	for _, d := range state.Deliveries {
@@ -257,7 +270,13 @@ func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
 		if err != nil {
 			return written, errors.Join(append(errs, err)...)
 		}
-		stale, err := k.badgeIsStale(current, d)
+		target, err := k.resolve(d.ConfigDir)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+		stale, err := k.badgeIsStale(current, d, target)
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrNotDelivered) {
 			if err := k.forget(ctx, d.ConfigDir); err != nil {
 				errs = append(errs, err)
@@ -276,7 +295,18 @@ func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
 		if !stale {
 			continue
 		}
-		if _, err := k.Deliver(ctx, fmt.Sprint(d.Account), d.ConfigDir); err != nil {
+		// A host delivery goes through the switch sequence: its global config
+		// is ~/.claude.json beside the directory, and a jail-style Deliver
+		// would write an identity file Claude Code never reads.
+		redeliver := func() error {
+			_, err := k.Deliver(ctx, fmt.Sprint(d.Account), d.ConfigDir)
+
+			return err
+		}
+		if target == host {
+			redeliver = func() error { return k.redeliverHost(ctx, d.Account, target) }
+		}
+		if err := redeliver(); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", d.ConfigDir, err))
 
 			continue
@@ -287,7 +317,7 @@ func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
 	return written, errors.Join(errs...)
 }
 
-func (k *Keyring) badgeIsStale(state *vault.State, d vault.Delivery) (bool, error) {
+func (k *Keyring) badgeIsStale(state *vault.State, d vault.Delivery, target platform.ClaudeTarget) (bool, error) {
 	if _, err := os.Stat(d.ConfigDir); err != nil {
 		return false, err
 	}
@@ -295,7 +325,7 @@ func (k *Keyring) badgeIsStale(state *vault.State, d vault.Delivery) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	creds, err := readDocument(filepath.Join(d.ConfigDir, credentialsFile))
+	creds, err := readDocument(target.Credentials())
 	if err != nil {
 		return false, err
 	}
