@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -44,10 +44,30 @@ type accountView struct {
 type listView struct {
 	SchemaVersion int `json:"schemaVersion"`
 	// ActiveAccountNumber is the contract's single source of "active"
-	// (06-interfaces.md §1.3). A local keyring that delivers per directory
-	// has no machine-wide active account, so it is null.
+	// (06-interfaces.md §1.3): the vault account whose access token the
+	// host's Claude Code holds, null when it holds none of them.
 	ActiveAccountNumber *int          `json:"activeAccountNumber"`
 	Accounts            []accountView `json:"accounts"`
+}
+
+// activeAccount answers which account the host holds. Listing must not fail
+// because the host file is unreadable: the reason goes to stderr and the
+// answer is null.
+func (a *app) activeAccount() *int {
+	host, err := platform.ResolveTarget("", a.getenv, a.home)
+	if err != nil {
+		fmt.Fprintln(a.stderr, "kyomei: finding the host's Claude Code config:", err)
+
+		return nil
+	}
+	active, err := a.keyring.ActiveAccount(context.Background(), host)
+	if err != nil {
+		fmt.Fprintln(a.stderr, "kyomei: reading the host's active account:", err)
+
+		return nil
+	}
+
+	return active
 }
 
 func (a *app) list(args []string) error {
@@ -62,6 +82,7 @@ func (a *app) list(args []string) error {
 		return err
 	}
 	view := listView{SchemaVersion: schemaVersion, Accounts: []accountView{}}
+	view.ActiveAccountNumber = a.activeAccount()
 	for _, acct := range state.Accounts {
 		view.Accounts = append(view.Accounts, a.describe(state, acct))
 	}
@@ -194,20 +215,27 @@ func (a *app) importDir(ctx context.Context, args []string) error {
 	return nil
 }
 
-// refuseHostConfig keeps `import` away from the desktop's own login. Adopting
-// it would turn the host's Claude Code into a badge holder that stops working
-// whenever kyomei is not around to redeliver -- a decision too large to take
-// as a side effect of an import.
+// refuseHostConfig keeps `import` and `deliver` away from the host's own
+// Claude Code -- ~/.claude, or the directory CLAUDE_CONFIG_DIR names. Its
+// global config lives elsewhere than a jail's and a live session holds its
+// locks; `kyomei switch` is the command that writes it, archiving the login
+// that is there first.
 func (a *app) refuseHostConfig(dir string) error {
-	if a.home == "" {
+	host, err := platform.ResolveTarget("", a.getenv, a.home)
+	if err != nil {
+		// No home and no CLAUDE_CONFIG_DIR: there is no host to protect.
 		return nil
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
+		return fmt.Errorf("resolving %s: %w", dir, err)
+	}
+	target, err := platform.ResolveTarget(filepath.Clean(abs), a.getenv, a.home)
+	if err != nil {
 		return err
 	}
-	if filepath.Clean(abs) == filepath.Join(a.home, ".claude") {
-		return errors.New("refusing to import ~/.claude, the desktop's own login; use `kyomei add` for a separate login of the same account")
+	if target.ConfigDir == host.ConfigDir {
+		return fmt.Errorf("refusing %s, the host's own Claude Code; use `kyomei switch REF` to log it in as another account", host.ConfigDir)
 	}
 
 	return nil

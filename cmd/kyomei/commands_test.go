@@ -19,6 +19,13 @@ func seededVault(t *testing.T) *vault.Store {
 	paths := platform.Paths{VaultFile: filepath.Join(root, "data", "v.json"), KeyFile: filepath.Join(root, "cfg", "k")}
 	t.Setenv("KYOMEI_VAULT", paths.VaultFile)
 	t.Setenv("KYOMEI_KEY", paths.KeyFile)
+	// list reads the host's Claude Code to derive the active account: every
+	// variable that locates it points into the sandbox, never the operator's
+	// own ~/.claude (story 003, task 4.2).
+	t.Setenv("HOME", filepath.Join(root, "home"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "xdg-data"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg-config"))
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	store := vault.New(paths)
 	if err := store.Update(context.Background(), func(st *vault.State) error {
 		st.Upsert(vault.Account{AccountUUID: "a", Email: "a@example.invalid", OAuth: json.RawMessage(`{"accessToken":"x","expiresAt":1}`)})

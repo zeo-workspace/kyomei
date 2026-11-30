@@ -56,6 +56,7 @@ const usage = `usage: kyomei <command> [flags]
   renew REF                                  renew REF's access token now
   remove REF                                 drop REF from the vault (no logout)
   alias REF NAME                             name REF (an empty NAME clears it)
+  switch REF [--json]                        log the host's Claude Code in as REF (a badge; exit 2: already)
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -91,6 +92,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitNothing
 	case errors.As(err, &usageErr):
 		fmt.Fprintf(stderr, "kyomei: %s\n\n%s", usageErr.msg, usage)
+
+		return exitError
+	case errors.Is(err, coordinator.ErrDeliveryNotRecorded):
+		// Checked before the lock timeout: the switch landed, and the vault
+		// error it wraps may itself be a lock timeout -- exit 3 would say
+		// nothing happened.
+		fmt.Fprintln(stderr, "kyomei:", err)
 
 		return exitError
 	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined):
@@ -137,7 +145,7 @@ func newApp(stdout, stderr io.Writer) (*app, error) {
 		home:    home,
 		getenv:  os.Getenv,
 		store:   store,
-		keyring: &coordinator.Keyring{Store: store, Renewal: renewal, Events: events},
+		keyring: &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
 	}, nil
 }
 
@@ -164,6 +172,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.remove(ctx, rest)
 	case "alias":
 		return a.alias(ctx, rest)
+	case "switch":
+		return a.switchHost(ctx, rest)
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, usage)
 

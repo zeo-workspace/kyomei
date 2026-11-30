@@ -55,11 +55,14 @@ kyomei list                             # number, alias, e-mail, auth status, di
 kyomei deliver work --config-dir DIR    # DIR/.credentials.json gets the access token only
 kyomei import --config-dir DIR          # move DIR's existing login into the vault, leave a badge
 kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
+kyomei switch work                      # the host's own Claude Code now uses work (exit 2: already)
 ```
 
 `add` is a separate login, not a copy: a copy shares one single-use refresh token and kills its
-twin, a second login is a token family of its own. `import` refuses `~/.claude`, the desktop's own
-login. `contrib/systemd/` has a `--user` timer that runs `redeliver` every ten minutes.
+twin, a second login is a token family of its own. `import` and `deliver` refuse the host's own Claude Code
+(`~/.claude`, or `$CLAUDE_CONFIG_DIR`); `switch` is what writes it. The first `switch` moves the
+host's own login into the vault, so the host is left holding a badge and the refresh token lives in
+one place; the switch takes Claude Code's own three locks, so it is safe beside a running session. `contrib/systemd/` has a `--user` timer that runs `redeliver` every ten minutes.
 
 The vault is `$XDG_DATA_HOME/kyomei/vault.json` (AES-256-GCM); its key is
 `$XDG_CONFIG_HOME/kyomei/vault.key` (0600), in another directory so a copy of the data alone carries
