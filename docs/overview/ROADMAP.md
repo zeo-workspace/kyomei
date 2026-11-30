@@ -230,6 +230,7 @@ sizing signal.
 | 5.8 | `ANTHROPIC_AUTH_TOKEN` delivery for CLI/CI | Simple | ✅ Yes | ❌ No | Integration | — | Writes no file at all | 3.5 |
 | 5.9 | `run <n> -- <cmd>` | Simple | ❌ No | ❌ No | Unit | — | Scoped to that terminal only | 5.8 |
 | 5.10 | Wails desktop build | High | ✅ Yes | ⚠️ Conditional | Integration | — | Last, by decision — avoids Rust | 5.4 |
+| 5.11 | Badge delivery into a Claude Code config dir (`deliver`, `redeliver`) | High | ❌ No | ❌ No | Unit/Integration | I-2, I-5, I-18 | A renewal revokes the previous access token, so every directory is redelivered at once (live probe, 2026-11-28); Zeo's `0218`/`0219` call it | 3.5, 0.2 |
 | **6** | **Refinements — no gate** | | | | | | | |
 | 6.1 | Triage the 40 unallocated features | Medium | ❌ No | ⚠️ Conditional | ❌ None | — | Mostly group K — breadth, not this problem | Stage 5 |
 | 6.2 | Full `doctor` | Medium | ❌ No | ❌ No | Unit | — | — | Stage 5 |
@@ -1132,6 +1133,7 @@ only in the TUI, it is in the wrong place.
 | 5.8 | `ANTHROPIC_AUTH_TOKEN` delivery | For CLI, headless and CI. Writes no file at all — and cannot switch a live editor session, because the extension host's environment is fixed at editor startup |
 | 5.9 | `run <n> -- <cmd>` | Runs a command as another account, in that terminal only |
 | 5.10 | **Wails** | Last, by decision — chosen over Tauri because Tauri would mean a Rust backend |
+| 5.11 | **Badge delivery into a config dir** | Writes an access-token-only badge into a Claude Code `CLAUDE_CONFIG_DIR` and keeps it fresh (`redeliver`, systemd timer). Unlike 5.8 it does write a file — the one a sandboxed session reads. Built early, in the 2026-11-28 local slice, because Zeo's `0218` (one login for several jails) consumes it |
 
 **Success Criteria (Stage 5)**: every surface reads the same `schemaVersion`-carrying payload the CLI
 produces, and no surface holds state the CLI cannot report.
@@ -1163,25 +1165,33 @@ pasted into a commit.** An implementation that compiles is not a status; the exe
 Everything else reads `—`, whether it is next or years away — this table sequences work, and a
 second shade of *not done* would only invite reading one as progress.
 
+**One exception, and it is named rather than hidden: `◐`.** On 2026-11-28 a *local keyring* was built
+without stories, at the operator's request, because Zeo needed it (its `0218`/`0219`, one login for
+several sandboxed projects): commits `2b873d7`, `6fb0e3e` and `b179e58`, `make check` green, and a live
+probe on Claude Code 2.1.332. It covers some sub-tasks of many rows and the whole of none, so neither
+`✅` nor `—` would be true. `◐` means *those listed sub-tasks exist and pass the gate; the rest is owed*,
+and each row says which is which. It never becomes `✅` by itself: the row's story adopts the existing
+code, writes what is owed, and closes the gate like any other.
+
 | Task | Story slug | Status |
 |---|---|---|
 | B.1–B.5 | `bootstrap-foundation` | ✅ **Done** |
 | S1 | `spike-windows-lock-semantics` | — |
 | 0.1 | `credential-invariance-test-harness` | ✅ **Done** |
-| 0.2 | `credential-atomic-write` | — |
-| 0.3 | `credential-keywise-merge` | — |
-| 0.4 | `credential-lock-ordering` | — |
-| 0.5, 0.6 | `credential-archive-identity-only` | — |
-| 0.7 | `vault-local-encrypted-slots` | — |
+| 0.2 | `credential-atomic-write` | ◐ 0.2.1, 0.2.2 · owed: 0.2.3 (Windows, after S1) |
+| 0.3 | `credential-keywise-merge` | ◐ 0.3.1 · owed: 0.3.2 property test |
+| 0.4 | `credential-lock-ordering` | ◐ 0.4.1, 0.4.2 on Linux · owed: Windows, after S1 |
+| 0.5, 0.6 | `credential-archive-identity-only` | ◐ 0.5, 0.6 used by `import` · owed: their place inside 0.8's sequence |
+| 0.7 | `vault-local-encrypted-slots` | ◐ 0.7.1, 0.7.2 · owed: a migration policy (S3) |
 | 0.8 | `switch-atomic-sequence` | — |
-| 0.9, 0.10 | `account-import-and-switch` | — |
-| 0.11–0.13 | `cli-contract-and-listing` | — |
+| 0.9, 0.10 | `account-import-and-switch` | ◐ 0.9 (`import --config-dir`, `add`) · owed: 0.10 `switch` |
+| 0.11–0.13 | `cli-contract-and-listing` | ◐ 0.11, `list`, 0.13 `alias` · owed: `which` |
 | S2 | `spike-sessionstart-ordering` | — |
 | S3 | `spike-vault-migration-policy` | — |
-| 1.1, 1.2 | `refresh-cas-and-persistence-queue` | — |
-| 1.3, 1.4 | `refresh-idle-and-quarantine` | — |
+| 1.1, 1.2 | `refresh-cas-and-persistence-queue` | ◐ 1.1, 1.2 CAS on the vault · owed: 1.2.2 queue and 1.2.3 cooldown, as written |
+| 1.3, 1.4 | `refresh-idle-and-quarantine` | ◐ 1.4 · owed: 1.3 idle renewal |
 | 1.5 | `active-account-detection` | — |
-| 1.6, 1.7 | `hook-logout-alarm` | — |
+| 1.6, 1.7 | `hook-logout-alarm` | ◐ 1.7 as `renew REF` · owed: 1.6, `--idle` |
 | S4 | `spike-switch-latency-budget` | — |
 | 2.1 | `quota-polling-budget` | — |
 | 2.2, 2.3 | `quota-projection-and-scoping` | — |
@@ -1194,7 +1204,7 @@ second shade of *not done* would only invite reading one as progress.
 | 3.1 | `mesh-transport-metadata-only` | — |
 | 3.2 | `coordinator-epoch-and-fencing` | — |
 | 3.3, 3.4 | `vault-backup-and-failover-drill` | — |
-| 3.5, 3.6 | `badge-issuance-and-reissuance` | — |
+| 3.5, 3.6 | `badge-issuance-and-reissuance` | ◐ 3.5.1, 3.5.2, 3.6.1 locally (no coordinator, no epoch) · owed: 3.2 first, 3.6.2 through 0.8 |
 | 3.7–3.9 | `team-invitation-and-revocation` | — |
 | 3.10, 3.11 | `badge-distribution-and-session-visibility` | — |
 | 3.12 | `signed-release-fail-closed` | — |
@@ -1207,6 +1217,7 @@ second shade of *not done* would only invite reading one as progress.
 | 5.3–5.5 | `tui-web-and-api-surfaces` | — |
 | 5.6–5.9 | `profile-binding-and-env-delivery` | — |
 | 5.10 | `wails-desktop` | — |
+| 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver` and the systemd timer · owed: its story — consumed by Zeo `0218`/`0219` |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — |
 
 ---
