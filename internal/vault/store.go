@@ -255,15 +255,19 @@ func (st *State) RecordDelivery(dir string, account int) {
 	st.Deliveries = append(st.Deliveries, Delivery{ConfigDir: dir, Account: account})
 }
 
-// ForgetDelivery drops dir from the redelivery list.
-func (st *State) ForgetDelivery(dir string) {
+// ForgetDelivery drops dir from the redelivery list and reports whether it
+// was there.
+func (st *State) ForgetDelivery(dir string) bool {
 	kept := st.Deliveries[:0]
 	for _, d := range st.Deliveries {
 		if d.ConfigDir != dir {
 			kept = append(kept, d)
 		}
 	}
+	dropped := len(kept) != len(st.Deliveries)
 	st.Deliveries = kept
+
+	return dropped
 }
 
 func parseNumber(ref string) (int, bool) {

@@ -54,6 +54,7 @@ kyomei list                             # number, alias, e-mail, auth status, di
 kyomei deliver work --config-dir DIR    # DIR/.credentials.json gets the access token only
 kyomei import --config-dir DIR          # move DIR's existing login into the vault, leave a badge
 kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
+kyomei forget --config-dir DIR          # stop serving DIR, e.g. a scratch dir you deleted (exit 2: not listed)
 ```
 
 `add` is a separate login, not a copy: a copy shares one single-use refresh token and kills its

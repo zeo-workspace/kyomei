@@ -53,6 +53,7 @@ const usage = `usage: kyomei <command> [flags]
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
   deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed)
   redeliver                                  rewrite every badge with under an hour left
+  forget --config-dir DIR                    drop DIR from the redelivery list (no renewal; exit 2: not listed)
   renew REF                                  renew REF's access token now
   remove REF                                 drop REF from the vault (no logout)
   alias REF NAME                             name REF (an empty NAME clears it)
@@ -158,6 +159,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.deliver(ctx, rest)
 	case "redeliver":
 		return a.redeliver(ctx, rest)
+	case "forget":
+		return a.forget(ctx, rest)
 	case "renew":
 		return a.renew(ctx, rest)
 	case "remove":
