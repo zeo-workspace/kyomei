@@ -1,0 +1,9 @@
+{"step":"start","at":"2026-12-01T014057Z","claudeVersion":"2.1.332 (Claude Code)","kyomeiVersion":"dev"}
+{"step":"turn","after":"session-start","answered":true,"subtype":"success"}
+{"step":"switch","ref":"main","exit":0,"result":{"schemaVersion":1,"account":1,"adopted":null,"alreadyActive":false},"activeAccountNumber":1}
+{"step":"turn","after":"switch-main","answered":true,"subtype":"success"}
+{"step":"switch","ref":"2","exit":0,"result":{"schemaVersion":1,"account":2,"adopted":null,"alreadyActive":false},"activeAccountNumber":2}
+{"step":"turn","after":"switch-2","answered":true,"subtype":"success"}
+{"step":"switch","ref":"main","exit":0,"result":{"schemaVersion":1,"account":1,"adopted":null,"alreadyActive":false},"activeAccountNumber":1}
+{"step":"turn","after":"switch-back-main","answered":true,"subtype":"success"}
+{"step":"end","sessionStderrLines":0}

@@ -22,4 +22,31 @@ docs/briefing/scripts/switch-probe/run_probe.sh REF_A REF_B [OUT_DIR]
 A healthy run: every switch exits 0, `activeAccountNumber` follows the switch, and every
 turn is `answered: true` with `subtype: "success"`.
 
-Not yet run: the result is committed beside this file once the operator runs it.
+## Recorded run — 2026-12-01 (`results/summary.2026-12-01T014057Z.ndjson`)
+
+Claude Code `2.1.332`, kyomei built from the story-003 tree (`dev`, commit `cdcea16`), vault with two
+accounts (`main` = 1, `2`), both expired before the run (each switch renewed first).
+
+| Step | Outcome |
+|---|---|
+| turn at session start | answered, `success` |
+| `switch main` | exit 0, account 1, `adopted: null` (the host's own login was account 1's, older than the vault copy, so newer-wins dropped it), `activeAccountNumber: 1` |
+| turn | answered, `success` |
+| `switch 2` | exit 0, account 2, `activeAccountNumber: 2` |
+| turn | answered, `success` |
+| `switch main` | exit 0, account 1, `activeAccountNumber: 1` |
+| turn | answered, `success` |
+
+Healthy by the definition above. Two limits the run does not hide:
+
+- **The turns do not prove the badge was used.** The `claude -p` session started before the first
+  switch, holding the host's own login in memory; a session re-reads the credential store only at a
+  token boundary, so its answers may have come from that in-memory token rather than the badge.
+- **A long-lived session undid the switch afterwards.** About five minutes after the run,
+  `~/.claude/.credentials.json` held a full login again (`refreshToken` present, rewritten
+  01:46:36Z): a Claude Code process started before the switch rotated its own in-memory token chain
+  and wrote it back over the badge — the mechanism of briefing 13 §3.3 (clauth #52). Harmless here
+  because the host's login and the vault's copy of account 1 were separate token families; if the
+  first switch had ADOPTED that login while such a session held it, the vault and the session would
+  share one single-use refresh token, and whichever renews second kills it for both. Recorded as an
+  open follow-up of story 003.
