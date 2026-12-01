@@ -98,7 +98,15 @@ func archiveFull(state *vault.State, block []byte, tokens credential.Tokens, ide
 		if tokens.ExpiresAtMillis <= stored.ExpiresAtMillis {
 			return archiveResult{}, nil
 		}
-		state.Upsert(login)
+		// The matched slot is updated in place, never through Upsert: with no
+		// accountUuid, Upsert would append a twin of the slot just matched
+		// (audit 2026-11-30, validation fixes round 1).
+		known.OAuth = block
+		if raw != nil {
+			known.Identity = raw
+			known.Email = identity.EmailAddress
+		}
+		known.Quarantined = false
 
 		return archiveResult{VaultChanged: true}, nil
 	}
