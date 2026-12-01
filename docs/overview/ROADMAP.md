@@ -1217,7 +1217,7 @@ code, writes what is owed, and closes the gate like any other.
 | 5.3–5.5 | `tui-web-and-api-surfaces` | — |
 | 5.6–5.9 | `profile-binding-and-env-delivery` | — |
 | 5.10 | `wails-desktop` | — |
-| 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver` and the systemd timer · owed: its story — consumed by Zeo `0218`/`0219` |
+| 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer · owed: its story — consumed by Zeo `0218`/`0219` |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — |
 
 ---

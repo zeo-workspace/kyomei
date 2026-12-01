@@ -294,6 +294,27 @@ func (a *app) redeliver(ctx context.Context, args []string) error {
 	return nil
 }
 
+func (a *app) forget(ctx context.Context, args []string) error {
+	fs := newFlags("forget")
+	dir := fs.String("config-dir", "", "the directory to drop from the redelivery list")
+	if err := parse(fs, args, 0); err != nil {
+		return err
+	}
+	if *dir == "" {
+		return usageError{"forget needs --config-dir"}
+	}
+	forgotten, ok, err := a.keyring.Forget(ctx, *dir)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNothingToDo
+	}
+	fmt.Fprintln(a.stdout, forgotten)
+
+	return nil
+}
+
 func (a *app) renew(ctx context.Context, args []string) error {
 	ref, rest := splitRef(args)
 	if err := parse(newFlags("renew"), rest, 0); err != nil {
