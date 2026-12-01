@@ -35,9 +35,32 @@ for tool in claude kyomei jq timeout mkfifo; do
 	}
 done
 
-accounts="$(kyomei list --json | jq '.accounts | length')"
+# A kyomei without `switch` (a release older than story 003) fails every
+# switch with exit 1, and the run would record a session that never moved.
+if ! kyomei help 2>/dev/null | grep -q '^  switch '; then
+	echo "$(command -v kyomei) has no \`switch\` command; build one and put it first on PATH:" >&2
+	echo "  go build -o /tmp/kyomei-probe/kyomei ./cmd/kyomei && PATH=/tmp/kyomei-probe:\$PATH $0 REF_A REF_B" >&2
+	exit 1
+fi
+
+list="$(kyomei list --json)"
+accounts="$(jq '.accounts | length' <<<"$list")"
 if [ "$accounts" -lt 2 ]; then
 	echo "the vault holds $accounts account(s); the probe needs two (kyomei add)" >&2
+	exit 1
+fi
+# Each REF must name an account: a slot number, an alias or an e-mail. A
+# placeholder copied from the usage line would otherwise be three exit-1
+# switches and a run that proves nothing.
+for ref in "$REF_A" "$REF_B"; do
+	if ! jq -e --arg r "$ref" \
+		'any(.accounts[]; (.number | tostring) == $r or .alias == $r or .email == $r)' <<<"$list" >/dev/null; then
+		echo "no account in the vault answers to \"$ref\"; use a number, alias or e-mail from \`kyomei list\`" >&2
+		exit 1
+	fi
+done
+if [ "$REF_A" = "$REF_B" ]; then
+	echo "REF_A and REF_B are the same account; the probe switches between two" >&2
 	exit 1
 fi
 
