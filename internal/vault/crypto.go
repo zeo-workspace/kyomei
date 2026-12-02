@@ -83,20 +83,27 @@ func createKey(path string) ([]byte, error) {
 }
 
 func seal(key []byte, plaintext []byte) ([]byte, error) {
-	aead, err := newAEAD(key)
+	nonce, ciphertext, err := sealWith(key, plaintext, additionalData)
 	if err != nil {
 		return nil, err
 	}
-	nonce := make([]byte, aead.NonceSize())
+
+	return json.MarshalIndent(envelope{Version: formatVersion, Nonce: nonce, Ciphertext: ciphertext}, "", "  ")
+}
+
+// sealWith encrypts plaintext under key with a fresh nonce, bound to aad: the
+// vault and an export file use different aad, so neither opens as the other.
+func sealWith(key, plaintext []byte, aad string) (nonce, ciphertext []byte, err error) {
+	aead, err := newAEAD(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	nonce = make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
-		return nil, fmt.Errorf("vault: generating a nonce: %w", err)
+		return nil, nil, fmt.Errorf("vault: generating a nonce: %w", err)
 	}
 
-	return json.MarshalIndent(envelope{
-		Version:    formatVersion,
-		Nonce:      nonce,
-		Ciphertext: aead.Seal(nil, nonce, plaintext, []byte(additionalData)),
-	}, "", "  ")
+	return nonce, aead.Seal(nil, nonce, plaintext, []byte(aad)), nil
 }
 
 func open(key []byte, file []byte) ([]byte, error) {

@@ -56,6 +56,12 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 	if err != nil {
 		return vault.Account{}, err
 	}
+	if account.ExportedAt != nil {
+		// Before the token is even read: its refresh token belongs to
+		// another vault now, and even a still-fresh access token is not
+		// handed out -- deliveries of it were dropped with the export.
+		return vault.Account{}, fmt.Errorf("account %d: %w", account.Number, vault.ErrExported)
+	}
 	if account.Quarantined {
 		code := account.LastRenewError
 		if code == "" {
@@ -84,6 +90,11 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 		current, err := st.Resolve(fmt.Sprint(number))
 		if err != nil {
 			return err
+		}
+		if current.ExportedAt != nil {
+			// Exported while this process waited for the lock: the
+			// snapshot is the token the other vault now holds.
+			return fmt.Errorf("account %d: %w", number, vault.ErrExported)
 		}
 		live, err := credential.ReadTokens(current.OAuth)
 		if err != nil {

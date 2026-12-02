@@ -20,6 +20,13 @@ type State struct {
 	Version    int        `json:"version"`
 	Accounts   []Account  `json:"accounts"`
 	Deliveries []Delivery `json:"deliveries"`
+
+	// Epoch is the coordinator's fencing token (I-10): kyomeid increments it
+	// on every start, every badge it hands a member carries it, and a member
+	// refuses a badge with an epoch lower than the highest it has seen.
+	Epoch uint64 `json:"epoch,omitempty"`
+	// Members are the machines this vault serves badges to over the wire.
+	Members []Member `json:"members,omitempty"`
 }
 
 // Account is one slot. OAuth is the claudeAiOauth block exactly as Claude Code
@@ -50,6 +57,12 @@ type Account struct {
 	// NotifiedAt is when the desktop was last told this account needs
 	// attention; the CLI tells it at most once a day per account.
 	NotifiedAt *time.Time `json:"notifiedAt,omitempty"`
+
+	// ExportedAt is set when a full export carried this account's refresh
+	// token to another vault. The token is single-use, so from then on only
+	// one of the two may renew: this one stops (ErrExported) until a restore
+	// brings the account back or `kyomei reactivate` says the other is gone.
+	ExportedAt *time.Time `json:"exportedAt,omitempty"`
 }
 
 // Delivery is a configuration directory that received an account's badge and
@@ -200,6 +213,9 @@ func (st *State) Upsert(incoming Account) (*Account, bool) {
 			existing.LastRenewError = ""
 			existing.ConsecutiveFailures = 0
 			existing.NotifiedAt = nil
+			// A login is a token family of its own: whatever an export
+			// carried away no longer concerns this slot.
+			existing.ExportedAt = nil
 			if incoming.Alias != "" {
 				existing.Alias = incoming.Alias
 			}
@@ -248,6 +264,7 @@ func (st *State) Remove(number int) bool {
 			continue
 		}
 		st.Accounts = append(st.Accounts[:i], st.Accounts[i+1:]...)
+		st.dropAccountFromMembers(number)
 		kept := st.Deliveries[:0]
 		for _, d := range st.Deliveries {
 			if d.Account != number {

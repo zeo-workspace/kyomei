@@ -176,6 +176,12 @@ Procedimento, não recurso. Precisa estar escrito e **ter sido ensaiado** antes 
 
 ## 5. A malha
 
+> **Substituída em 2026-12-02** pela [proposta de coordenador por túnel](../TEAM-COORDINATOR-PROPOSAL.md),
+> aceita e implementada: membros que são outras pessoas, transporte agnóstico publicado primeiro por
+> Cloudflare Tunnel + Access, requisições assinadas por membro e o crachá cifrado para a chave de
+> cada membro (HPKE), para que o transporte nunca carregue um token utilizável. O texto abaixo é o
+> registro da decisão anterior; a tabela do que trafega continua valendo.
+
 **Tailscale, não Headscale.** Headscale exige um servidor com IP público — não elimina a nuvem, apenas
 troca quem a opera. O Tailscale dá identidade por nó, NAT traversal e ACL sem servidor nosso.
 

@@ -47,9 +47,17 @@ kyomei suggest                  sugere a troca, NÃO executa            2
 kyomei disable|enable <n>       segura a conta fora da rotação         2
 kyomei watch                    stream NDJSON de eventos               2
 kyomei doctor                   diagnóstico e reparo                   2  (completo em 6, R-73)
-kyomei serve                    daemon: coordenador + web local        3  (web em 5)
-kyomei join <convite>           entra na malha de uma equipe           3
-kyomei team ...                 membros, convites, revogação           3
+kyomei export [<n>...] --out F   arquivo cifrado por senha (argon2id);  3  (manual, adiantado
+                                completo = move (a origem para de          em 2026-12-02; o
+                                renovar); --access-only = copia crachás    automático é 3.3)
+kyomei restore <arquivo>        mescla um export no cofre;             3
+                                exit 2 = nada mais novo
+kyomei reactivate <n>           conta exportada volta a renovar aqui   3
+kyomeid serve                   daemon: coordenador + web local        3  (web em 5; feito
+                                                                          2026-12-02 sem web)
+kyomei join <url> --name <n>    pede entrada; mostra o código          3  (feito 2026-12-02)
+kyomei pull [--watch]           busca e grava o crachá do membro       3  (feito 2026-12-02)
+kyomei team pending|list|approve|assign|revoke                         3  (feito 2026-12-02)
 kyomei run <n> -- <cmd>         roda um comando como outra conta,      5  (usa a entrega por
                                 só naquele terminal                       ANTHROPIC_AUTH_TOKEN)
 ```
@@ -67,7 +75,8 @@ o levantamento, e é o que mantém o humano na decisão de troca — a defesa qu
   "accounts": [{
     "number": 1, "alias": "proton", "email": "…",
     "authStatus": "valid",            // valid | expiring | expired | invalid_grant
-    "poolStatus": "eligible",         // eligible | disabled | quarantined
+    "poolStatus": "eligible",         // eligible | disabled | quarantined | exported
+    "accessOnly": false,              // restaurada de um export --access-only: não renova
     "usageStatus": "ok",              // ok | throttled
     "usage": {
       "fiveHour":  { "pct": 23.0, "resetsAt": "…" },

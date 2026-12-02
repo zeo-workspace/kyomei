@@ -15,6 +15,11 @@ type Paths struct {
 	// a copy of the data directory alone -- a backup, a sync -- carries no key
 	// (ROADMAP 0.7.2).
 	KeyFile string
+
+	// MemberFile is a member machine's side of the team coordinator: its
+	// private keys, the coordinator's address and the highest epoch seen.
+	// Config, not data: it is what the machine IS, not what it accumulated.
+	MemberFile string
 }
 
 // DefaultPaths resolves the XDG locations from getenv, which is os.Getenv in
@@ -34,14 +39,18 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 
 	paths := Paths{
-		VaultFile: filepath.Join(dataHome, "kyomei", "vault.json"),
-		KeyFile:   filepath.Join(configHome, "kyomei", "vault.key"),
+		VaultFile:  filepath.Join(dataHome, "kyomei", "vault.json"),
+		KeyFile:    filepath.Join(configHome, "kyomei", "vault.key"),
+		MemberFile: filepath.Join(configHome, "kyomei", "member.json"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v
 	}
 	if v := getenv("KYOMEI_KEY"); v != "" {
 		paths.KeyFile = v
+	}
+	if v := getenv("KYOMEI_MEMBER"); v != "" {
+		paths.MemberFile = v
 	}
 
 	return paths, nil

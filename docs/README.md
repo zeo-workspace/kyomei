@@ -7,6 +7,9 @@ Dois diretórios, com papéis diferentes — e a diferença importa.
 | [**`overview/`**](overview/README.md) | **Direção.** O que vamos construir, com quais regras, em que ordem | antes de escrever código, e enquanto escreve |
 | [**`briefing/`**](briefing/README.md) | **Investigação.** As 15 sondagens que produziram essas decisões, com a evidência bruta | quando precisar saber *por que* uma decisão é o que é, ou contestá-la |
 
+Fora dos dois, na raiz de `docs/`: [`TEAM-COORDINATOR-PROPOSAL.md`](TEAM-COORDINATOR-PROPOSAL.md) —
+coordenador de equipe por túnel (2026-12-02, aceito e implementado), que substitui a §5 da arquitetura.
+
 ## A regra entre os dois
 
 **O briefing é o fato; o overview é a interpretação.** Quando divergirem, o briefing está certo e o

@@ -1,0 +1,164 @@
+package mesh
+
+import (
+	"crypto/ecdh"
+	"crypto/hpke"
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// The JSON shapes on the wire, version 1. Every path starts with /v1/.
+const (
+	PathJoin    = "/v1/join"
+	PathBadges  = "/v1/badges"
+	PathWait    = "/v1/wait"
+	PathHealthz = "/healthz"
+	PathReadyz  = "/readyz"
+
+	// WaitFor is how long the coordinator holds a /v1/wait open. It stays
+	// under Cloudflare's 100-second limit on a proxied response, measured
+	// from the request; a longer hold would be cut as a 524.
+	WaitFor = 90 * time.Second
+
+	// MaxNameLen bounds a member's name: it is shown to the operator and
+	// written into logs, nothing more.
+	MaxNameLen = 64
+)
+
+// JoinRequest is what `kyomei join` sends. It is the one unsigned request:
+// the coordinator does not know the key yet, which is what the pairing code
+// is for.
+type JoinRequest struct {
+	Name    string `json:"name"`
+	SignPub []byte `json:"signPub"`
+	EncPub  []byte `json:"encPub"`
+}
+
+// JoinResponse names the pending member and its pairing code.
+type JoinResponse struct {
+	MemberID string `json:"memberId"`
+	Code     string `json:"code"`
+}
+
+// BadgesResponse carries every badge the member may hold, each sealed to it.
+type BadgesResponse struct {
+	Epoch   uint64        `json:"epoch"`
+	Version string        `json:"version"`
+	Badges  []SealedBadge `json:"badges"`
+	// Unavailable lists the member's accounts that got no badge this time --
+	// quarantined, exported, or unable to renew -- by number and reason code,
+	// so the member can say why instead of going silent.
+	Unavailable []Unavailable `json:"unavailable"`
+}
+
+// SealedBadge is one account's badge, opened only by the member's key.
+type SealedBadge struct {
+	Account   int       `json:"account"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Sealed    []byte    `json:"sealed"`
+}
+
+// Unavailable is an assigned account the coordinator could not serve.
+type Unavailable struct {
+	Account int    `json:"account"`
+	Code    string `json:"code"`
+}
+
+// BadgePayload is what a SealedBadge holds once opened: the claudeAiOauth
+// block without its refresh token (I-2) and the oauthAccount block (I-8).
+type BadgePayload struct {
+	Account   int             `json:"account"`
+	Email     string          `json:"email,omitempty"`
+	OAuth     json.RawMessage `json:"oauth"`
+	Identity  json.RawMessage `json:"identity,omitempty"`
+	ExpiresAt time.Time       `json:"expiresAt"`
+	Epoch     uint64          `json:"epoch"`
+}
+
+// WaitResponse answers a long-poll: whether the member's badges changed.
+type WaitResponse struct {
+	Changed bool   `json:"changed"`
+	Version string `json:"version"`
+	Epoch   uint64 `json:"epoch"`
+}
+
+// Ready is /readyz. It answers 200 whenever the process serves, even with no
+// account at all (I-13): an empty pool is a state to report, not a crash a
+// supervisor should restart.
+type Ready struct {
+	Status   string `json:"status"`
+	Epoch    uint64 `json:"epoch"`
+	Accounts int    `json:"accounts"`
+	Members  int    `json:"members"`
+	// LastCheckAt is when the renewal loop last ran: a coordinator that was
+	// suspended shows it here before anyone reports an expired badge.
+	LastCheckAt *time.Time `json:"lastCheckAt,omitempty"`
+}
+
+// ErrorBody is every non-2xx answer.
+type ErrorBody struct {
+	Error ErrorDetail `json:"error"`
+}
+
+// ErrorDetail is a stable code and a sentence for a human.
+type ErrorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// Error codes a member acts on.
+const (
+	CodePending       = "pending"
+	CodeUnknownMember = "unknown-member"
+	CodeBadSignature  = "bad-signature"
+	CodeBadRequest    = "bad-request"
+	CodeTooMany       = "too-many-requests"
+	CodeInternal      = "internal"
+)
+
+// BadgeInfo binds a sealed badge to one member and one epoch: sealed for
+// another, it does not open.
+func BadgeInfo(epoch uint64, memberID string) []byte {
+	return fmt.Appendf(nil, "kyomei-badge-v1|%d|%s", epoch, memberID)
+}
+
+// Badge sealing is HPKE, RFC 9180, from the standard library: DHKEM(X25519),
+// HKDF-SHA256, AES-256-GCM. The transport -- a Cloudflare tunnel terminates
+// TLS -- carries only this ciphertext.
+
+// SealBadge encrypts payload to the member's X25519 public key.
+func SealBadge(encPub, info []byte, payload BadgePayload) ([]byte, error) {
+	plaintext, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("mesh: encoding a badge: %w", err)
+	}
+	pub, err := ecdh.X25519().NewPublicKey(encPub)
+	if err != nil {
+		return nil, fmt.Errorf("mesh: the member's badge key: %w", err)
+	}
+	pk, err := hpke.NewDHKEMPublicKey(pub)
+	if err != nil {
+		return nil, fmt.Errorf("mesh: the member's badge key: %w", err)
+	}
+
+	return hpke.Seal(pk, hpke.HKDFSHA256(), hpke.AES256GCM(), info, plaintext)
+}
+
+// OpenBadge decrypts a sealed badge with the member's private key.
+func OpenBadge(priv *ecdh.PrivateKey, info, sealed []byte) (BadgePayload, error) {
+	k, err := hpke.NewDHKEMPrivateKey(priv)
+	if err != nil {
+		return BadgePayload{}, fmt.Errorf("mesh: the badge key: %w", err)
+	}
+	plaintext, err := hpke.Open(k, hpke.HKDFSHA256(), hpke.AES256GCM(), info, sealed)
+	if err != nil {
+		return BadgePayload{}, fmt.Errorf("mesh: a badge did not open with this member's key: %w", err)
+	}
+	var payload BadgePayload
+	if err := json.Unmarshal(plaintext, &payload); err != nil {
+		return BadgePayload{}, fmt.Errorf("mesh: decoding a badge: %w", err)
+	}
+
+	return payload, nil
+}

@@ -63,6 +63,12 @@ var laterEvents = []Event{
 	// 5xx, rate limit) used to leave no trace but a stderr line; quarantine
 	// covers only the refusals that cannot pass.
 	"renew-failed",
+	// 2026-12-02: the team coordinator (docs/TEAM-COORDINATOR-PROPOSAL.md)
+	// lets other machines in; joining, approval and revocation are its audit
+	// trail.
+	"member-join-requested",
+	"member-approved",
+	"member-revoked",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

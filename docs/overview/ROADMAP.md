@@ -1199,16 +1199,16 @@ code, writes what is owed, and closes the gate like any other.
 | 2.5, 2.6 | `suggest-and-pool-control` | — |
 | 2.7 | `event-stream-watch` | — |
 | 2.8, 2.9 | `systemd-unit-and-doctor` | — |
-| S5 | `spike-tailscale-mesh` | — |
+| S5 | `spike-tailscale-mesh` | replaced by the proposal's P0 probes (tunnel round trip, long-poll under Cloudflare's 100 s, Claude Code across a revoked badge) — not run yet |
 | S6 | `spike-backup-cadence` | — |
-| 3.1 | `mesh-transport-metadata-only` | — |
-| 3.2 | `coordinator-epoch-and-fencing` | — |
-| 3.3, 3.4 | `vault-backup-and-failover-drill` | — |
+| 3.1 | `mesh-transport-metadata-only` | ◐ transport-agnostic HTTP on loopback with signed requests and HPKE badges, published through a tunnel (2026-12-02, `docs/TEAM-COORDINATOR-PROPOSAL.md`) · owed: session metadata (3.1.2), the live probes of the proposal's P0 |
+| 3.2 | `coordinator-epoch-and-fencing` | ◐ epoch in the vault, bumped on each `kyomeid` start after it binds, carried by every badge, lower epochs refused by members; startup guard via `--public-url` (2026-12-02) · owed: a distributed test across two machines |
+| 3.3, 3.4 | `vault-backup-and-failover-drill` | ◐ a manual, passphrase-encrypted `export`/`restore` (full = move, `--access-only` = badges) and `reactivate` (2026-12-02, without a story, at the operator's request) · owed: 3.3's automatic dated off-machine backup with retention (after S6), and 3.4's rehearsed restore on a clean machine with its date in `doctor` |
 | 3.5, 3.6 | `badge-issuance-and-reissuance` | ◐ 3.5.1, 3.5.2, 3.6.1 locally (no coordinator, no epoch) · owed: 3.2 first, 3.6.2 through 0.8 |
-| 3.7–3.9 | `team-invitation-and-revocation` | — |
-| 3.10, 3.11 | `badge-distribution-and-session-visibility` | — |
+| 3.7–3.9 | `team-invitation-and-revocation` | ◐ `join` with an operator-compared pairing code, `team approve/assign/revoke [--rotate]` (2026-12-02) · owed: the revocation drill on real accounts |
+| 3.10, 3.11 | `badge-distribution-and-session-visibility` | ◐ 3.10: badges sealed per member, `pull --watch` long-poll (2026-12-02) · owed: 3.11 who uses what |
 | 3.12 | `signed-release-fail-closed` | — |
-| 3.13, 3.14 | `setup-token-hatch-and-team-cli` | — |
+| 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ◐ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · owed: 3.13 |
 | 4.1, 4.2 | `ban-detection-and-session-warning` | — |
 | 4.3–4.5 | `usage-reporting-and-limits` | — |
 | 4.6 | `daemon-hardening` | — |

@@ -48,6 +48,12 @@ type accountView struct {
 	LastRenewError      string     `json:"lastRenewError,omitempty"`
 	ConsecutiveFailures int        `json:"consecutiveFailures"`
 	NotifiedAt          *time.Time `json:"notifiedAt,omitempty"`
+
+	// ExportedAt is set once a full export carried the account away;
+	// poolStatus is then "exported". AccessOnly marks an account restored
+	// from an access-only export: usable until it expires, never renewed.
+	ExportedAt *time.Time `json:"exportedAt,omitempty"`
+	AccessOnly bool       `json:"accessOnly"`
 }
 
 type listView struct {
@@ -105,7 +111,14 @@ func (a *app) list(args []string) error {
 		return errNothingToDo
 	}
 	for _, v := range view.Accounts {
-		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), v.AuthStatus, len(v.Deliveries))
+		status := v.AuthStatus
+		switch {
+		case v.PoolStatus == "exported":
+			status = "exported"
+		case v.AccessOnly:
+			status += " (access only)"
+		}
+		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), status, len(v.Deliveries))
 	}
 
 	return nil
@@ -116,6 +129,7 @@ func (a *app) describe(state *vault.State, acct vault.Account) accountView {
 		Number: acct.Number, Alias: acct.Alias, Email: acct.Email, PoolStatus: "eligible", Deliveries: []string{},
 		NeedsLogin: acct.Quarantined, QuarantinedAt: acct.QuarantinedAt, LastRenewedAt: acct.LastRenewedAt,
 		LastRenewError: acct.LastRenewError, ConsecutiveFailures: acct.ConsecutiveFailures, NotifiedAt: acct.NotifiedAt,
+		ExportedAt: acct.ExportedAt, AccessOnly: !acct.HasRefreshToken(),
 	}
 	for _, d := range state.Deliveries {
 		if d.Account == acct.Number {
@@ -126,6 +140,9 @@ func (a *app) describe(state *vault.State, acct vault.Account) accountView {
 		view.AuthStatus, view.PoolStatus = "invalid_grant", "quarantined"
 
 		return view
+	}
+	if acct.ExportedAt != nil {
+		view.PoolStatus = "exported"
 	}
 	left, err := a.keyring.Renewal.Remaining(acct.OAuth)
 	switch {

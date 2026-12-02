@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/coordinator"
+	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/refresh"
@@ -59,6 +60,24 @@ const usage = `usage: kyomei <command> [flags]
   remove REF                                 drop REF from the vault (no logout)
   alias REF NAME                             name REF (an empty NAME clears it)
   switch REF [--json]                        log the host's Claude Code in as REF (a badge; exit 2: already)
+  export [REF...] --out FILE [--access-only] [--passphrase-file F] [--json]
+                                             encrypt accounts to FILE (all when no REF); a full export
+                                             moves them: they stop renewing here
+  restore FILE [--passphrase-file F] [--json]
+                                             merge an export into the vault (exit 2: nothing newer)
+  reactivate REF                             let an exported account renew here again
+
+team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PROPOSAL.md):
+  team list [--json]                         members and join requests waiting
+  team approve CODE --accounts REF[,REF]     let in the request with CODE (compare it with the member first)
+  team assign NAME --accounts REF[,REF]      change what a member receives
+  team revoke NAME [--rotate]                remove a member; --rotate also kills the badges it holds
+
+team -- on a member machine:
+  join URL --name NAME [--access-id ID --access-secret-file F] [--force]
+                                             ask to join; prints the code to read to the operator
+  pull [--account REF] [--config-dir DIR] [--watch] [--json]
+                                             fetch this member's badge and write it (exit 3: pending/revoked)
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -117,7 +136,8 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 		fmt.Fprintln(stderr, "kyomei:", err)
 
 		return exitError
-	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined):
+	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined), errors.Is(err, vault.ErrExported),
+		errors.Is(err, mesh.ErrPending), errors.Is(err, mesh.ErrRefused), errors.Is(err, errStaleEpoch):
 		fmt.Fprintln(stderr, "kyomei:", err)
 
 		return exitBlocked
@@ -135,6 +155,7 @@ type app struct {
 	stderr   io.Writer
 	home     string
 	getenv   func(string) string
+	paths    platform.Paths
 	store    *vault.Store
 	keyring  *coordinator.Keyring
 	notifier platform.Notifier
@@ -174,6 +195,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		stdout:   stdout,
 		stderr:   stderr,
 		home:     home,
+		paths:    paths,
 		getenv:   os.Getenv,
 		store:    store,
 		keyring:  &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
@@ -210,6 +232,18 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.alias(ctx, rest)
 	case "switch":
 		return a.switchHost(ctx, rest)
+	case "export":
+		return a.export(ctx, rest)
+	case "restore":
+		return a.restore(ctx, rest)
+	case "reactivate":
+		return a.reactivate(ctx, rest)
+	case "join":
+		return a.join(ctx, rest)
+	case "pull":
+		return a.pull(ctx, rest)
+	case "team":
+		return a.team(ctx, rest)
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, usage)
 
