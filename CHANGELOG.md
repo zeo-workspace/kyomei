@@ -15,8 +15,18 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-02
+
 ### Added
 
+- **`kyomei switch REF`** points the host's own Claude Code (`~/.claude`, or
+  `$CLAUDE_CONFIG_DIR`) at a vault account: an atomic sequence that takes Claude Code's
+  locks, re-reads, archives, merges and writes a badge, then releases. The refresh token stays
+  in the vault. The first `switch` adopts the host's existing login into the vault. Exit 2
+  when the account is already active. `import` and `deliver` keep refusing the host's own
+  folder; `switch` is the one command that writes it (story 003).
+- **`list` reports the active account** (`activeAccountNumber`), derived from the host's
+  badge, and `redeliver` rewrites the host badge with the others.
 - **An account that needs a login says so.** Each account in the vault now keeps its renewal
   health, written under the vault lock on every renewal that reaches the token endpoint:
   `lastRenewedAt`, `lastRenewError` (a failure *code* -- the endpoint's OAuth error code,
@@ -61,6 +71,14 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
   renew -- and fail -- accounts the caller never named.
 - A failed renewal's error now names its cause from a fixed vocabulary; the token endpoint's
   `error` field reaches a message only when it reads as an OAuth error code.
+
+### Known issues
+
+- **A first `switch` while a Claude Code session is running on the host login** can leave the
+  vault and that session sharing one single-use refresh token: the session may later rotate
+  the chain and write the full login back over the badge (seen in the 2026-12-01 probe,
+  harmless there because nothing was adopted). Until story 004 guards it, run the first
+  `switch` with no Claude Code session open on the host login.
 
 ## [0.2.0] — 2026-12-01
 
