@@ -1,0 +1,20 @@
+# A member machine's side of the team: keeps the host's Claude Code holding
+# a current badge from the coordinator, rewriting it within seconds of each
+# renewal (`kyomei pull --watch`). Join first: `kyomei join URL --name NAME`.
+# Install: copy to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now kyomei-pull.service
+# Add --account REF when the operator assigned more than one account.
+[Unit]
+Description=kyomei: keep this machine's badge from the team coordinator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/kyomei pull --watch
+Restart=on-failure
+RestartSec=30
+# 3 is final: revoked, or never approved. Retrying cannot help.
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=default.target

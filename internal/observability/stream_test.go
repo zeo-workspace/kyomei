@@ -136,7 +136,7 @@ func streamKeyShape(chars int) string {
 //
 // Acknowledged once so far: renew-failed, 2026-12-02 (WARN, so
 // streamBelowInfoEvents is unchanged).
-const streamCatalogSize = 16
+const streamCatalogSize = 19
 
 // streamBelowInfoEvents is the trap, named.
 //

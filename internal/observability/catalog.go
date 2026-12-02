@@ -39,6 +39,12 @@ const (
 	// Added after section 7 (2026-12-02); catalog_test.go lists it under
 	// laterEvents with its reason.
 	EventRenewFailed Event = "renew-failed"
+
+	// Added with the team coordinator (2026-12-02): a member's lifecycle,
+	// which the operator audits as much as the badges themselves.
+	EventMemberJoinRequested Event = "member-join-requested"
+	EventMemberApproved      Event = "member-approved"
+	EventMemberRevoked       Event = "member-revoked"
 )
 
 // ---------------------------------------------------------------------------
@@ -176,6 +182,13 @@ var eventDescriptors = map[Event]Descriptor{
 	// refusal cannot pass. The event carries the failure's code, never the
 	// response body.
 	EventRenewFailed: {slog.LevelWarn, "a renewal failed for a reason that may pass; the account kept its tokens"},
+
+	// Business events, all three: who asked to join, who the operator let in,
+	// and who was cut off -- the membership audit trail. A join request is not
+	// a fault even when nobody approves it; it simply expires.
+	EventMemberJoinRequested: {slog.LevelInfo, "a machine asked to join the team and waits for the operator"},
+	EventMemberApproved:      {slog.LevelInfo, "the operator let a member in, with the accounts it may receive"},
+	EventMemberRevoked:       {slog.LevelInfo, "the operator removed a member; its next request is refused"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

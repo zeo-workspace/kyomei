@@ -1,16 +1,176 @@
-// Command kyomeid is the daemon: coordinator plus local server. It is a
-// separate binary because its lifetime differs from the CLI's: it outlives
-// every individual command.
+// Command kyomeid is the daemon: the team coordinator. It is a separate binary
+// because its lifetime differs from the CLI's: it outlives every individual
+// command.
 //
-// At this stage it does one thing: report the version it was built with.
+// It holds the vault, renews the accounts its members receive, and serves
+// their badges -- sealed to each member's key -- on a loopback address that a
+// tunnel, a tailnet or a LAN publishes (docs/TEAM-COORDINATOR-PROPOSAL.md).
+//
+//	kyomeid serve [--listen 127.0.0.1:7650] [--public-url URL] [--check-every 1m]
+//	kyomeid                 prints the version, like every kyomei binary
+//
+// Exit codes follow the CLI's: 0 on a clean stop, 1 on an error, 3 when the
+// startup guard finds another coordinator already answering at --public-url.
 package main
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/lucascouts/kyomei/internal/coordinator"
+	"github.com/lucascouts/kyomei/internal/mesh"
+	"github.com/lucascouts/kyomei/internal/observability"
+	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/refresh"
+	"github.com/lucascouts/kyomei/internal/vault"
+)
 
 // version is injected at build time with -ldflags "-X main.version=...".
 // The "dev" default marks a binary built without that injection.
 var version = "dev"
 
+const (
+	exitOK      = 0
+	exitError   = 1
+	exitBlocked = 3
+)
+
 func main() {
-	fmt.Println(version)
+	if len(os.Args) < 2 || os.Args[1] == "version" || os.Args[1] == "--version" {
+		fmt.Println(version)
+
+		return
+	}
+	if os.Args[1] != "serve" {
+		fmt.Fprintf(os.Stderr, "kyomeid: unknown command %q\nusage: kyomeid serve [--listen ADDR] [--public-url URL] [--check-every DUR]\n", os.Args[1])
+		os.Exit(exitError)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[2:], os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context, args []string, stderr io.Writer) int {
+	flags := flag.NewFlagSet("kyomeid", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	listen := flags.String("listen", "127.0.0.1:7650", "address to serve on; keep it loopback and publish it with a tunnel")
+	publicURL := flags.String("public-url", "", "the address members use; checked at start so a second coordinator refuses to run")
+	checkEvery := flags.Duration("check-every", time.Minute, "how often to renew the members' accounts and the local deliveries")
+	if err := flags.Parse(args); err != nil {
+		return exitError
+	}
+
+	level := slog.LevelInfo
+	if os.Getenv("KYOMEI_LOG") == "debug" {
+		level = slog.LevelDebug
+	}
+	log := slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level})))
+	server, err := build(stderr, level, log)
+	if err != nil {
+		log.Error("starting", slog.String("error", err.Error()))
+
+		return exitError
+	}
+
+	if *publicURL != "" {
+		client, err := mesh.NewClient(*publicURL)
+		if err != nil {
+			log.Error("--public-url", slog.String("error", err.Error()))
+
+			return exitError
+		}
+		guardCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err = server.Keyring.GuardStartup(guardCtx, client)
+		cancel()
+		if errors.Is(err, coordinator.ErrAnotherCoordinator) {
+			log.Warn("not taking the coordinator role", slog.String("error", err.Error()))
+
+			return exitBlocked
+		}
+	}
+	if host, _, err := net.SplitHostPort(*listen); err == nil {
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			log.Warn("listening beyond loopback: anything that reaches this address reaches the join endpoint", slog.String("listen", *listen))
+		}
+	}
+
+	// Bind before taking the role: a process that cannot serve -- the port
+	// held by a coordinator already running here -- must not advance the
+	// epoch. Found 2026-12-02: a second kyomeid bumped it, failed to bind, and
+	// left the vault one epoch ahead of the process actually serving.
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		log.Error("listening", slog.String("listen", *listen), slog.String("error", err.Error()))
+
+		return exitError
+	}
+	defer func() { _ = listener.Close() }()
+
+	epoch, err := server.TakeRole(ctx)
+	if err != nil {
+		log.Error("taking the coordinator role", slog.String("error", err.Error()))
+
+		return exitError
+	}
+
+	httpServer := &http.Server{
+		Addr:              *listen,
+		Handler:           server.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		// A /v1/wait is held for mesh.WaitFor; the write deadline covers it.
+		WriteTimeout: mesh.WaitFor + 30*time.Second,
+		IdleTimeout:  2 * time.Minute,
+	}
+	log.Info("serving", slog.String("listen", listener.Addr().String()), slog.Uint64("epoch", epoch), slog.String("version", version))
+
+	go server.RenewLoop(ctx, *checkEvery)
+	served := make(chan error, 1)
+	go func() { served <- httpServer.Serve(listener) }()
+
+	select {
+	case err := <-served:
+		log.Error("serving stopped", slog.String("error", err.Error()))
+
+		return exitError
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := httpServer.Shutdown(shutdown); err != nil {
+		log.Warn("shutting down", slog.String("error", err.Error()))
+	}
+	log.Info("stopped")
+
+	return exitOK
+}
+
+// build wires the same vault, renewal and keyring the CLI uses.
+func build(stderr io.Writer, level slog.Level, log *slog.Logger) (*coordinator.Server, error) {
+	home, _ := os.UserHomeDir()
+	paths, err := platform.DefaultPaths(os.Getenv, home)
+	if err != nil {
+		return nil, err
+	}
+	events := observability.NewEmitter(stderr, level)
+	store := vault.New(paths)
+	renewer := refresh.NewHTTPRenewer()
+	renewal := &refresh.Renewal{Store: store, Renewer: renewer, Events: events, Now: time.Now}
+
+	return &coordinator.Server{
+		Keyring: &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
+		Now:     time.Now,
+		Log:     log,
+	}, nil
 }

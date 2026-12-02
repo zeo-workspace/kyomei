@@ -15,6 +15,37 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Added
+
+- **`kyomei export` / `kyomei restore`** carry accounts between vaults in a file encrypted under a
+  passphrase (argon2id, RFC 9106's 64 MiB profile, then AES-256-GCM; nothing in clear, I-9). A
+  full export moves the accounts: their refresh tokens are single-use, so the source marks them
+  `exported`, drops their deliveries and refuses to renew or deliver them (exit 3) in the same
+  locked update that read them. `--access-only` copies badges -- no refresh token -- and leaves the
+  source untouched. `restore` keeps the newer token, never downgrades a renewable account to a
+  badge, and exits 2 when nothing was newer. `kyomei reactivate REF` lets an exported account
+  renew here again.
+- **`list --json`** gains `exportedAt` and `accessOnly`, and `poolStatus` the value `exported`.
+
+- **A team coordinator.** `kyomeid serve` holds the vault, renews the accounts its members
+  receive and serves their badges over HTTP on loopback, for a Cloudflare tunnel, a tailnet or a
+  LAN to publish (`docs/TEAM-COORDINATOR-PROPOSAL.md`). Members join with `kyomei join URL --name`
+  and a pairing code the operator compares and approves (`kyomei team pending/approve/assign/
+  revoke [--rotate]/list`); `kyomei pull [--watch]` writes the badge and, watching, rewrites it
+  within seconds of each renewal. Requests are Ed25519-signed with a timestamp and a nonce; badges
+  are HPKE-sealed to each member's X25519 key, bound to the member and the epoch; no refresh
+  token ever leaves the coordinator. Every start of `kyomeid` advances the epoch, and a member
+  refuses an older one. `kyomeid serve --public-url` refuses to start (exit 3) when another
+  coordinator already answers there. `contrib/systemd/` gains `kyomeid.service` and
+  `kyomei-pull.service`.
+- Three catalog events: `member-join-requested`, `member-approved`, `member-revoked`.
+
+### Dependencies
+
+- `golang.org/x/crypto` (argon2) and `golang.org/x/term` (passphrase without echo): the standard
+  library has neither a password KDF nor a way to turn terminal echo off. The team coordinator
+  adds none: Ed25519, X25519 and HPKE (`crypto/hpke`, Go 1.26) are standard library.
+
 ## [0.3.0] — 2026-12-02
 
 ### Added

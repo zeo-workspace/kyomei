@@ -58,6 +58,10 @@ kyomei import --config-dir DIR          # move DIR's existing login into the vau
 kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
 kyomei forget --config-dir DIR          # stop serving DIR, e.g. a scratch dir you deleted (exit 2: not listed)
 kyomei switch work                      # the host's own Claude Code now uses work (exit 2: already)
+kyomei export work --out F              # move work to an encrypted file; it stops renewing here
+kyomei export --access-only --out F     # copy every account's badge; nothing changes here
+kyomei restore F                        # merge an export into this vault (exit 2: nothing newer)
+kyomei reactivate work                  # let an exported account renew here again
 ```
 
 `add` is a separate login, not a copy: a copy shares one single-use refresh token and kills its
@@ -72,6 +76,47 @@ with exit 3, and the desktop is told -- through zeo-systray's socket when it run
 `notify-send` -- when an account needs a fresh `kyomei add`, or when renewals keep failing with
 under half an hour left. At most once a day per account; `KYOMEI_NO_NOTIFY=1` turns it off. A
 notice names the account by number and alias, never by e-mail.
+
+`export` writes a file encrypted under a passphrase (argon2id, then AES-256-GCM), asked twice on
+the terminal or read with `--passphrase-file FILE` (`-` for stdin) -- never from an argument. A full
+export *moves* the accounts, because a refresh token is single-use: two vaults renewing the same
+account log each other out. So the exported accounts stop renewing and delivering here (`list`
+shows `exported`, `renew`/`deliver` exit 3) until `restore` brings them back or `reactivate` says
+the other copy is gone. `--access-only` copies badges instead: the receiver can use each one until
+it expires and never renews it. `restore` never downgrades an account that can renew to a badge, and
+never replaces a token with an older one.
+
+### A team (coordinator and members)
+
+One machine -- the coordinator -- keeps the vault and runs `kyomeid serve`; the others are members
+that receive badges only. The refresh token never leaves the coordinator; every badge leaves it
+sealed to the member's own key (HPKE), so whatever carries it -- a Cloudflare tunnel, a tailnet, a
+LAN -- sees ciphertext. Design and threat model: [`docs/TEAM-COORDINATOR-PROPOSAL.md`](docs/TEAM-COORDINATOR-PROPOSAL.md).
+
+```sh
+# coordinator
+kyomeid serve --listen 127.0.0.1:7650            # contrib/systemd/kyomeid.service
+cloudflared tunnel --url http://127.0.0.1:7650   # or a named tunnel on your hostname, behind Access
+kyomei team pending                              # name and pairing code of each join request
+kyomei team approve K7Q-4XZ --accounts work      # after the member reads you the same code
+kyomei team revoke ana --rotate                  # cut a member off now (renewal kills its badge)
+
+# member
+kyomei join https://kyomei.example.com --name ana \
+  --access-id ID --access-secret-file secret     # the Access pair only if Access is in front
+kyomei pull --watch                              # contrib/systemd/kyomei-pull.service
+```
+
+`pull` writes the host's Claude Code (or `--config-dir DIR`) and refuses a directory that holds a
+login of its own. `--watch` holds a long-poll open and rewrites the badge within seconds of each
+renewal on the coordinator -- a renewal revokes every earlier access token, so this is what keeps
+members working through it. A member refuses a coordinator answering with an older epoch than it
+has seen. Revoked or never approved: exit 3.
+
+**Cloudflare, once:** create a named tunnel (`cloudflared tunnel create kyomei`), route a hostname
+to `http://127.0.0.1:7650`, and put a Cloudflare Access application in front of it with a
+*Service Auth* policy -- one service token per member, handed to them with the address. Access is
+a second lock at the edge; kyomei's own signatures are the first, and work without it.
 
 The vault is `$XDG_DATA_HOME/kyomei/vault.json` (AES-256-GCM); its key is
 `$XDG_CONFIG_HOME/kyomei/vault.key` (0600), in another directory so a copy of the data alone carries
