@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/observability"
@@ -76,8 +77,20 @@ func main() {
 	os.Exit(code)
 }
 
+// deps are what a test replaces: the token endpoint, the desktop and the
+// clock. A zero field means the production one.
+type deps struct {
+	renewer  refresh.Renewer
+	notifier platform.Notifier
+	now      func() time.Time
+}
+
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	app, err := newApp(stdout, stderr)
+	return runWith(ctx, args, stdout, stderr, deps{})
+}
+
+func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d deps) int {
+	app, err := newApp(stdout, stderr, d)
 	if err != nil {
 		fmt.Fprintln(stderr, "kyomei:", err)
 
@@ -85,6 +98,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	err = app.dispatch(ctx, args)
+	// Whatever the command, a renewal that failed may need the operator.
+	app.noticeFailures(ctx, err)
 	var usageErr usageError
 	switch {
 	case err == nil:
@@ -116,15 +131,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 // app carries every dependency a command needs, built once from the
 // environment so the commands themselves read no globals.
 type app struct {
-	stdout  io.Writer
-	stderr  io.Writer
-	home    string
-	getenv  func(string) string
-	store   *vault.Store
-	keyring *coordinator.Keyring
+	stdout   io.Writer
+	stderr   io.Writer
+	home     string
+	getenv   func(string) string
+	store    *vault.Store
+	keyring  *coordinator.Keyring
+	notifier platform.Notifier
+	now      func() time.Time
+	// log is for the CLI's own diagnostics (a notice sent or not): JSON on
+	// stderr through the same redacting handler as the catalog events.
+	log *slog.Logger
 }
 
-func newApp(stdout, stderr io.Writer) (*app, error) {
+func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 	home, _ := os.UserHomeDir()
 	paths, err := platform.DefaultPaths(os.Getenv, home)
 	if err != nil {
@@ -137,16 +157,29 @@ func newApp(stdout, stderr io.Writer) (*app, error) {
 	}
 	events := observability.NewEmitter(stderr, level)
 	store := vault.New(paths)
-	renewer := refresh.NewHTTPRenewer()
-	renewal := &refresh.Renewal{Store: store, Renewer: renewer, Events: events, Now: renewer.Now}
+	if d.now == nil {
+		d.now = time.Now
+	}
+	if d.renewer == nil {
+		renewer := refresh.NewHTTPRenewer()
+		renewer.Now = d.now
+		d.renewer = renewer
+	}
+	if d.notifier == nil {
+		d.notifier = notifierFromEnv(os.Getenv)
+	}
+	renewal := &refresh.Renewal{Store: store, Renewer: d.renewer, Events: events, Now: d.now}
 
 	return &app{
-		stdout:  stdout,
-		stderr:  stderr,
-		home:    home,
-		getenv:  os.Getenv,
-		store:   store,
-		keyring: &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
+		stdout:   stdout,
+		stderr:   stderr,
+		home:     home,
+		getenv:   os.Getenv,
+		store:    store,
+		keyring:  &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
+		notifier: d.notifier,
+		now:      d.now,
+		log:      slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
 	}, nil
 }
 

@@ -55,6 +55,16 @@ var sectionSevenEvents = []Event{
 	"poll-throttled",
 }
 
+// laterEvents are the events added after section 7 was written, each for a
+// reason recorded beside it. The catalog declares section 7's fifteen plus
+// these, and no others.
+var laterEvents = []Event{
+	// 2026-12-02: a renewal that failed for a reason that may pass (network,
+	// 5xx, rate limit) used to leave no trace but a stderr line; quarantine
+	// covers only the refusals that cannot pass.
+	"renew-failed",
+}
+
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a
 // human must act, WARN = degraded but recovered on its own, INFO = a business
 // event, DEBUG = off in production. A descriptor carrying anything else --
@@ -506,18 +516,24 @@ func TestCatalog(t *testing.T) {
 			}
 		}
 
-		if len(declared) != len(sectionSevenEvents) {
-			t.Errorf("R8.4: the catalog declares %d constant(s) and section 7 lists %d",
-				len(declared), len(sectionSevenEvents))
+		for _, event := range laterEvents {
+			if _, isDeclared := declaredValues[event]; !isDeclared {
+				t.Errorf("the later event %q is listed and no constant declares it", string(event))
+			}
+		}
+
+		if len(declared) != len(sectionSevenEvents)+len(laterEvents) {
+			t.Errorf("R8.4: the catalog declares %d constant(s); section 7 lists %d and %d came later",
+				len(declared), len(sectionSevenEvents), len(laterEvents))
 		}
 	})
 
 	t.Run("every-descriptor-carries-a-level-and-a-description", func(t *testing.T) {
 		t.Parallel()
 
-		descriptions := make(map[string]Event, len(sectionSevenEvents))
+		descriptions := make(map[string]Event, len(sectionSevenEvents)+len(laterEvents))
 
-		for _, event := range sectionSevenEvents {
+		for _, event := range slices.Concat(sectionSevenEvents, laterEvents) {
 			descriptor, known := Describe(event)
 			if !known {
 				continue // already reported above

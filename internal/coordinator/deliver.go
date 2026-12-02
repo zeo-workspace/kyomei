@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -76,6 +75,12 @@ type Delivered struct {
 	Email     string    `json:"email,omitempty"`
 	ConfigDir string    `json:"configDir"`
 	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Redelivered counts the account's other directories rewritten because
+	// this delivery renewed it; Siblings is what went wrong rewriting them.
+	// Neither fails the delivery itself, which landed.
+	Redelivered int   `json:"redelivered,omitempty"`
+	Siblings    error `json:"-"`
 }
 
 // Deliver writes account ref's badge into configDir and records the directory
@@ -83,16 +88,42 @@ type Delivered struct {
 // (I-5) under Claude Code's three locks (I-3), and carries no refresh token
 // (I-2): a jail that reads it can use the account and cannot renew, leak or
 // destroy it.
+//
+// A renewal revokes the account's previous access token (live probe
+// 2026-11-28), so when this delivery renewed, the account's other recorded
+// directories are rewritten too, the way Redeliver would.
 func (k *Keyring) Deliver(ctx context.Context, ref, configDir string) (Delivered, error) {
+	delivered, renewed, err := k.deliverOnly(ctx, ref, configDir)
+	if err != nil || !renewed {
+		return delivered, err
+	}
+	delivered.Redelivered, delivered.Siblings = k.redeliverAccount(ctx, delivered.Account, delivered.ConfigDir)
+
+	return delivered, nil
+}
+
+// deliverOnly is Deliver without the siblings: Redeliver walks every
+// directory itself, and must not recurse. It reports whether the account's
+// access token changed on the way -- renewed here, or by another process.
+func (k *Keyring) deliverOnly(ctx context.Context, ref, configDir string) (Delivered, bool, error) {
 	dir, err := cleanDir(configDir)
 	if err != nil {
-		return Delivered{}, err
+		return Delivered{}, false, err
 	}
+	prior := k.accessTokenOf(ref)
 	account, left, err := k.freshAccount(ctx, ref)
 	if err != nil {
-		return Delivered{}, err
+		return Delivered{}, false, err
 	}
+	renewed := prior != "" && prior != accessTokenIn(account.OAuth)
+	delivered, err := k.writeDelivery(ctx, account, left, dir)
 
+	return delivered, renewed, err
+}
+
+// writeDelivery writes account's badge into dir under Claude Code's three
+// locks and records dir for redelivery.
+func (k *Keyring) writeDelivery(ctx context.Context, account vault.Account, left time.Duration, dir string) (Delivered, error) {
 	if err := platform.EnsurePrivateDir(dir); err != nil {
 		return Delivered{}, err
 	}
@@ -270,48 +301,13 @@ func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
 		if err != nil {
 			return written, errors.Join(append(errs, err)...)
 		}
-		target, err := k.resolve(d.ConfigDir)
+		rewrote, err := k.redeliverOne(ctx, current, d, host)
 		if err != nil {
 			errs = append(errs, err)
-
-			continue
 		}
-		stale, err := k.badgeIsStale(current, d, target)
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrNotDelivered) {
-			if err := k.forget(ctx, d.ConfigDir); err != nil {
-				errs = append(errs, err)
-			}
-			if errors.Is(err, ErrNotDelivered) {
-				errs = append(errs, fmt.Errorf("%s: %w", d.ConfigDir, err))
-			}
-
-			continue
+		if rewrote {
+			written++
 		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", d.ConfigDir, err))
-
-			continue
-		}
-		if !stale {
-			continue
-		}
-		// A host delivery goes through the switch sequence: its global config
-		// is ~/.claude.json beside the directory, and a jail-style Deliver
-		// would write an identity file Claude Code never reads.
-		redeliver := func() error {
-			_, err := k.Deliver(ctx, fmt.Sprint(d.Account), d.ConfigDir)
-
-			return err
-		}
-		if target == host {
-			redeliver = func() error { return k.redeliverHost(ctx, d.Account, target) }
-		}
-		if err := redeliver(); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", d.ConfigDir, err))
-
-			continue
-		}
-		written++
 	}
 
 	return written, errors.Join(errs...)

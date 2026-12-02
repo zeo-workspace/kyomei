@@ -24,6 +24,77 @@ const clientID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 // quarantined until someone logs in again (ROADMAP 1.4).
 var ErrInvalidGrant = errors.New("refresh: the refresh token was refused (invalid_grant)")
 
+// ErrUnreachable reports a renewal that got no answer: DNS, a refused
+// connection, a timeout, a body cut short. The next call may well succeed.
+var ErrUnreachable = errors.New("refresh: the token endpoint could not be reached")
+
+// ErrMalformedResponse reports a 200 whose body lacks a token or a lifetime.
+var ErrMalformedResponse = errors.New("refresh: the token endpoint's answer lacks a token or a lifetime")
+
+// EndpointError is an answer other than 200: its status and the error code
+// the body named. Code is kept only when it reads as an OAuth error code
+// (lower-case letters, digits, underscores); anything else -- a body that
+// echoed a token, say -- is dropped, so neither Error nor FailureCode can
+// carry it (I-9).
+type EndpointError struct {
+	Status   int
+	Code     string
+	terminal bool
+}
+
+func (e *EndpointError) Error() string {
+	if e.terminal {
+		return fmt.Sprintf("%v (status %d, %s)", ErrInvalidGrant, e.Status, e.Code)
+	}
+
+	return fmt.Sprintf("refresh: the token endpoint answered status %d (error %q)", e.Status, e.Code)
+}
+
+// Is makes a terminal refusal match ErrInvalidGrant.
+func (e *EndpointError) Is(target error) bool { return e.terminal && target == ErrInvalidGrant }
+
+// FailureCode names why a renewal failed, from a fixed vocabulary: the
+// endpoint's OAuth error code when it gave a well-formed one, else
+// http_<status>, unreachable, malformed_response or renew_failed. It is what
+// the vault and the log keep -- never a message or a body.
+func FailureCode(err error) string {
+	var endpoint *EndpointError
+	switch {
+	case err == nil:
+		return ""
+	case errors.As(err, &endpoint):
+		if endpoint.Code != "" {
+			return endpoint.Code
+		}
+
+		return fmt.Sprintf("http_%d", endpoint.Status)
+	case errors.Is(err, ErrInvalidGrant):
+		return "invalid_grant"
+	case errors.Is(err, ErrUnreachable):
+		return "unreachable"
+	case errors.Is(err, ErrMalformedResponse):
+		return "malformed_response"
+	default:
+		return "renew_failed"
+	}
+}
+
+// oauthCode returns code when it has the shape of an OAuth error code, and
+// "" otherwise. 40 characters is twice the longest code the community
+// catalogue lists (briefing 13).
+func oauthCode(code string) string {
+	if code == "" || len(code) > 40 || code[0] < 'a' || code[0] > 'z' {
+		return ""
+	}
+	for _, c := range code {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return ""
+		}
+	}
+
+	return code
+}
+
 // Grant is a renewal's result: a new access token and the refresh token that
 // replaces the one just consumed (single-use, so it must be persisted, I-12).
 type Grant struct {
@@ -98,26 +169,28 @@ func (r *HTTPRenewer) Renew(ctx context.Context, refreshToken string) (Grant, er
 
 	resp, err := r.Client.Do(req)
 	if err != nil {
-		return Grant{}, fmt.Errorf("refresh: calling the token endpoint: %w", err)
+		return Grant{}, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
-		return Grant{}, fmt.Errorf("refresh: reading the response (status %d): %w", resp.StatusCode, err)
+		return Grant{}, fmt.Errorf("%w: reading the response (status %d): %w", ErrUnreachable, resp.StatusCode, err)
 	}
 
 	var parsed tokenResponse
+	// A body that is not JSON is an answer without a code; the status still
+	// classifies it, so the decoding error carries nothing worth keeping.
 	_ = json.Unmarshal(raw, &parsed)
 	if resp.StatusCode != http.StatusOK {
-		if terminalErrors[parsed.Error] {
-			return Grant{}, fmt.Errorf("%w (status %d, %s)", ErrInvalidGrant, resp.StatusCode, parsed.Error)
+		return Grant{}, &EndpointError{
+			Status:   resp.StatusCode,
+			Code:     oauthCode(parsed.Error),
+			terminal: terminalErrors[parsed.Error],
 		}
-
-		return Grant{}, fmt.Errorf("refresh: the token endpoint answered status %d (error %q)", resp.StatusCode, parsed.Error)
 	}
 	if parsed.AccessToken == "" || parsed.RefreshToken == "" || parsed.ExpiresIn <= 0 {
-		return Grant{}, fmt.Errorf("refresh: the token endpoint's answer lacks a token or a lifetime (%d bytes)", len(raw))
+		return Grant{}, fmt.Errorf("%w (%d bytes)", ErrMalformedResponse, len(raw))
 	}
 
 	return Grant{

@@ -13,7 +13,7 @@ import "log/slog"
 type Event string
 
 // The fifteen events docs/overview/03-tecnologia.md section 7 says must exist,
-// in the order the document lists them. Adding one is a line here AND a line in
+// in the order the document lists them, then the ones added since. Adding one is a line here AND a line in
 // eventDescriptors below; the test fails on either half alone, naming it.
 //
 // The values are the strings that reach the log. They are lower-case and
@@ -35,6 +35,10 @@ const (
 	EventVaultRestoreDrill    Event = "vault-restore-drill"
 	EventPoll                 Event = "poll"
 	EventPollThrottled        Event = "poll-throttled"
+
+	// Added after section 7 (2026-12-02); catalog_test.go lists it under
+	// laterEvents with its reason.
+	EventRenewFailed Event = "renew-failed"
 )
 
 // ---------------------------------------------------------------------------
@@ -165,6 +169,13 @@ var eventDescriptors = map[Event]Descriptor{
 	// It is also the signal that a poll interval is set more aggressively than
 	// upstream will tolerate.
 	EventPollThrottled: {slog.LevelWarn, "a poll was held back by rate limiting and will be retried"},
+
+	// WARN: the token endpoint could not be reached, answered 5xx or rate
+	// limited the call. The account keeps its tokens and the next call retries,
+	// so it is degraded and may recover by itself -- unlike quarantine, whose
+	// refusal cannot pass. The event carries the failure's code, never the
+	// response body.
+	EventRenewFailed: {slog.LevelWarn, "a renewal failed for a reason that may pass; the account kept its tokens"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

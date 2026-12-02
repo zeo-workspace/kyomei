@@ -36,6 +36,20 @@ type Account struct {
 	// Quarantined is set when the refresh token was refused for good
 	// (invalid_grant): retrying cannot help, a human must log in again.
 	Quarantined bool `json:"quarantined,omitempty"`
+
+	// Renewal health (2026-12-02), written by refresh under the vault lock on
+	// every renewal that reached upstream, so `list --json` can tell an
+	// account that needs a login from one that is merely idle. All optional:
+	// a vault written before them reads as an account with no history.
+	QuarantinedAt *time.Time `json:"quarantinedAt,omitempty"`
+	LastRenewedAt *time.Time `json:"lastRenewedAt,omitempty"`
+	// LastRenewError is the last failure's code (refresh.FailureCode) --
+	// never the response body, which may echo a token.
+	LastRenewError      string `json:"lastRenewError,omitempty"`
+	ConsecutiveFailures int    `json:"consecutiveFailures,omitempty"`
+	// NotifiedAt is when the desktop was last told this account needs
+	// attention; the CLI tells it at most once a day per account.
+	NotifiedAt *time.Time `json:"notifiedAt,omitempty"`
 }
 
 // Delivery is a configuration directory that received an account's badge and
@@ -179,7 +193,13 @@ func (st *State) Upsert(incoming Account) (*Account, bool) {
 			existing.OAuth = incoming.OAuth
 			existing.Identity = incoming.Identity
 			existing.Email = incoming.Email
+			// A fresh login ends the failures that led here; when the last
+			// renewal succeeded stays, it is history rather than a fault.
 			existing.Quarantined = false
+			existing.QuarantinedAt = nil
+			existing.LastRenewError = ""
+			existing.ConsecutiveFailures = 0
+			existing.NotifiedAt = nil
 			if incoming.Alias != "" {
 				existing.Alias = incoming.Alias
 			}

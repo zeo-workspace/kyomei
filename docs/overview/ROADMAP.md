@@ -1189,7 +1189,7 @@ code, writes what is owed, and closes the gate like any other.
 | S2 | `spike-sessionstart-ordering` | — |
 | S3 | `spike-vault-migration-policy` | — |
 | 1.1, 1.2 | `refresh-cas-and-persistence-queue` | ◐ 1.1, 1.2 CAS on the vault · owed: 1.2.2 queue and 1.2.3 cooldown, as written |
-| 1.3, 1.4 | `refresh-idle-and-quarantine` | ◐ 1.4 · owed: 1.3 idle renewal |
+| 1.3, 1.4 | `refresh-idle-and-quarantine` | ◐ 1.4, plus renewal health on each account (`quarantinedAt`, `lastRenewedAt`, `lastRenewError`, `consecutiveFailures`, `notifiedAt`), `needsLogin` in `list --json`, `renew-failed` and a desktop notice at most daily (2026-12-02, `feat/relogin-notify`) · owed: 1.3 idle renewal |
 | 1.5 | `active-account-detection` | — |
 | 1.6, 1.7 | `hook-logout-alarm` | ◐ 1.7 as `renew REF` · owed: 1.6, `--idle` |
 | S4 | `spike-switch-latency-budget` | — |
@@ -1217,7 +1217,7 @@ code, writes what is owed, and closes the gate like any other.
 | 5.3–5.5 | `tui-web-and-api-surfaces` | — |
 | 5.6–5.9 | `profile-binding-and-env-delivery` | — |
 | 5.10 | `wails-desktop` | — |
-| 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer · owed: its story — consumed by Zeo `0218`/`0219` |
+| 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer; a `deliver` that renews rewrites the account's other directories, and `deliver --json` answers `needs-login` (2026-12-02) · owed: its story — consumed by Zeo `0218`/`0219` |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — |
 
 ---
