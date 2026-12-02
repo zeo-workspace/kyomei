@@ -15,6 +15,17 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-02
+
+### Upgrade notes
+
+- **Move every program that writes the vault to 0.4.0 at once** -- the redelivery timer, Zeo's
+  calls to `deliver`, any script. kyomei 0.3.0 reads a vault written by 0.4.0, but when it
+  writes one it drops the fields it does not know: the coordinator's `epoch` and `members`, and
+  an account's `exportedAt`. A forgotten 0.3.0 writer removes every team member on its first
+  write, and lets an exported account renew again.
+- Zeo is unaffected by the new `list --json` fields: it ignores fields it does not read.
+
 ### Added
 
 - **`kyomei export` / `kyomei restore`** carry accounts between vaults in a file encrypted under a
@@ -40,11 +51,32 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
   `kyomei-pull.service`.
 - Three catalog events: `member-join-requested`, `member-approved`, `member-revoked`.
 
+### Fixed
+
+- The package's own tests pass under Portage (`FEATURES=test`): the tray notifier's test bound
+  its socket under a temporary directory whose path passed the 108-byte `sun_path` limit inside
+  an ebuild's `TMPDIR`. Broken since 0.3.0, test-only.
+
 ### Dependencies
 
 - `golang.org/x/crypto` (argon2) and `golang.org/x/term` (passphrase without echo): the standard
   library has neither a password KDF nor a way to turn terminal echo off. The team coordinator
-  adds none: Ed25519, X25519 and HPKE (`crypto/hpke`, Go 1.26) are standard library.
+  adds none: Ed25519, X25519 and HPKE (`crypto/hpke`, Go 1.26) are standard library. Packagers
+  now need the Go module sources: the release carries them as `kyomei-0.4.0-deps.tar.xz`.
+
+### Tested
+
+- Through a Cloudflare quick tunnel: a 90 s long-poll held without a 524, and a member's badge
+  rewritten 1.3 s after a change on the coordinator. With a real account: a Claude Code session
+  kept working across a renewal that revoked its token -- the member had the new badge 0.5 s
+  later (`docs/TEAM-COORDINATOR-PROPOSAL.md` §8.1).
+
+### Known issues
+
+- **A first `switch` while a Claude Code session is running on the host login** can leave the
+  vault and that session sharing one single-use refresh token (unchanged from 0.3.0; story 004).
+  Run the first `switch` with no Claude Code session open on the host login.
+- Cloudflare Access in front of `kyomeid` is documented but not yet exercised.
 
 ## [0.3.0] — 2026-12-02
 
