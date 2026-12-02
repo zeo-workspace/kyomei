@@ -184,9 +184,30 @@ the same machine reaching it only through that hostname.
 | `team revoke` with `pull --watch` running | the watch ended on `unknown-member` |
 | After stopping the tunnel | the hostname answers 530 |
 
-**Still unmeasured:** Access in front (needs a domain on the account), and what Claude Code does
-with a request in flight when its badge is revoked by a real renewal — the probe that needs real
-accounts.
+**Then with a real account** (2026-12-02, Claude Code 2.1.334, `claude-haiku-5-5`): `kyomeid` on
+loopback over the operator's own vault, a member in a scratch `CLAUDE_CONFIG_DIR` with
+`pull --watch`, and `claude -p` running a task of three API calls separated by 25 s sleeps.
+
+| UTC | |
+|---|---|
+| 23:37:35 | the task starts on the member's badge |
+| 23:37:45.2–45.7 | `kyomei renew 3` — a real rotation; the access token the session holds is revoked (measured 2026-11-28) |
+| 23:37:46.2 | `pull --watch` writes the new badge, 0.5 s after the renewal |
+| 23:38:07 | the session's next API call, 22 s after the revocation — **succeeds** |
+| 23:38:33 | the final call answers; `is_error: false` |
+
+**The session crossed the revocation with no error surfaced.** Not distinguished: whether Claude
+Code re-read the file on its own or met a 401 and re-read it then. The same renewal rewrote the
+account's six local directories. The pairing request before approval, the approval and the
+revocation of the probe member all ran against the real vault, which ends at epoch 1 with no
+member.
+
+**Found on the way — a release constraint:** kyomei 0.3.0 reads a vault written by this version,
+but *writing* it drops the fields it does not know — `epoch`, `members`, `exportedAt`. A coordinator
+must not share its vault with a 0.3.0 that writes (the redelivery timer, or Zeo's `deliver`): the
+first such write forgets every member. Upgrade every writer together.
+
+**Still unmeasured:** Access in front (needs a domain on the account).
 
 ## 9. Operator answers (2026-12-02)
 
