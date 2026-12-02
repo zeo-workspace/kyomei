@@ -14,7 +14,17 @@ import (
 // listenTray stands in for zeo-systray: a datagram socket in a temp dir.
 func listenTray(t *testing.T) (string, *net.UnixConn) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "zeo-systray.sock")
+	// Not t.TempDir(): its name repeats the test's, and under an ebuild's
+	// TMPDIR (/var/tmp/portage/<cat>/<pf>/temp) the socket path passes the
+	// 108-byte sun_path limit and bind fails with EINVAL -- found 2026-12-02
+	// running the 0.4.0 ebuild's tests. A short-named directory keeps it far
+	// below the limit.
+	dir, err := os.MkdirTemp("", "ky")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "tray.sock")
 	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
 	if err != nil {
 		t.Fatal(err)
