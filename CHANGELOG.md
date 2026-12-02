@@ -1,0 +1,94 @@
+# Changelog
+
+All notable changes to kyomei are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+A release is the git tag `v<X.Y.Z>`; the binaries print the version injected at build time.
+Changes are recorded under `## [Unreleased]` as they land, and that section is renamed to
+`## [X.Y.Z] — YYYY-MM-DD` when the tag is cut. The entries for 0.1.0 and 0.2.0 were
+reconstructed from their tags and the git log on 2026-12-02, when this file was created.
+
+Zeo consumes kyomei as a CLI (`list --json`, `add`, `deliver`, `redeliver`, `renew`, `remove`)
+through its patches `0218`/`0219`; a change to that contract names Zeo here.
+
+## [Unreleased]
+
+### Added
+
+- **An account that needs a login says so.** Each account in the vault now keeps its renewal
+  health, written under the vault lock on every renewal that reaches the token endpoint:
+  `lastRenewedAt`, `lastRenewError` (a failure *code* -- the endpoint's OAuth error code,
+  `http_<status>`, `unreachable` or `malformed_response`; never a response body),
+  `consecutiveFailures`, `quarantinedAt` and `notifiedAt`. All optional, so a vault written
+  before them reads unchanged. A fresh `kyomei add` of the account clears all but
+  `lastRenewedAt`.
+- **`list --json` exposes that health** and a derived `needsLogin` (the account is quarantined:
+  only a fresh login brings it back). `schemaVersion` stays 1; the fields are additive. Zeo's
+  Claude Accounts page (`0219`) can read them.
+- **`deliver --json` answers a needs-login failure on stdout** --
+  `{"schemaVersion":1,"error":{"code":"needs-login","account":N}}` -- beside the exit 3 it
+  already had, so Zeo (`0218`) can offer the login instead of parsing stderr.
+- **A `renew-failed` WARN event** for a renewal that failed for a reason that may pass
+  (network, 5xx, rate limit). It used to leave nothing but a stderr line; the account keeps
+  its tokens and the event carries the failure code and the count.
+- **The desktop is told.** After a failed renewal the CLI notifies when an account becomes
+  needs-login, and for a failure that may pass once the token has under 30 minutes left; at
+  most once a day per account (`notifiedAt`), and a new quarantine always notifies. The notice
+  goes to zeo-systray's socket (`$XDG_RUNTIME_DIR/zeo-systray.sock`, the datagram
+  `{"account_needs_login":{"number":N,"alias":...,"reason":"refused"|"renewal_failing"}}`)
+  and otherwise to `notify-send --app-name=kyomei --urgency=critical`. A zeo-systray that
+  predates the datagram accepts it on the socket and then discards it as malformed, so the
+  notice is lost there: run a daemon with the `account_needs_login` variant. It names the account by number and alias only -- never an e-mail; an
+  alias containing `@` is left out. `KYOMEI_NO_NOTIFY=1` turns it off.
+- `kyomei switch REF` logs the host's own Claude Code in as REF under Claude Code's three locks,
+  moving the host's own login into the vault the first time (story 003). `list` reports the
+  active account (`activeAccountNumber`), and `redeliver` keeps the host's badge fresh through
+  the switch sequence.
+- The host's real files and locks are resolved per layout (`~/.claude` + `~/.claude.json`, or
+  `CLAUDE_CONFIG_DIR`), and lock 1 is released while lock 2 is contended, as Claude Code does.
+- `kyomei forget --config-dir DIR` on top of story 003 (the 0.2.0 tag carries the same change
+  without it).
+
+### Changed
+
+- **A delivery that renews brings the account's other directories along.** A renewal revokes
+  the account's previous access token, so `Deliver` now rewrites the account's other recorded
+  directories with Redeliver's own judgement (a vanished one is forgotten; one holding a login
+  of its own again is reported and forgotten, never overwritten). `kyomei deliver` no longer runs a full `redeliver` afterwards: other
+  accounts' badges are the timer's business, not an agent start's, and the full pass could
+  renew -- and fail -- accounts the caller never named.
+- A failed renewal's error now names its cause from a fixed vocabulary; the token endpoint's
+  `error` field reaches a message only when it reads as an OAuth error code.
+
+## [0.2.0] — 2026-12-01
+
+### Added
+
+- `kyomei forget --config-dir DIR` drops one directory from the redelivery list and nothing else:
+  no renewal, no badge written or removed. It matches the cleaned absolute path and exits 2 when
+  the directory was not listed. Asked for Zeo's subscription e2e, which deletes the scratch
+  directory it delivered to.
+
+## [0.1.0] — 2026-11-28
+
+### Added
+
+- The local keyring: an encrypted, versioned vault (AES-256-GCM, its key in another directory),
+  `add` (a fresh login in a scratch directory), `import --config-dir`, `list [--json]`,
+  `remove`, `alias REF NAME`, and the exit codes 0/1/2/3.
+- Renewal under a compare-and-swap on the vault, persisting the rotated refresh token in the same
+  locked update, with quarantine on `invalid_grant`; `renew REF`.
+- Access-token-only badges delivered into Claude Code configuration directories (`deliver`,
+  `redeliver`), merged key by key and written atomically under Claude Code's locks; a systemd
+  `--user` timer that runs `redeliver` every ten minutes.
+- The foundation it stands on: the architectural boundary test, the local quality gate and
+  pre-push hook, synthetic credential templates, redaction-in-the-logger observability with a
+  closed event catalog, and the credential invariance comparator with its hundred-switch
+  harness.
+- `SECURITY.md`; the project is licensed Apache-2.0.
+
+[Unreleased]: https://github.com/zeo-workspace/kyomei/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/zeo-workspace/kyomei/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/zeo-workspace/kyomei/releases/tag/v0.1.0

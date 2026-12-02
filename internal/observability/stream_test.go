@@ -133,7 +133,10 @@ func streamKeyShape(chars int) string {
 // FAILS on that sixteenth event, by name, so the extension is acknowledged
 // rather than silent. Between the two, an event added to the catalog can neither
 // escape the assertions nor slip in unnoticed.
-const streamCatalogSize = 15
+//
+// Acknowledged once so far: renew-failed, 2026-12-02 (WARN, so
+// streamBelowInfoEvents is unchanged).
+const streamCatalogSize = 16
 
 // streamBelowInfoEvents is the trap, named.
 //

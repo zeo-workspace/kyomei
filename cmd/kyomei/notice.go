@@ -1,0 +1,186 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/refresh"
+	"github.com/lucascouts/kyomei/internal/vault"
+)
+
+// notifyBelow is when a renewal failure that may pass becomes the operator's
+// business: the half hour under which no badge is ever issued (I-18). Above
+// it the next call -- the timer runs every ten minutes -- may simply succeed.
+const notifyBelow = 30 * time.Minute
+
+// noticeEvery is the most often one account is notified: once a day.
+const noticeEvery = 24 * time.Hour
+
+// noticeTimeout bounds the whole notice, socket write or notify-send.
+const noticeTimeout = 5 * time.Second
+
+// silentNotifier is the desktop with KYOMEI_NO_NOTIFY=1 (tests, CI): every
+// notice is dropped, and reported as dropped.
+type silentNotifier struct{}
+
+func (silentNotifier) NotifyNeedsLogin(context.Context, platform.LoginNotice) (string, error) {
+	return "disabled", nil
+}
+
+// notifierFromEnv is the desktop notifier, unless KYOMEI_NO_NOTIFY=1.
+func notifierFromEnv(getenv func(string) string) platform.Notifier {
+	if getenv("KYOMEI_NO_NOTIFY") == "1" {
+		return silentNotifier{}
+	}
+
+	return platform.NewDesktopNotifier(getenv)
+}
+
+// errNoNotice ends a vault update that has nothing to write.
+var errNoNotice = errors.New("no notice due")
+
+// noticeFailures tells the desktop about every account whose renewal failed
+// in err and needs the operator: refused for good, or failing with under
+// notifyBelow left. At most once per noticeEvery per account.
+func (a *app) noticeFailures(ctx context.Context, err error) {
+	if _, silent := a.notifier.(silentNotifier); silent {
+		// Not even the mark: re-enabling notices must not find a day's wait.
+		return
+	}
+	for _, failed := range failedRenewals(err) {
+		a.noticeOne(ctx, failed.Account)
+	}
+}
+
+func (a *app) noticeOne(ctx context.Context, number int) {
+	var notice platform.LoginNotice
+	var previous *time.Time
+	now := a.now().UTC()
+	// The check and the mark are one locked update, so two kyomei processes
+	// failing at once -- a deliver and the timer -- send one notice, not two.
+	err := a.store.Update(ctx, func(st *vault.State) error {
+		account, err := st.Resolve(strconv.Itoa(number))
+		if err != nil {
+			return err
+		}
+		reason := a.noticeReason(*account)
+		if reason == "" {
+			return errNoNotice
+		}
+		if account.NotifiedAt != nil && now.Sub(*account.NotifiedAt) < noticeEvery {
+			return errNoNotice
+		}
+		previous = account.NotifiedAt
+		account.NotifiedAt = &now
+		notice = platform.LoginNotice{Account: account.Number, Alias: account.Alias, Reason: reason}
+
+		return nil
+	})
+	if errors.Is(err, errNoNotice) {
+		return
+	}
+	if err != nil {
+		a.log.Warn("could not record a login notice", slog.Int("account", number), slog.String("error", err.Error()))
+
+		return
+	}
+
+	sendCtx, cancel := context.WithTimeout(ctx, noticeTimeout)
+	defer cancel()
+	via, err := a.notifier.NotifyNeedsLogin(sendCtx, notice)
+	if err == nil {
+		a.log.Info("login notice sent", slog.Int("account", number), slog.String("reason", notice.Reason), slog.String("via", via))
+
+		return
+	}
+	a.log.Warn("login notice not delivered", slog.Int("account", number), slog.String("reason", notice.Reason), slog.String("error", err.Error()))
+	// Nobody was told, so nothing may wait a day: put the mark back.
+	if err := a.store.Update(ctx, func(st *vault.State) error {
+		account, err := st.Resolve(strconv.Itoa(number))
+		if err != nil {
+			return err
+		}
+		account.NotifiedAt = previous
+
+		return nil
+	}); err != nil {
+		a.log.Warn("could not clear an undelivered login notice", slog.Int("account", number), slog.String("error", err.Error()))
+	}
+}
+
+// noticeReason says why account needs the operator, or "" when it does not.
+func (a *app) noticeReason(account vault.Account) string {
+	if account.Quarantined {
+		return platform.ReasonRefused
+	}
+	if account.ConsecutiveFailures == 0 {
+		return ""
+	}
+	left, err := a.keyring.Renewal.Remaining(account.OAuth)
+	if err != nil || left < notifyBelow {
+		return platform.ReasonRenewalFailing
+	}
+
+	return ""
+}
+
+// failedRenewals collects the failed renewals in err, one per account,
+// through errors.Join trees and multiple-%w wraps alike: `redeliver` can fail
+// for several accounts in one run.
+func failedRenewals(err error) []*refresh.FailedRenewal {
+	var found []*refresh.FailedRenewal
+	seen := map[int]bool{}
+	var walk func(error)
+	walk = func(e error) {
+		if e == nil {
+			return
+		}
+		if failed, ok := e.(*refresh.FailedRenewal); ok {
+			if !seen[failed.Account] {
+				seen[failed.Account] = true
+				found = append(found, failed)
+			}
+
+			return
+		}
+		switch wrapped := e.(type) {
+		case interface{ Unwrap() []error }:
+			for _, inner := range wrapped.Unwrap() {
+				walk(inner)
+			}
+		case interface{ Unwrap() error }:
+			walk(wrapped.Unwrap())
+		}
+	}
+	walk(err)
+
+	return found
+}
+
+// printNeedsLogin answers `deliver --json` when the account needs a fresh
+// login: a machine-readable error on stdout, beside the usual exit 3, so a
+// caller can offer the login instead of parsing stderr.
+func (a *app) printNeedsLogin(err error) {
+	if !errors.Is(err, refresh.ErrQuarantined) {
+		return
+	}
+	var failed *refresh.FailedRenewal
+	if !errors.As(err, &failed) {
+		return
+	}
+	type needsLogin struct {
+		Code    string `json:"code"`
+		Account int    `json:"account"`
+	}
+	if werr := writeJSON(a.stdout, struct {
+		SchemaVersion int        `json:"schemaVersion"`
+		Error         needsLogin `json:"error"`
+	}{schemaVersion, needsLogin{Code: "needs-login", Account: failed.Account}}); werr != nil {
+		fmt.Fprintln(a.stderr, "kyomei: writing the needs-login answer:", werr)
+	}
+}

@@ -56,7 +56,8 @@ const (
 	fieldUnknownEvent = "unknownEvent"
 )
 
-// emitAllEvents is the fifteen constants of catalog.go, in declaration order.
+// emitAllEvents is the constants of catalog.go, in declaration order: section
+// 7's fifteen and renew-failed (2026-12-02).
 //
 // Written out rather than enumerated, because C8 deliberately exports no
 // enumerator. catalog_test.go already proves this set is exactly the catalog's;
@@ -78,6 +79,7 @@ var emitAllEvents = []observability.Event{
 	observability.EventVaultRestoreDrill,
 	observability.EventPoll,
 	observability.EventPollThrottled,
+	observability.EventRenewFailed,
 }
 
 // ---------------------------------------------------------------------------

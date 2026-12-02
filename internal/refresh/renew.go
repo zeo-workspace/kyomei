@@ -16,6 +16,20 @@ import (
 // The CLI maps it to exit 3: blocked until a human logs in again.
 var ErrQuarantined = errors.New("refresh: the account is quarantined; log in to it again with `kyomei add`")
 
+// FailedRenewal is a renewal of one account that did not happen: refused for
+// good (it then also matches ErrQuarantined) or failed for a reason that may
+// pass. It names the account so the CLI can tell the operator which one, and
+// carries the failure's code, never a token or a response body.
+type FailedRenewal struct {
+	Account int
+	Code    string
+	Err     error
+}
+
+func (e *FailedRenewal) Error() string { return fmt.Sprintf("account %d: %v", e.Account, e.Err) }
+
+func (e *FailedRenewal) Unwrap() error { return e.Err }
+
 // Renewal renews the accounts of one vault.
 type Renewal struct {
 	Store   *vault.Store
@@ -43,7 +57,12 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 		return vault.Account{}, err
 	}
 	if account.Quarantined {
-		return vault.Account{}, fmt.Errorf("account %d: %w", account.Number, ErrQuarantined)
+		code := account.LastRenewError
+		if code == "" {
+			code = "quarantined"
+		}
+
+		return vault.Account{}, &FailedRenewal{Account: account.Number, Code: code, Err: ErrQuarantined}
 	}
 	tokens, err := credential.ReadTokens(account.OAuth)
 	if err != nil {
@@ -59,7 +78,7 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 	snapshot := tokens.RefreshToken
 	number := account.Number
 	var result vault.Account
-	var refused error
+	var failed *FailedRenewal
 
 	err = r.Store.Update(ctx, func(st *vault.State) error {
 		current, err := st.Resolve(fmt.Sprint(number))
@@ -78,15 +97,33 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 		}
 
 		grant, err := r.Renewer.Renew(ctx, snapshot)
-		if errors.Is(err, ErrInvalidGrant) {
-			current.Quarantined = true
-			refused = err
-			r.emit(ctx, observability.EventQuarantine, number)
-
-			return nil
+		if err != nil && ctx.Err() != nil {
+			// Interrupted here, not refused upstream: nothing to record.
+			return fmt.Errorf("account %d: %w", number, err)
 		}
 		if err != nil {
-			return fmt.Errorf("account %d: %w", number, err)
+			// Persisted, not returned: the failure is recorded under the
+			// same lock, and the tokens are left exactly as they were.
+			now := r.Now().UTC()
+			code := FailureCode(err)
+			current.LastRenewError = code
+			current.ConsecutiveFailures++
+			failed = &FailedRenewal{Account: number, Code: code, Err: err}
+			if errors.Is(err, ErrInvalidGrant) {
+				// A new quarantine is news even to an operator told about a
+				// flaky network an hour ago: the notice clock restarts.
+				current.Quarantined = true
+				current.QuarantinedAt = &now
+				current.NotifiedAt = nil
+				failed.Err = fmt.Errorf("%w: %w", ErrQuarantined, err)
+				r.emit(ctx, observability.EventQuarantine, number, slog.String("code", code))
+
+				return nil
+			}
+			r.emit(ctx, observability.EventRenewFailed, number,
+				slog.String("code", code), slog.Int("consecutiveFailures", current.ConsecutiveFailures))
+
+			return nil
 		}
 
 		renewed, err := credential.WithTokens(current.OAuth, credential.Tokens{
@@ -97,7 +134,11 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 		if err != nil {
 			return err
 		}
+		now := r.Now().UTC()
 		current.OAuth = renewed
+		current.LastRenewedAt = &now
+		current.LastRenewError = ""
+		current.ConsecutiveFailures = 0
 		result = *current
 		r.emit(ctx, observability.EventRenew, number, slog.String("outcome", "rotated"))
 
@@ -106,8 +147,8 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 	if err != nil {
 		return vault.Account{}, err
 	}
-	if refused != nil {
-		return vault.Account{}, fmt.Errorf("account %d: %w: %w", number, ErrQuarantined, refused)
+	if failed != nil {
+		return vault.Account{}, failed
 	}
 
 	return result, nil

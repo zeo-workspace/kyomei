@@ -39,6 +39,15 @@ type accountView struct {
 	PoolStatus string     `json:"poolStatus"`
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 	Deliveries []string   `json:"deliveries"`
+
+	// Renewal health (2026-12-02). NeedsLogin is the one a surface acts on:
+	// true when only a fresh `kyomei add` of the account brings it back.
+	NeedsLogin          bool       `json:"needsLogin"`
+	QuarantinedAt       *time.Time `json:"quarantinedAt,omitempty"`
+	LastRenewedAt       *time.Time `json:"lastRenewedAt,omitempty"`
+	LastRenewError      string     `json:"lastRenewError,omitempty"`
+	ConsecutiveFailures int        `json:"consecutiveFailures"`
+	NotifiedAt          *time.Time `json:"notifiedAt,omitempty"`
 }
 
 type listView struct {
@@ -103,7 +112,11 @@ func (a *app) list(args []string) error {
 }
 
 func (a *app) describe(state *vault.State, acct vault.Account) accountView {
-	view := accountView{Number: acct.Number, Alias: acct.Alias, Email: acct.Email, PoolStatus: "eligible", Deliveries: []string{}}
+	view := accountView{
+		Number: acct.Number, Alias: acct.Alias, Email: acct.Email, PoolStatus: "eligible", Deliveries: []string{},
+		NeedsLogin: acct.Quarantined, QuarantinedAt: acct.QuarantinedAt, LastRenewedAt: acct.LastRenewedAt,
+		LastRenewError: acct.LastRenewError, ConsecutiveFailures: acct.ConsecutiveFailures, NotifiedAt: acct.NotifiedAt,
+	}
 	for _, d := range state.Deliveries {
 		if d.Account == acct.Number {
 			view.Deliveries = append(view.Deliveries, d.ConfigDir)
@@ -258,13 +271,16 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 
 	delivered, err := a.keyring.Deliver(ctx, ref, *dir)
 	if err != nil {
+		if *asJSON {
+			a.printNeedsLogin(err)
+		}
+
 		return err
 	}
-	// Other directories holding the same account may carry an access token
-	// the delivery just replaced; bring them along now rather than at the
-	// next timer tick.
-	if _, err := a.keyring.Redeliver(ctx); err != nil {
-		fmt.Fprintln(a.stderr, "kyomei: redelivering to the other directories:", err)
+	// Deliver already rewrote the account's other directories if it renewed
+	// it; other accounts are the timer's business, not an agent start's.
+	if delivered.Siblings != nil {
+		fmt.Fprintln(a.stderr, "kyomei: redelivering to the account's other directories:", delivered.Siblings)
 	}
 
 	if *asJSON {

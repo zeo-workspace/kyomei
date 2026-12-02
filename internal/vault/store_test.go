@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/lucascouts/kyomei/internal/platform"
 )
@@ -159,5 +160,28 @@ func TestRemoveDropsItsDeliveries(t *testing.T) {
 	st.Remove(2)
 	if len(st.Deliveries) != 0 || len(st.Accounts) != 1 {
 		t.Errorf("after remove: %+v %+v", st.Accounts, st.Deliveries)
+	}
+}
+
+// A fresh login of a quarantined account revives it whole: the record of the
+// failures that led there goes with the quarantine, or `list` would keep
+// saying the account is failing after the operator fixed it.
+func TestALoginClearsTheRenewalFailures(t *testing.T) {
+	st := &State{Version: stateVersion}
+	at := time.UnixMilli(1_900_000_000_000)
+	slot, _ := st.Upsert(Account{AccountUUID: "u", OAuth: json.RawMessage(`{}`)})
+	slot.Quarantined, slot.QuarantinedAt, slot.NotifiedAt = true, &at, &at
+	slot.LastRenewError, slot.ConsecutiveFailures, slot.LastRenewedAt = "invalid_grant", 3, &at
+
+	revived, created := st.Upsert(Account{AccountUUID: "u", OAuth: json.RawMessage(`{"new":1}`)})
+	if created {
+		t.Fatal("a second login of the same account made a twin")
+	}
+	if revived.Quarantined || revived.QuarantinedAt != nil || revived.NotifiedAt != nil ||
+		revived.LastRenewError != "" || revived.ConsecutiveFailures != 0 {
+		t.Errorf("revived slot still carries its failures: %+v", revived)
+	}
+	if revived.LastRenewedAt == nil {
+		t.Error("the last successful renewal was forgotten; it is history, not a failure")
 	}
 }
