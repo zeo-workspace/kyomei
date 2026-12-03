@@ -15,6 +15,17 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-03
+
+### Upgrade notes
+
+- **The timer now runs `kyomei tick` every minute.** The unit keeps its name, so an enabled
+  `kyomei-redeliver.timer` stays enabled; after the upgrade run `systemctl --user daemon-reload`
+  (or re-copy the units from `contrib/systemd/` if you installed them by hand).
+- **No vault change**: usage and policies live in files of their own (`$XDG_STATE_HOME/kyomei/
+  quota.json`, `$XDG_DATA_HOME/kyomei/policy.json`), so 0.4.0 and 0.5.0 can write the same vault.
+- Zeo 0.44.0 reads `kyomei quota --json` and `kyomei policy`; an older Zeo ignores both.
+
 ### Added
 
 - **`kyomei quota [--refresh [--all]] [--json]`**: each account's plan and usage -- the 5-hour and
