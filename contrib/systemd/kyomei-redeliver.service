@@ -1,13 +1,14 @@
-# Rewrites every kyomei badge with under an hour left (ROADMAP 2.8).
+# kyomei's minute run (ROADMAP 2.8; `tick` since 0.5.0): rewrite every badge with under an hour
+# left, read the usage of the accounts whose read is due, swap the folders over their policy.
 # Install: copy both files to ~/.config/systemd/user/, then
 #   systemctl --user daemon-reload && systemctl --user enable --now kyomei-redeliver.timer
 [Unit]
-Description=kyomei: rewrite Claude Code badges before they expire
+Description=kyomei: redeliver badges, read due usage, swap accounts over their thresholds
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/kyomei redeliver
-# 2 is "nothing was stale" and is normal. 3 -- blocked: a lock held or an
+ExecStart=/usr/bin/kyomei tick
+# 2 is "nothing to do" and is normal. 3 -- blocked: a lock held or an
 # account quarantined -- is deliberately NOT here, so it stays red in
 # `systemctl --user status` until someone looks (ROADMAP 2.8.1).
 SuccessExitStatus=0 2

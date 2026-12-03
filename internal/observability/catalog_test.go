@@ -69,6 +69,11 @@ var laterEvents = []Event{
 	"member-join-requested",
 	"member-approved",
 	"member-revoked",
+	// 2026-12-03: the automatic swap (hub docs/KYOMEI-QUOTA-SWAP-PROPOSAL.md)
+	// moves a folder between accounts on its own; each move and each
+	// "nowhere to go" must leave a trace.
+	"quota-swap",
+	"quota-exhausted",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

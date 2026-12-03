@@ -43,7 +43,8 @@ print their version.
 | Local slice (2026-11-28) | Atomic write (0.2.1–0.2.2), key-wise merge (0.3.1), Claude Code's three locks (0.4.1–0.4.2), re-read under lock (0.5), identity-only `.claude.json` (0.6), the encrypted versioned vault (0.7), `list`/`add`/`import`/`remove` (0.9, 0.12), exit codes and `--json` (0.11), renewal with CAS and quarantine (1.1, 1.2, 1.4, 1.7), and from Stage 3 only badge issuance without a refresh token (3.5) -- local, with no coordinator, epoch or mesh | ✅ Done; proved live 2026-11-28 on CLI 2.1.332 (badge used, file untouched; renewal rotates and persists; a renewal revokes the previous access token; a running session re-reads the rewritten badge) |
 | `alias` (0.13) | Rename an account: `kyomei alias REF NAME` | ✅ Done (b179e58) |
 | Renewal health and login notices (2026-12-02) | Each account records its last renewal, last failure code, failures in a row and when it was quarantined; `list --json` exposes them with `needsLogin`; `deliver --json` answers `needs-login` on stdout; a `renew-failed` event; the desktop is told (zeo-systray's socket, else `notify-send`) at most once a day per account; a delivery that renews rewrites the account's other directories | ✅ Done on `feat/relogin-notify`; not released, not live-probed (tests use a fake token endpoint) |
-| The rest of Stage 0–2 | `switch` of the host's own login, `which`, the property tests, quota, strategies, `suggest` | — |
+| Quota and automatic swap (2026-12-03) | `quota` (one reader per account, AIMD cadence, cache outside the vault), `policy` per config dir, `tick` swapping in place at a threshold to the account with the most room | ✅ Done on `feat/quota-swap`; the in-place swap probed live, the reader read the real endpoint |
+| The rest of Stage 0–2 | `switch` of the host's own login, `which`, the property tests, `suggest` | — |
 
 [`docs/overview/ROADMAP.md`](docs/overview/ROADMAP.md) carries the full sequence, its dependencies,
 and the gate that closes each stage.
@@ -56,6 +57,10 @@ kyomei list                             # number, alias, e-mail, auth status, di
 kyomei deliver work --config-dir DIR    # DIR/.credentials.json gets the access token only
 kyomei import --config-dir DIR          # move DIR's existing login into the vault, leave a badge
 kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
+kyomei quota --refresh                  # each account's plan, 5 h / weekly / per-model use, pace
+kyomei policy --config-dir DIR --five-hour 90 --weekly 90
+                                        # DIR moves to the account with the most room at 90 %
+kyomei tick                             # the timer's run: redeliver, read due usage, swap
 kyomei forget --config-dir DIR          # stop serving DIR, e.g. a scratch dir you deleted (exit 2: not listed)
 kyomei switch work                      # the host's own Claude Code now uses work (exit 2: already)
 kyomei export work --out F              # move work to an encrypted file; it stops renewing here
@@ -68,7 +73,18 @@ kyomei reactivate work                  # let an exported account renew here aga
 twin, a second login is a token family of its own. `import` and `deliver` refuse the host's own Claude Code
 (`~/.claude`, or `$CLAUDE_CONFIG_DIR`); `switch` is what writes it. The first `switch` moves the
 host's own login into the vault, so the host is left holding a badge and the refresh token lives in
-one place; the switch takes Claude Code's own three locks, so it is safe beside a running session. `contrib/systemd/` has a `--user` timer that runs `redeliver` every ten minutes.
+one place; the switch takes Claude Code's own three locks, so it is safe beside a running session. `contrib/systemd/` has a `--user` timer that runs `tick` every minute (it ran `redeliver` every ten
+minutes until 0.5.0; the unit kept its name).
+
+**The automatic swap** moves a folder in place: `tick` rewrites the badge under Claude Code's
+locks and a running session uses the new account on its next request -- proved live on
+2026-12-03 (`docs/briefing/scripts/inplace-swap-probe/`), no restart. Usage is read once per
+account per machine, every 5 min (2 min while a window is past 70 %, up to 30 min after a 429),
+and cached in `$XDG_STATE_HOME/kyomei/quota.json`; policies live in
+`$XDG_DATA_HOME/kyomei/policy.json`. The target is the account in the policy's pool with the
+lowest use across the watched windows, at least 10 points under the current one, never within
+5 min of the last swap; with no such account the folder stays and the policy is marked exhausted
+(`policy --list`, event `quota-exhausted`).
 
 When a renewal fails, the account says so: `kyomei list --json` carries `needsLogin` and the
 failure's code, `kyomei deliver --json` prints `{"error":{"code":"needs-login","account":N}}`

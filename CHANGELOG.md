@@ -27,6 +27,21 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
   first, and the account's badges are rewritten, as a renewing delivery does.
 - **`list --json`** gains `plan` and `usage` per account (both optional). Zeo's Claude Accounts
   page reads them (Zeo `0254`).
+- **Automatic swap.** `kyomei policy --config-dir DIR [--five-hour N] [--weekly N]
+  [--model NAME=N]... [--pool REF,...]` gives a folder thresholds; `kyomei tick` moves a folder
+  whose account reached one to the account in its pool with the most room (lowest use across the
+  watched windows, at least 10 points under the current one, never within 5 min of the last swap),
+  **in place**: the badge is rewritten under Claude Code's locks and a running session uses the new
+  account on its next request -- no restart (`docs/briefing/scripts/inplace-swap-probe/`, live
+  2026-12-03). With no account to move to, the folder stays and its policy is marked exhausted
+  once per episode (`policy --list`, event `quota-exhausted`); each swap is a `quota-swap` event.
+  Policies live in `$XDG_DATA_HOME/kyomei/policy.json` (`KYOMEI_POLICY`), outside the vault.
+
+### Changed
+
+- **The `kyomei-redeliver` timer runs `kyomei tick` every minute** (it ran `redeliver` every ten).
+  The units keep their names, so an enabled timer stays enabled; copy the new unit files and
+  `systemctl --user daemon-reload`.
 
 ### Fixed
 

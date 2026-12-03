@@ -14,6 +14,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
+	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -49,6 +50,8 @@ type Keyring struct {
 	// (PollQuota). Nil leaves quota out: every other command works without.
 	Quota      quota.Reader
 	QuotaStore *quota.Store
+	// Policies are the automatic swap's policies per config dir (AutoSwap).
+	Policies *strategy.PolicyStore
 
 	// betweenRenames runs between the credential rename and the global
 	// config rename of a switch. Nil in production; a test sets it to

@@ -25,6 +25,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
+	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -53,6 +54,11 @@ const usage = `usage: kyomei <command> [flags]
 
   list [--json]                              accounts in the vault
   quota [--refresh [--all]] [--json]         each account's usage: plan, 5 h and weekly windows, pace
+  policy --config-dir DIR [--five-hour N] [--weekly N] [--model NAME=N]... [--pool REF,REF|all]
+                                             swap DIR to the account with the most room when a window reaches N %
+  policy --config-dir DIR --off | --list [--json]
+                                             remove DIR's policy; list every policy
+  tick [--json]                              the timer's run: redeliver, read the due accounts' usage, swap
   add [--alias NAME] [--email ADDR]          log in to an account (browser), store it
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
   deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed)
@@ -209,6 +215,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		keyring: &coordinator.Keyring{
 			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
 			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile},
+			Policies: &strategy.PolicyStore{Path: paths.PolicyFile},
 		},
 		notifier: d.notifier,
 		now:      d.now,
@@ -227,6 +234,10 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.list(rest)
 	case "quota":
 		return a.quota(ctx, rest)
+	case "policy":
+		return a.policy(ctx, rest)
+	case "tick":
+		return a.tick(ctx, rest)
 	case "add":
 		return a.add(ctx, rest)
 	case "import":

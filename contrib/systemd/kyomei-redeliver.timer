@@ -1,12 +1,14 @@
-# OnCalendar, never OnBootSec: in a --user manager OnBootSec never fires
-# (ROADMAP 2.8.2). Every 10 minutes keeps a badge far above the 30-minute
-# floor of I-18, since redelivery starts at 60 minutes left.
+# The unit keeps its 0.4.0 name so an enabled timer stays enabled across the upgrade; since 0.5.0
+# it runs `kyomei tick` every minute: rewrite badges about to expire, read the accounts whose
+# usage read is due (kyomei paces those itself, 2-30 min per account), and swap the folders over
+# their policy's threshold. A minute bounds how far past a threshold a folder can run.
 [Unit]
-Description=kyomei: rewrite Claude Code badges every 10 minutes
+Description=kyomei: keep Claude Code badges fresh, read usage, swap accounts at their thresholds
 
 [Timer]
-OnCalendar=*:0/10
+OnCalendar=minutely
 Persistent=true
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target

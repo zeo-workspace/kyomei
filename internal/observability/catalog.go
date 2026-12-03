@@ -45,6 +45,12 @@ const (
 	EventMemberJoinRequested Event = "member-join-requested"
 	EventMemberApproved      Event = "member-approved"
 	EventMemberRevoked       Event = "member-revoked"
+
+	// Added with the automatic swap (2026-12-03): a config dir moved to
+	// another account because its own reached the dir's threshold, and the
+	// warning that no account had the room.
+	EventQuotaSwap      Event = "quota-swap"
+	EventQuotaExhausted Event = "quota-exhausted"
 )
 
 // ---------------------------------------------------------------------------
@@ -189,6 +195,8 @@ var eventDescriptors = map[Event]Descriptor{
 	EventMemberJoinRequested: {slog.LevelInfo, "a machine asked to join the team and waits for the operator"},
 	EventMemberApproved:      {slog.LevelInfo, "the operator let a member in, with the accounts it may receive"},
 	EventMemberRevoked:       {slog.LevelInfo, "the operator removed a member; its next request is refused"},
+	EventQuotaSwap:           {slog.LevelInfo, "a config dir moved to another account because its own reached the dir's threshold"},
+	EventQuotaExhausted:      {slog.LevelWarn, "a config dir is over its threshold and no account in its pool has the room"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at
