@@ -15,6 +15,28 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Added
+
+- **`kyomei quota [--refresh [--all]] [--json]`**: each account's plan and usage -- the 5-hour and
+  weekly windows with their reset times, the per-model weekly limits, extra usage, how far each
+  weekly window runs ahead of its time (`pacePoints`) and when it fills at that pace
+  (`projectedFullAt`). kyomei is the one reader of `/api/oauth/usage` per account on the machine:
+  readings are cached in `$XDG_STATE_HOME/kyomei/quota.json` (outside the vault) and each account
+  is read at most every 5 min, every 2 min while a window is past 70 %, backing off to 30 min on a
+  429 (Zeo 0.43.0's incident: N projects polling one account). A token about to expire is renewed
+  first, and the account's badges are rewritten, as a renewing delivery does.
+- **`list --json`** gains `plan` and `usage` per account (both optional). Zeo's Claude Accounts
+  page reads them (Zeo `0254`).
+
+### Fixed
+
+- **A lock left by a kyomei that died is taken at once**, not after its 60 s staleness. Zeo killed
+  a `deliver` inside Claude Code's locks on 2026-12-03 (a dropped launch), and every delivery into
+  that folder failed `blocked` for the next minute. A held lock now has `<lock>.kyomei-owner` beside
+  it (pid, process start time, the lock directory's inode); a lock whose recorded kyomei no longer
+  runs and that nobody touched since is removed. Temporary files a killed writer left
+  (`.<name>.kyomei-*`, older than a minute) are removed on the next write.
+
 ## [0.4.0] — 2026-12-02
 
 ### Upgrade notes

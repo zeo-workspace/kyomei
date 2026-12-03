@@ -23,6 +23,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
@@ -51,6 +52,7 @@ func (e usageError) Error() string { return e.msg }
 const usage = `usage: kyomei <command> [flags]
 
   list [--json]                              accounts in the vault
+  quota [--refresh [--all]] [--json]         each account's usage: plan, 5 h and weekly windows, pace
   add [--alias NAME] [--email ADDR]          log in to an account (browser), store it
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
   deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed)
@@ -100,6 +102,7 @@ func main() {
 // clock. A zero field means the production one.
 type deps struct {
 	renewer  refresh.Renewer
+	quota    quota.Reader
 	notifier platform.Notifier
 	now      func() time.Time
 }
@@ -189,16 +192,24 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 	if d.notifier == nil {
 		d.notifier = notifierFromEnv(os.Getenv)
 	}
+	if d.quota == nil {
+		reader := quota.NewHTTPReader()
+		reader.Now = d.now
+		d.quota = reader
+	}
 	renewal := &refresh.Renewal{Store: store, Renewer: d.renewer, Events: events, Now: d.now}
 
 	return &app{
-		stdout:   stdout,
-		stderr:   stderr,
-		home:     home,
-		paths:    paths,
-		getenv:   os.Getenv,
-		store:    store,
-		keyring:  &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
+		stdout: stdout,
+		stderr: stderr,
+		home:   home,
+		paths:  paths,
+		getenv: os.Getenv,
+		store:  store,
+		keyring: &coordinator.Keyring{
+			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
+			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile},
+		},
 		notifier: d.notifier,
 		now:      d.now,
 		log:      slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
@@ -214,6 +225,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return nil
 	case "list":
 		return a.list(rest)
+	case "quota":
+		return a.quota(ctx, rest)
 	case "add":
 		return a.add(ctx, rest)
 	case "import":

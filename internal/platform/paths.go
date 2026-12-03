@@ -20,6 +20,13 @@ type Paths struct {
 	// private keys, the coordinator's address and the highest epoch seen.
 	// Config, not data: it is what the machine IS, not what it accumulated.
 	MemberFile string
+
+	// QuotaFile is kyomei's usage cache (XDG_STATE_HOME: a reading is
+	// regenerable state, not data), PolicyFile the swap policies per config
+	// directory. Both live outside the vault: a vault field older kyomei
+	// does not know is dropped when it writes.
+	QuotaFile  string
+	PolicyFile string
 }
 
 // DefaultPaths resolves the XDG locations from getenv, which is os.Getenv in
@@ -28,6 +35,7 @@ type Paths struct {
 func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	dataHome := getenv("XDG_DATA_HOME")
 	configHome := getenv("XDG_CONFIG_HOME")
+	stateHome := getenv("XDG_STATE_HOME")
 	if (dataHome == "" || configHome == "") && home == "" {
 		return Paths{}, errors.New("platform: no home directory and no XDG directories to keep the vault in")
 	}
@@ -37,11 +45,19 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	if configHome == "" {
 		configHome = filepath.Join(home, ".config")
 	}
+	if stateHome == "" {
+		stateHome = filepath.Join(home, ".local", "state")
+		if home == "" {
+			stateHome = filepath.Join(dataHome, "..", "state")
+		}
+	}
 
 	paths := Paths{
 		VaultFile:  filepath.Join(dataHome, "kyomei", "vault.json"),
 		KeyFile:    filepath.Join(configHome, "kyomei", "vault.key"),
 		MemberFile: filepath.Join(configHome, "kyomei", "member.json"),
+		QuotaFile:  filepath.Join(stateHome, "kyomei", "quota.json"),
+		PolicyFile: filepath.Join(dataHome, "kyomei", "policy.json"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v
@@ -51,6 +67,12 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 	if v := getenv("KYOMEI_MEMBER"); v != "" {
 		paths.MemberFile = v
+	}
+	if v := getenv("KYOMEI_QUOTA"); v != "" {
+		paths.QuotaFile = v
+	}
+	if v := getenv("KYOMEI_POLICY"); v != "" {
+		paths.PolicyFile = v
 	}
 
 	return paths, nil

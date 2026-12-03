@@ -12,6 +12,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
@@ -43,6 +44,11 @@ type Keyring struct {
 	// empty environment; resolving an explicit directory needs neither.
 	Getenv func(string) string
 	Home   string
+
+	// Quota reads an account's usage and QuotaStore keeps the readings
+	// (PollQuota). Nil leaves quota out: every other command works without.
+	Quota      quota.Reader
+	QuotaStore *quota.Store
 
 	// betweenRenames runs between the credential rename and the global
 	// config rename of a switch. Nil in production; a test sets it to

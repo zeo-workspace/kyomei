@@ -202,3 +202,24 @@ func decodeField(fields map[string]json.RawMessage, key string, out any) error {
 
 	return nil
 }
+
+// Plan is the subscription an account block names: subscriptionType ("max",
+// "pro", "team", ...) and rateLimitTier, as Claude Code stores them. Either is
+// "" when the block does not carry it; an unreadable block has no plan.
+type Plan struct {
+	Subscription string
+	Tier         string
+}
+
+// ReadPlan reads an account block's plan fields.
+func ReadPlan(block json.RawMessage) Plan {
+	fields, err := objectFields(block)
+	if err != nil {
+		return Plan{}
+	}
+	var plan Plan
+	_ = decodeField(fields, "subscriptionType", &plan.Subscription)
+	_ = decodeField(fields, "rateLimitTier", &plan.Tier)
+
+	return plan
+}

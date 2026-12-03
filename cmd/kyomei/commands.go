@@ -54,6 +54,11 @@ type accountView struct {
 	// from an access-only export: usable until it expires, never renewed.
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
 	AccessOnly bool       `json:"accessOnly"`
+
+	// Plan and Usage (0.5.0) come from the credential and kyomei's quota
+	// cache; both optional, so a surface written for 0.4.0 still parses.
+	Plan  *planView  `json:"plan,omitempty"`
+	Usage *usageView `json:"usage,omitempty"`
 }
 
 type listView struct {
@@ -98,8 +103,12 @@ func (a *app) list(args []string) error {
 	}
 	view := listView{SchemaVersion: schemaVersion, Accounts: []accountView{}}
 	view.ActiveAccountNumber = a.activeAccount()
+	cache, now := a.quotaCache(), a.now()
 	for _, acct := range state.Accounts {
-		view.Accounts = append(view.Accounts, a.describe(state, acct))
+		described := a.describe(state, acct)
+		usage, ok := cache.Of(acct.Number)
+		described.Plan, described.Usage = describePlan(acct), describeUsage(usage, ok, now)
+		view.Accounts = append(view.Accounts, described)
 	}
 
 	if *asJSON {

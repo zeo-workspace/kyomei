@@ -1,0 +1,115 @@
+package coordinator
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"github.com/lucascouts/kyomei/internal/observability"
+	"github.com/lucascouts/kyomei/internal/quota"
+)
+
+// quotaMinLife is the life a token must have left to read usage with it. A
+// read is one request, so ten minutes is ample; a shorter token is renewed
+// first, the same way a delivery would.
+const quotaMinLife = 10 * time.Minute
+
+// QuotaPolled is one account's part of a poll.
+type QuotaPolled struct {
+	Account int `json:"account"`
+	// Read is true when the endpoint was asked; Error is its failure code then.
+	Read  bool   `json:"read"`
+	Error string `json:"error,omitempty"`
+	// Skipped says why the account was not read: not-due, backing-off (a
+	// 429 still in its wait, which even a forced poll honours), quarantined,
+	// exported, or token (no usable token).
+	Skipped string `json:"skipped,omitempty"`
+}
+
+// PollQuota reads the usage of every account whose read is due -- every
+// account when force is set, except one still waiting out a 429. kyomei is the
+// one reader per account on this machine: N Zeo projects on one account used
+// to poll it N times and drew 429s (Zeo 0.43.0).
+func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, error) {
+	if k.Quota == nil || k.QuotaStore == nil {
+		return nil, errors.New("coordinator: no quota reader configured")
+	}
+	state, err := k.Store.Read()
+	if err != nil {
+		return nil, err
+	}
+	cache, err := k.QuotaStore.Read()
+	if err != nil {
+		return nil, err
+	}
+	now := k.Renewal.Now()
+
+	polled := make([]QuotaPolled, 0, len(state.Accounts))
+	for _, account := range state.Accounts {
+		p := QuotaPolled{Account: account.Number}
+		usage, seen := cache.Of(account.Number)
+		switch {
+		case account.Quarantined:
+			p.Skipped = "quarantined"
+		case account.ExportedAt != nil:
+			p.Skipped = "exported"
+		case seen && usage.LastError == "http-429" && now.Before(usage.NextReadAt):
+			p.Skipped = "backing-off"
+		case !force && !cache.Due(account.Number, now):
+			p.Skipped = "not-due"
+		}
+		if p.Skipped == "" {
+			p = k.pollOne(ctx, account.Number)
+		}
+		polled = append(polled, p)
+	}
+
+	return polled, nil
+}
+
+// pollOne reads one account and records the answer.
+func (k *Keyring) pollOne(ctx context.Context, number int) QuotaPolled {
+	p := QuotaPolled{Account: number}
+	ref := strconv.Itoa(number)
+	prior := k.accessTokenOf(ref)
+	account, err := k.Renewal.EnsureFresh(ctx, ref, quotaMinLife)
+	if err != nil {
+		p.Skipped = "token"
+		k.emit(ctx, observability.EventPollThrottled, number, slog.String("reason", "token"))
+
+		return p
+	}
+	accessToken := accessTokenIn(account.OAuth)
+	if accessToken == "" {
+		p.Skipped = "token"
+
+		return p
+	}
+	if prior != "" && prior != accessToken {
+		// The renewal revoked the old access token: every badge of this
+		// account must be rewritten, as a renewing delivery does.
+		_, _ = k.redeliverAccount(ctx, number, "")
+	}
+
+	reading, readErr := k.Quota.Read(ctx, accessToken)
+	p.Read = true
+	p.Error = quota.FailureCode(readErr)
+	if err := k.QuotaStore.Update(ctx, func(c *quota.Cache) error {
+		c.Record(number, reading, readErr, k.Renewal.Now())
+
+		return nil
+	}); err != nil {
+		p.Error = fmt.Sprintf("cache: %v", err)
+	}
+
+	if readErr != nil {
+		k.emit(ctx, observability.EventPollThrottled, number, slog.String("reason", p.Error))
+	} else {
+		k.emit(ctx, observability.EventPoll, number, slog.Int("windows", len(reading.Windows)))
+	}
+
+	return p
+}
