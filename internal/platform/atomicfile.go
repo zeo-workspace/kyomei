@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // ErrNotRegularFile reports a write target that exists and is not a regular
@@ -24,6 +25,7 @@ func WriteFileAtomic(path string, data []byte, perm fs.FileMode) error {
 	}
 
 	dir := filepath.Dir(path)
+	sweepTemporaries(dir, filepath.Base(path))
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".kyomei-*")
 	if err != nil {
 		return fmt.Errorf("platform: creating a temporary file beside %s: %w", path, err)
@@ -125,4 +127,26 @@ func syncDir(dir string) error {
 	}
 
 	return nil
+}
+
+// temporaryAbandonedAfter is the age past which a temporary file beside a
+// target is taken as left by a writer that was killed (2026-12-03: a deliver
+// killed by Zeo left "..claude.json.kyomei-*"). A live write takes
+// milliseconds; a minute leaves room for a slow disk.
+const temporaryAbandonedAfter = time.Minute
+
+// sweepTemporaries removes the regular files ".<base>.kyomei-*" in dir older
+// than temporaryAbandonedAfter. Best effort: a file it cannot remove stays.
+func sweepTemporaries(dir, base string) {
+	matches, err := filepath.Glob(filepath.Join(dir, "."+base+".kyomei-*"))
+	if err != nil {
+		return
+	}
+	for _, match := range matches {
+		info, err := os.Lstat(match)
+		if err != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) < temporaryAbandonedAfter {
+			continue
+		}
+		_ = os.Remove(match)
+	}
 }

@@ -112,14 +112,21 @@ func (l DirLock) removeIfStale() bool {
 		// Gone between the mkdir and the stat: the holder released it.
 		return errors.Is(err, fs.ErrNotExist)
 	}
-	if time.Since(info.ModTime()) <= l.Stale {
+	if time.Since(info.ModTime()) <= l.Stale && !abandonedByKyomei(l.Path, info) {
 		return false
 	}
+	if os.Remove(l.Path) != nil {
+		return false
+	}
+	// The owner file described the directory just removed; a new holder
+	// writes its own.
+	_ = removeOwner(l.Path)
 
-	return os.Remove(l.Path) == nil
+	return true
 }
 
 func startHolding(path string) *Held {
+	recordOwner(path)
 	held := &Held{path: path, stop: make(chan struct{})}
 	held.done.Go(func() {
 		ticker := time.NewTicker(touchEvery)
@@ -129,7 +136,10 @@ func startHolding(path string) *Held {
 			case <-held.stop:
 				return
 			case now := <-ticker.C:
+				// The lock first, then its owner file: abandonedByKyomei
+				// reads a lock newer than its owner file as someone else's.
 				_ = os.Chtimes(path, now, now)
+				_ = os.Chtimes(ownerPath(path), now, now)
 			}
 		}
 	})
@@ -148,7 +158,7 @@ func (h *Held) Release() error {
 		return fmt.Errorf("platform: releasing lock %s: %w", h.path, err)
 	}
 
-	return nil
+	return removeOwner(h.path)
 }
 
 // ClaudeLocks is the set of three locks Claude Code takes around a credential
