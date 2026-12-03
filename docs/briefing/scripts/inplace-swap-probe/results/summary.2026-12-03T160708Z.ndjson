@@ -1,0 +1,6 @@
+{"step":"start","at":"2026-12-03T160708Z","claudeVersion":"2.1.332 (Claude Code)","kyomeiVersion":"dev"}
+{"step":"deliver","ref":"2","exit":0,"account":null}
+{"step":"turn","after":"session-on-2","answered":true,"subtype":"success","isError":true,"text":"You've hit your weekly limit · resets Dec 6, 11am (America/Sao_Paulo) · out of usage credits"}
+{"step":"deliver","ref":"3","exit":0,"account":null}
+{"step":"turn","after":"in-place-swap-to-3","answered":true,"subtype":"success","isError":null,"text":"ok"}
+{"step":"end","sessionStderrLines":0,"rateLimitEvents":2}
