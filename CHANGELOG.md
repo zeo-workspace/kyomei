@@ -15,6 +15,15 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-03
+
+### Upgrade notes
+
+- **No vault or contract change**: `list --json` and `quota --json` are as in 0.5.0. Plus releases
+  after 0.41.2 read a kyomei folder's usage bars from `kyomei list --json` instead of asking the
+  usage endpoint, so update kyomei first: an older kyomei reads an account in use only every
+  5 minutes.
+
 ### Changed
 
 - **An account a running Claude Code uses is read every 3 minutes**, and no account more often
