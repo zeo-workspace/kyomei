@@ -58,6 +58,7 @@ kyomei deliver work --config-dir DIR    # DIR/.credentials.json gets the access 
 kyomei import --config-dir DIR          # move DIR's existing login into the vault, leave a badge
 kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
 kyomei quota --refresh                  # each account's plan, 5 h / weekly / per-model use, pace
+                                        # bars, login health, folders taking it (● running)
 kyomei policy --config-dir DIR --five-hour 90 --weekly 90
                                         # DIR moves to the account with the most room at 90 %
 kyomei tick                             # the timer's run: redeliver, read due usage, swap

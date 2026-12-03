@@ -53,7 +53,9 @@ func (e usageError) Error() string { return e.msg }
 const usage = `usage: kyomei <command> [flags]
 
   list [--json]                              accounts in the vault
-  quota [--refresh [--all]] [--json]         each account's usage: plan, 5 h and weekly windows, pace
+  quota [--refresh [--all]] [--json] [--verbose]
+                                             each account's usage: plan, 5 h and weekly windows, pace,
+                                             login health, and the folders taking it (● running)
   policy --config-dir DIR [--five-hour N] [--weekly N] [--model NAME=N]... [--pool REF,REF|all]
                                              swap DIR to the account with the most room when a window reaches N %
   policy --config-dir DIR --off | --list [--json]
@@ -111,6 +113,9 @@ type deps struct {
 	quota    quota.Reader
 	notifier platform.Notifier
 	now      func() time.Time
+	// sessions lists the running Claude Code processes; tests pass a fake
+	// list so nothing reads the operator's /proc.
+	sessions func() []platform.ClaudeSession
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -169,6 +174,7 @@ type app struct {
 	keyring  *coordinator.Keyring
 	notifier platform.Notifier
 	now      func() time.Time
+	sessions func() []platform.ClaudeSession
 	// log is for the CLI's own diagnostics (a notice sent or not): JSON on
 	// stderr through the same redacting handler as the catalog events.
 	log *slog.Logger
@@ -198,6 +204,9 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 	if d.notifier == nil {
 		d.notifier = notifierFromEnv(os.Getenv)
 	}
+	if d.sessions == nil {
+		d.sessions = func() []platform.ClaudeSession { return platform.RunningClaudeSessions("/proc") }
+	}
 	if d.quota == nil {
 		reader := quota.NewHTTPReader()
 		reader.Now = d.now
@@ -219,6 +228,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		},
 		notifier: d.notifier,
 		now:      d.now,
+		sessions: d.sessions,
 		log:      slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
 	}, nil
 }

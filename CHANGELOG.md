@@ -15,6 +15,17 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Changed
+
+- **`kyomei quota` without `--json` is now a full view of each account**, in the spirit of
+  claude-swap's `cswap list`: the plan by name (`Max 20x`), a bar per window with `┃` where even
+  use would stand now, the reset as a date and a countdown, `(ahead of pace)`, when the usage was
+  read and when it is read next, whether the account needs a login (with the `kyomei add` to run),
+  and the folders that take it — the ones with a Claude Code running marked `●` and named by the
+  folder they work in. `--verbose` adds each folder's configuration directory. The Claude Code
+  processes running on a login kyomei does not deliver are listed at the end. The running ones
+  are found in `/proc` (a `claude` process and its `CLAUDE_CONFIG_DIR`); `--json` is unchanged.
+
 ## [0.5.0] — 2026-12-03
 
 ### Upgrade notes

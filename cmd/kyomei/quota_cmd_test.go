@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/quota"
+	"github.com/lucascouts/kyomei/internal/vault"
 )
 
 // cachedReading writes a reading of account 1 into the quota cache the CLI
@@ -34,10 +35,12 @@ func cachedReading(t *testing.T, readAt time.Time) {
 	}
 }
 
-func quotaVault(t *testing.T) {
+func quotaVault(t *testing.T) *vault.Store {
 	t.Helper()
-	seededVault(t)
+	store := seededVault(t)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(t.TempDir(), "state"))
+
+	return store
 }
 
 type quotaJSON struct {

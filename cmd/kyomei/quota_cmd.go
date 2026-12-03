@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/coordinator"
@@ -115,6 +114,7 @@ func (a *app) quota(ctx context.Context, args []string) error {
 	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
 	refresh := fs.Bool("refresh", false, "read the accounts whose read is due first")
 	all := fs.Bool("all", false, "with --refresh, read every account (a 429 is still waited out)")
+	verbose := fs.Bool("verbose", false, "show each folder's configuration directory in full")
 	if err := parse(fs, args, 0); err != nil {
 		return err
 	}
@@ -148,40 +148,13 @@ func (a *app) quota(ctx context.Context, args []string) error {
 
 		return errNothingToDo
 	}
-	for _, v := range view.Accounts {
-		fmt.Fprintf(a.stdout, "%d\t%s\t%s\n", v.Number, orDash(v.Alias), usageLine(v.Usage, now))
+	accounts := make([]accountView, 0, len(state.Accounts))
+	for i, acct := range state.Accounts {
+		described := a.describe(state, acct)
+		described.Plan, described.Usage = view.Accounts[i].Plan, view.Accounts[i].Usage
+		accounts = append(accounts, described)
 	}
+	a.printQuota(accounts, a.activeAccount(), a.sessions(), now, *verbose)
 
 	return nil
-}
-
-// usageLine is one account's usage for a terminal: each window and how old
-// the reading is.
-func usageLine(u *usageView, now time.Time) string {
-	if u == nil {
-		return "not read yet"
-	}
-	parts := make([]string, 0, len(u.Windows)+1)
-	for _, w := range u.Windows {
-		name := strings.TrimPrefix(strings.TrimPrefix(w.Name, quota.ModelPrefix), "seven_day_")
-		switch w.Name {
-		case quota.FiveHour:
-			name = "5h"
-		case "seven_day":
-			name = "7d"
-		}
-		part := fmt.Sprintf("%s %.0f%%", name, w.Percent)
-		if w.ResetsAt != nil {
-			part += " (resets " + w.ResetsAt.Local().Format("Mon 15:04") + ")"
-		}
-		parts = append(parts, part)
-	}
-	if u.ReadAt != nil {
-		parts = append(parts, "read "+now.Sub(*u.ReadAt).Round(time.Minute).String()+" ago")
-	}
-	if u.LastError != "" {
-		parts = append(parts, "last read failed: "+u.LastError)
-	}
-
-	return strings.Join(parts, " · ")
 }
