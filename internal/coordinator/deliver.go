@@ -52,6 +52,10 @@ type Keyring struct {
 	QuotaStore *quota.Store
 	// Policies are the automatic swap's policies per config dir (AutoSwap).
 	Policies *strategy.PolicyStore
+	// Sessions lists the running Claude Code processes, so PollQuota reads an
+	// account in use more often. Nil means none are known: every account
+	// keeps its base cadence.
+	Sessions func() []platform.ClaudeSession
 
 	// betweenRenames runs between the credential rename and the global
 	// config rename of a switch. Nil in production; a test sets it to

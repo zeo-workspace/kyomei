@@ -223,7 +223,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		store:  store,
 		keyring: &coordinator.Keyring{
 			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
-			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile},
+			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile}, Sessions: d.sessions,
 			Policies: &strategy.PolicyStore{Path: paths.PolicyFile},
 		},
 		notifier: d.notifier,

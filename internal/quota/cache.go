@@ -65,6 +65,21 @@ func (c *Cache) Due(number int, now time.Time) bool {
 	return !ok || !now.Before(usage.NextReadAt)
 }
 
+// DueInUse is Due for an account a running Claude Code uses: it is also due
+// once its last good reading is InUseInterval old. A failed read keeps its
+// back-off -- a 429 is waited out whoever is waiting for the numbers.
+func (c *Cache) DueInUse(number int, now time.Time) bool {
+	if c.Due(number, now) {
+		return true
+	}
+	usage := c.Accounts[key(number)]
+	if usage.LastError != "" || usage.Reading == nil {
+		return false
+	}
+
+	return !now.Before(usage.Reading.ReadAt.Add(InUseInterval))
+}
+
 // Of returns account number's entry, if any.
 func (c *Cache) Of(number int) (AccountUsage, bool) {
 	usage, ok := c.Accounts[key(number)]

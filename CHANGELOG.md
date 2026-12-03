@@ -17,6 +17,13 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ### Changed
 
+- **An account a running Claude Code uses is read every 3 minutes**, and no account more often
+  than that (the hot-window floor was 2 minutes). kyomei becomes the one reader of an account's
+  usage: the ACP adapter reads its bars from kyomei's cache instead of asking the endpoint from
+  every session, which on 2026-12-03 spent the account's ~30 reads an hour and left kyomei with
+  `http-429` on the one account all the sessions used. 20 reads an hour leaves room for a manual
+  `--refresh`. A 429 is still waited out, in use or not.
+
 - **`kyomei quota` without `--json` is now a full view of each account**, in the spirit of
   claude-swap's `cswap list`: the plan by name (`Max 20x`), a bar per window with `┃` where even
   use would stand now, the reset as a date and a countdown, `(ahead of pace)`, when the usage was

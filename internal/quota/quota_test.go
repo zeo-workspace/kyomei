@@ -102,7 +102,7 @@ func TestTheScheduleSpeedsUpWhenHotAndBacksOffOn429(t *testing.T) {
 	hot := Reading{Windows: []Window{{Name: "five_hour", Percent: 85}}}
 	cool := Reading{Windows: []Window{{Name: "five_hour", Percent: 10}}}
 
-	if got := NextInterval(BaseInterval, hot, nil); got != BaseInterval/2 {
+	if got := NextInterval(BaseInterval, hot, nil); got != max(BaseInterval/2, MinInterval) {
 		t.Errorf("hot: %v", got)
 	}
 	if got := NextInterval(MinInterval, hot, nil); got != MinInterval {
@@ -148,14 +148,16 @@ func TestTheCacheKeepsEachAccountsReadingAndError(t *testing.T) {
 	if one.Reading == nil || one.Reading.Window("five_hour").Percent != 42.5 || one.LastError != "" {
 		t.Errorf("account 1 = %+v", one)
 	}
-	// seven_day_opus is at 80 %: hot, so the next read comes at half the base.
-	if !one.NextReadAt.Equal(now.Add(BaseInterval / 2)) {
+	// seven_day_opus is at 80 %: hot, so the next read comes at half the base,
+	// never sooner than the floor.
+	hotWait := max(BaseInterval/2, MinInterval)
+	if !one.NextReadAt.Equal(now.Add(hotWait)) {
 		t.Errorf("account 1 next read %v", one.NextReadAt)
 	}
 	if two.LastError != "http-429" || two.Reading != nil || !two.NextReadAt.Equal(now.Add(2*BaseInterval)) {
 		t.Errorf("account 2 = %+v", two)
 	}
-	if !cache.Due(1, now.Add(BaseInterval/2)) || cache.Due(1, now.Add(time.Minute)) || !cache.Due(3, now) {
+	if !cache.Due(1, now.Add(hotWait)) || cache.Due(1, now.Add(time.Minute)) || !cache.Due(3, now) {
 		t.Error("due: an unread account is due, a read one waits its interval")
 	}
 }
@@ -188,5 +190,16 @@ func TestPaceAndProjectionOfAWeeklyWindow(t *testing.T) {
 	}
 	if _, ok := (Window{Name: "seven_day", Percent: 10, ResetsAt: resets}).ProjectedFull(now); ok {
 		t.Error("a window that resets before it fills has no projection")
+	}
+}
+
+func TestNoCadenceReadsAnAccountMoreThanTwentyTimesAnHour(t *testing.T) {
+	// claude-swap measured the endpoint's budget at ~28-30 reads an hour per
+	// identity (its poll_policy.py, 2026-07-11); 20 leaves room for a manual
+	// --refresh and for the adapter's hover.
+	for name, d := range map[string]time.Duration{"MinInterval": MinInterval, "InUseInterval": InUseInterval} {
+		if time.Hour/d > 20 {
+			t.Errorf("%s = %v allows %d reads an hour", name, d, time.Hour/d)
+		}
 	}
 }

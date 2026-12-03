@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/quota"
+	"github.com/lucascouts/kyomei/internal/vault"
 )
 
 // quotaMinLife is the life a token must have left to read usage with it. A
@@ -46,6 +48,7 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 		return nil, err
 	}
 	now := k.Renewal.Now()
+	inUse := k.accountsInUse(state)
 
 	polled := make([]QuotaPolled, 0, len(state.Accounts))
 	for _, account := range state.Accounts {
@@ -58,7 +61,9 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 			p.Skipped = "exported"
 		case seen && usage.LastError == "http-429" && now.Before(usage.NextReadAt):
 			p.Skipped = "backing-off"
-		case !force && !cache.Due(account.Number, now):
+		case !force && inUse[account.Number] && !cache.DueInUse(account.Number, now):
+			p.Skipped = "not-due"
+		case !force && !inUse[account.Number] && !cache.Due(account.Number, now):
 			p.Skipped = "not-due"
 		}
 		if p.Skipped == "" {
@@ -68,6 +73,26 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 	}
 
 	return polled, nil
+}
+
+// accountsInUse is the accounts delivered to a configuration directory a
+// running Claude Code reads.
+func (k *Keyring) accountsInUse(state *vault.State) map[int]bool {
+	inUse := map[int]bool{}
+	if k.Sessions == nil {
+		return inUse
+	}
+	running := map[string]bool{}
+	for _, s := range k.Sessions() {
+		running[filepath.Clean(s.ConfigDir)] = true
+	}
+	for _, d := range state.Deliveries {
+		if running[filepath.Clean(d.ConfigDir)] {
+			inUse[d.Account] = true
+		}
+	}
+
+	return inUse
 }
 
 // pollOne reads one account and records the answer.

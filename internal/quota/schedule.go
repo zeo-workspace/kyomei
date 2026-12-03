@@ -6,12 +6,19 @@ import (
 )
 
 // The read cadence per account, AIMD-shaped. The endpoint allows about 30
-// reads an hour per account and client; the base keeps one machine at 12, and
-// the floor at 30 only while a window is hot -- when a swap decision is near.
+// reads an hour per identity (claude-swap's measurement); the base keeps one
+// machine at 12, and the floor at 20 -- while a window is hot, when a swap
+// decision is near -- leaving room for a manual --refresh.
+//
+// InUseInterval is the wait for an account a running Claude Code uses: since
+// 2026-12-03 the ACP adapter reads its usage bars from kyomei's cache instead
+// of the endpoint, so kyomei keeps that cache fresh. It was 2 min for the
+// floor before; at 30 an hour it left nothing for anyone else.
 const (
-	BaseInterval = 5 * time.Minute
-	MinInterval  = 2 * time.Minute
-	MaxInterval  = 30 * time.Minute
+	BaseInterval  = 5 * time.Minute
+	MinInterval   = 3 * time.Minute
+	InUseInterval = 3 * time.Minute
+	MaxInterval   = 30 * time.Minute
 )
 
 // HotPercent is the use past which a window is read faster.
