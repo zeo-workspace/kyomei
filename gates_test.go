@@ -1668,10 +1668,13 @@ type coldEnv struct {
 //	GOCACHE         a fresh, empty build cache. go refuses a relative path here
 //	                outright, which is why the paths below are asserted absolute.
 //	GOMODCACHE      a fresh module cache, so nothing can be served from a warm
-//	                one. This module requires nothing, so it should stay empty.
+//	                one. The module requires golang.org/x/sys, so the cold run
+//	                downloads it here.
 //	GOPATH          a fresh one, so nothing the run installs lands in the
 //	                developer's.
-//	GOFLAGS=        empty, so no inherited flag reaches any stage.
+//	GOFLAGS         only -modcacherw, so no inherited flag reaches any stage.
+//	                Without it go writes the module cache read-only and
+//	                t.TempDir's cleanup fails with "permission denied".
 //	GOWORK=off      no workspace file above the clone can redirect resolution.
 //	XDG_CACHE_HOME  fresh: the go build cache is not the only warm cache on a
 //	                machine, and staticcheck keeps its own.
@@ -1707,7 +1710,7 @@ func newColdEnv(t *testing.T) coldEnv {
 			"HOME=" + os.Getenv("HOME"),
 			"PATH=" + os.Getenv("PATH"),
 			"GOENV=off",
-			"GOFLAGS=",
+			"GOFLAGS=-modcacherw",
 			"GOWORK=off",
 			"GOCACHE=" + buildCache,
 			"GOMODCACHE=" + modCache,
