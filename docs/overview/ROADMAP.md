@@ -1213,7 +1213,7 @@ new decision, recorded there.
 | 0.4 | `credential-lock-ordering` | ◐ 0.4.1, 0.4.2 on Linux · owed: Windows, after S1 |
 | 0.5, 0.6 | `credential-archive-identity-only` | ◐ 0.5, 0.6 used by `import` · owed: their place inside 0.8's sequence |
 | 0.7 | `vault-local-encrypted-slots` | ◐ 0.7.1, 0.7.2 · owed: a migration policy (S3) |
-| 0.8 | `switch-atomic-sequence` | — · story 003 at 43/45: closing is **next**, then a story for the shared-refresh-token risk (review 2026-12-02) |
+| 0.8 | `switch-atomic-sequence` | ✅ **Done** · story 003 validated and archived 2026-12-06 at `9d7a573` (`make check` green, live probe `3159d82`); next: a story for the shared-refresh-token risk (review 2026-12-02) |
 | 0.9, 0.10 | `account-import-and-switch` | ◐ 0.9 (`import --config-dir`, `add`) · owed: 0.10 `switch` |
 | 0.11–0.13 | `cli-contract-and-listing` | ◐ 0.11, `list`, 0.13 `alias` · owed: `which` |
 | S2 | `spike-sessionstart-ordering` | — |
