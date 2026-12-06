@@ -74,7 +74,10 @@ kyomei reactivate work                  # let an exported account renew here aga
 twin, a second login is a token family of its own. `import` and `deliver` refuse the host's own Claude Code
 (`~/.claude`, or `$CLAUDE_CONFIG_DIR`); `switch` is what writes it. The first `switch` moves the
 host's own login into the vault, so the host is left holding a badge and the refresh token lives in
-one place; the switch takes Claude Code's own three locks, so it is safe beside a running session. `contrib/systemd/` has a `--user` timer that runs `tick` every minute (it ran `redeliver` every ten
+one place; the switch takes Claude Code's own three locks, so it is safe beside a running session. One case is refused (exit 3): while the host still holds
+its own full login, a `switch` with a Claude Code running on `~/.claude` would leave that session and
+the vault sharing one single-use refresh token, so kyomei names the PIDs and asks you to close them
+first. Once the host holds a badge, switching beside a running session is fine. `contrib/systemd/` has a `--user` timer that runs `tick` every minute (it ran `redeliver` every ten
 minutes until 0.5.0; the unit kept its name).
 
 **The automatic swap** moves a folder in place: `tick` rewrites the badge under Claude Code's

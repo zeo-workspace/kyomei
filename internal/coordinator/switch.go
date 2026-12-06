@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"strings"
 
 	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/observability"
@@ -18,6 +20,15 @@ import (
 // not know to refresh it. Re-running the same switch takes the already-active
 // path, which records it.
 var ErrDeliveryNotRecorded = errors.New("coordinator: switched, but the host delivery was not recorded")
+
+// ErrHostLoginInUse refuses a switch that would move the host's own login --
+// a full credential, refresh token included -- into the vault while a running
+// Claude Code reads that directory. The session keeps renewing its copy of
+// the single-use refresh token and writes it back (2026-12-01 probe,
+// 3159d82); adopted, the vault would hold the same one, and whichever renews
+// second loses the account. Nothing is written; closing those sessions, or
+// waiting for them to end, is what unblocks it.
+var ErrHostLoginInUse = errors.New("coordinator: a running Claude Code holds the host's login")
 
 // Switched describes one switch.
 type Switched struct {
@@ -144,6 +155,10 @@ func (k *Keyring) switchLocked(ctx context.Context, target platform.ClaudeTarget
 		return Switched{Account: incoming.Number, AlreadyActive: true}, nil
 	}
 
+	if err := k.refuseLiveHolders(live, target); err != nil {
+		return Switched{}, err
+	}
+
 	archived, err := k.archive(ctx, target, live, global, incoming)
 	if err != nil {
 		return Switched{}, err
@@ -170,6 +185,37 @@ func (k *Keyring) switchLocked(ctx context.Context, target platform.ClaudeTarget
 	}
 
 	return Switched{Account: incoming.Number, Adopted: archived.Adopted, Outgoing: archived.Outgoing}, nil
+}
+
+// refuseLiveHolders returns ErrHostLoginInUse, naming the PIDs, when target
+// holds a full credential and a running Claude Code reads target. A badge --
+// no refresh token -- is free to rewrite: the session re-reads it on its next
+// turn and has no chain of its own to renew. Checked under the host locks,
+// on the re-read file; a session starting after the check is the window left.
+func (k *Keyring) refuseLiveHolders(live credential.Document, target platform.ClaudeTarget) error {
+	if k.Sessions == nil {
+		return nil
+	}
+	block, err := credential.Account(live)
+	if err != nil {
+		// No login, or one archiveOutgoing refuses on its own.
+		return nil
+	}
+	tokens, err := credential.ReadTokens(block)
+	if err != nil || tokens.RefreshToken == "" {
+		return nil
+	}
+	var pids []string
+	for _, s := range k.Sessions() {
+		if filepath.Clean(s.ConfigDir) == filepath.Clean(target.ConfigDir) {
+			pids = append(pids, fmt.Sprint(s.PID))
+		}
+	}
+	if len(pids) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("%w (%s, PID %s): close it first -- adopting its login would leave its refresh token in two places", ErrHostLoginInUse, target.ConfigDir, strings.Join(pids, ", "))
 }
 
 // archive runs archiveOutgoing and, when it changed the vault, persists that

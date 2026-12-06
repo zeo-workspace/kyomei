@@ -151,7 +151,8 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 
 		return exitError
 	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined), errors.Is(err, vault.ErrExported),
-		errors.Is(err, mesh.ErrPending), errors.Is(err, mesh.ErrRefused), errors.Is(err, errStaleEpoch):
+		errors.Is(err, mesh.ErrPending), errors.Is(err, mesh.ErrRefused), errors.Is(err, errStaleEpoch),
+		errors.Is(err, coordinator.ErrHostLoginInUse):
 		fmt.Fprintln(stderr, "kyomei:", err)
 
 		return exitBlocked

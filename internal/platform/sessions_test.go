@@ -72,3 +72,15 @@ func TestRunningClaudeSessionsSkipsAProcessItCannotRead(t *testing.T) {
 		t.Fatalf("a missing proc root gave %+v", got)
 	}
 }
+
+// A relative CLAUDE_CONFIG_DIR is the process's own: Claude Code resolved it
+// against its working directory, never against kyomei's.
+func TestRunningClaudeSessionsResolvesARelativeConfigDirAgainstTheProcess(t *testing.T) {
+	root := t.TempDir()
+	fakeProc(t, root, "30", "claude", []string{"HOME=/h", "CLAUDE_CONFIG_DIR=cfg"}, "/work/q")
+
+	got := RunningClaudeSessions(root)
+	if len(got) != 1 || got[0].ConfigDir != "/work/q/cfg" {
+		t.Fatalf("sessions = %+v, want one with ConfigDir /work/q/cfg", got)
+	}
+}

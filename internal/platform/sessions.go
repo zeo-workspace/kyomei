@@ -23,8 +23,10 @@ const claudeComm = "claude"
 
 // RunningClaudeSessions lists the Claude Code processes under procRoot
 // ("/proc" on Linux). A process whose files cannot be read -- another
-// user's, or one that exited mid-scan -- is skipped: the answer is a view
-// for the operator, never a gate. Without a /proc the list is empty.
+// user's, or one that exited mid-scan -- is skipped. The switch uses the
+// list as a gate (ErrHostLoginInUse) and so fails open on such a process: the
+// sessions that matter run as the same user and are readable. Without a /proc
+// the list is empty.
 func RunningClaudeSessions(procRoot string) []ClaudeSession {
 	entries, err := os.ReadDir(procRoot)
 	if err != nil {
@@ -45,11 +47,11 @@ func RunningClaudeSessions(procRoot string) []ClaudeSession {
 		if err != nil {
 			continue
 		}
-		configDir := sessionConfigDir(environ)
+		workDir, _ := os.Readlink(filepath.Join(dir, "cwd"))
+		configDir := sessionConfigDir(environ, workDir)
 		if configDir == "" {
 			continue
 		}
-		workDir, _ := os.Readlink(filepath.Join(dir, "cwd"))
 		sessions = append(sessions, ClaudeSession{PID: pid, ConfigDir: configDir, WorkDir: workDir})
 	}
 
@@ -57,13 +59,22 @@ func RunningClaudeSessions(procRoot string) []ClaudeSession {
 }
 
 // sessionConfigDir is the directory Claude Code reads for a process with
-// this environment: the same rule as hostConfigDir, applied to its own.
-func sessionConfigDir(environ []byte) string {
+// this environment: the same rule as hostConfigDir, applied to its own -- a
+// relative CLAUDE_CONFIG_DIR joined to the process's working directory, not
+// to kyomei's. The working directory is read now, not at the process's start;
+// a session that changed directory since is the one case this misnames.
+func sessionConfigDir(environ []byte, workDir string) string {
 	vars := map[string]string{}
 	for _, kv := range bytes.Split(environ, []byte{0}) {
 		if name, value, ok := strings.Cut(string(kv), "="); ok {
 			vars[name] = value
 		}
+	}
+	if v := vars["CLAUDE_CONFIG_DIR"]; v != "" && !filepath.IsAbs(v) {
+		if workDir == "" {
+			return ""
+		}
+		return filepath.Join(workDir, v)
 	}
 	dir, _ := hostConfigDir(func(name string) string { return vars[name] }, vars["HOME"])
 
