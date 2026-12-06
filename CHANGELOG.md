@@ -15,6 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-06
+
 ### Upgrade notes
 
 - **`deliver --json` gains two optional fields**, `delivered.requested` and `delivered.redirect`
@@ -38,6 +40,18 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
   another subscription or rate-limit tier may refuse the model or the context size the session
   is using.
 - **`quota-swap` and `quota-exhausted` name the folder** (`configDir`) in the journal.
+- **A relative `CLAUDE_CONFIG_DIR` still names the host.** With a relative value the host's
+  directory and `--config-dir` never compared equal, and `kyomei deliver 1 --config-dir <it>`
+  overwrote the host's full login with a badge. Both are absolute now, as Claude Code resolves
+  the variable itself.
+
+### Changed
+
+- **`kyomei switch` refuses to adopt the host's login while a session holds it** (exit 3, naming
+  the PIDs; nothing is written). The first switch moves the host's full login, refresh token
+  included, into the vault; a Claude Code already running there keeps renewing its own copy, so
+  the two would share one single-use refresh token and whichever renewed second lost the
+  account. A badge is still rewritten freely.
 
 ### Added
 
