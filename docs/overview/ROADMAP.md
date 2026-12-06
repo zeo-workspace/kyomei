@@ -28,6 +28,29 @@ roteiro starts at the first line of production code and there is no repository y
 
 ---
 
+## Plan review — 2026-12-02
+
+The plan was re-read against what shipped since it was written: a local keyring Zeo consumes
+(`0218`/`0219`, `claude_home`), the team coordinator (`kyomeid serve`, [the proposal](../TEAM-COORDINATOR-PROPOSAL.md)),
+and three incidents that measured risks the plan had only predicted. The operator's decisions are
+below. The [Epic Story Index](#epic-story-index) and the stage sections carry them; this table is why.
+
+| Decision | Items | Why |
+|---|---|---|
+| **Next: close `switch-atomic-sequence`, then a story for the shared-refresh-token risk** | 0.8, 0.10, then a new story | The switch probe (`3159d82`, Claude Code 2.1.332) passed, and showed that a running Claude Code rotates its own chain and writes the full login back over the badge (briefing 13 §3.3, clauth #52). A first `switch` that *adopts* the host login while such a session runs leaves one single-use refresh token in two holders — whoever renews first logs the other out |
+| **Raised: vault migration and version uniformity** | S3, 4.7 | No longer hypothetical: 0.3.0 drops 0.4.0's `epoch`, `members` and `exportedAt` when it writes. Today "every writer moves together" is a rule in prose; members on other machines make it unenforceable by hand |
+| **Changed: kyōmei becomes the one reader of quota** | 2.1, 6.3, 6.4 | Zeo 0.41 gave each project its own config dir, so N projects on one account each polled `/api/oauth/usage` and got **429** (Plus 0.41.2 works around it with a per-account cache). One reader per account per machine, with a measured budget and passive reading where possible, removes the cause and feeds 2.2–2.5 (Zeo §6.70) |
+| **Kept: `logout` alarm** | 1.6, S2 | It is the sensor for the overwrite the switch probe saw |
+| **Windows: native, WSL as the fallback** | S1, 0.2.3, Windows half of 0.4 | Kept. S1 decides: if the three locks cannot be held natively with Claude Code's semantics, kyōmei on Windows runs inside WSL2, like Zeo's sandbox there |
+| **Dropped: kyōmei's own surfaces** | 5.1, 5.2, 5.3, 5.4, 5.10 | Zeo is the interface (Claude Accounts page, `0219`); MCP, skills and plugins reach a Zeo session only through Zeo. What stays is the CLI's JSON contract, `kyomeid`'s HTTP API (5.5), 5.8 for CI and 5.9 `run` outside Zeo |
+| **Dropped: per-model cost limit** | 4.4 | A subscription has no per-token cost; 4.3's per-person usage report covers the team question |
+| **Narrowed: directory binding** | 5.6, 5.7 | Zeo's `claude_home` already binds an account to a project. Outside Zeo, 5.9 `run` covers the need |
+| **Retired: measured by practice or replaced** | S4, S5 | S4: story 003 ran the switch live. S5: replaced by the coordinator proposal's P0 probes ([02 §5](02-arquitetura.md#5-a-malha)) |
+| **Adopt, not build** | 2.8 | The `redeliver` timer and `kyomeid.service` exist; the story adopts them and closes the gate |
+| **Deferred indefinitely** | 6.1 | Triage of the 40 unallocated features — most are other providers and CLIs |
+
+---
+
 ## Legend
 
 - **Doc/Context7?**: needs documentation lookup or Context7 for API validation
@@ -1117,6 +1140,9 @@ Plus four pointed proofs:
 
 ## Stage 5: Surfaces
 
+> **Narrowed on 2026-12-02** ([review](#plan-review--2026-12-02)): Zeo is the interface. 5.1–5.4, 5.6,
+> 5.7 and 5.10 are dropped; 5.5, 5.8, 5.9 and 5.11 remain. The text below is the original plan.
+
 Nothing here blocks anything else; each item is a USE flag on the ebuild. **The order is fixed:
 CLI (done) → TUI → Web → Wails.** All of them consume the CLI's JSON contract — if a feature exists
 only in the TUI, it is in the wrong place.
@@ -1144,10 +1170,10 @@ produces, and no surface holds state the CLI cannot report.
 
 Deliberately ungated: nothing here blocks anything.
 
-- **6.1** Triage the 40 unallocated features. Most belong to group K — breadth across other providers
+- **6.1** *(deferred indefinitely, 2026-12-02)* Triage the 40 unallocated features. Most belong to group K — breadth across other providers
   and other CLIs — and do not serve this problem. Triage is Stage 6 work, not earlier
 - **6.2** Full `doctor`
-- **6.3** Keepalive that opens a new 5 h window at reset · circuit breaker · storm control
+- **6.3** *(storm control and passive quota fold into 2.1, 2026-12-02)* Keepalive that opens a new 5 h window at reset · circuit breaker · storm control
 - **6.4** Passive quota (via a ~10-token minimal request) · `stream_terminal_state` · health scoring ·
   live model discovery
 - **6.5** Session stickiness — **conditional**. This is where **I-14** lives, and the invariant only
@@ -1173,33 +1199,37 @@ probe on Claude Code 2.1.332. It covers some sub-tasks of many rows and the whol
 and each row says which is which. It never becomes `✅` by itself: the row's story adopts the existing
 code, writes what is owed, and closes the gate like any other.
 
+**A third mark, from the [2026-12-02 review](#plan-review--2026-12-02): `✗`** — dropped or retired by
+the operator's decision, with the reason in that table. A `✗` row is not work owed; reopening one is a
+new decision, recorded there.
+
 | Task | Story slug | Status |
 |---|---|---|
 | B.1–B.5 | `bootstrap-foundation` | ✅ **Done** |
-| S1 | `spike-windows-lock-semantics` | — |
+| S1 | `spike-windows-lock-semantics` | — · decides native Windows vs WSL2 (review 2026-12-02) |
 | 0.1 | `credential-invariance-test-harness` | ✅ **Done** |
 | 0.2 | `credential-atomic-write` | ◐ 0.2.1, 0.2.2 · owed: 0.2.3 (Windows, after S1) |
 | 0.3 | `credential-keywise-merge` | ◐ 0.3.1 · owed: 0.3.2 property test |
 | 0.4 | `credential-lock-ordering` | ◐ 0.4.1, 0.4.2 on Linux · owed: Windows, after S1 |
 | 0.5, 0.6 | `credential-archive-identity-only` | ◐ 0.5, 0.6 used by `import` · owed: their place inside 0.8's sequence |
 | 0.7 | `vault-local-encrypted-slots` | ◐ 0.7.1, 0.7.2 · owed: a migration policy (S3) |
-| 0.8 | `switch-atomic-sequence` | — |
+| 0.8 | `switch-atomic-sequence` | — · story 003 at 43/45: closing is **next**, then a story for the shared-refresh-token risk (review 2026-12-02) |
 | 0.9, 0.10 | `account-import-and-switch` | ◐ 0.9 (`import --config-dir`, `add`) · owed: 0.10 `switch` |
 | 0.11–0.13 | `cli-contract-and-listing` | ◐ 0.11, `list`, 0.13 `alias` · owed: `which` |
 | S2 | `spike-sessionstart-ordering` | — |
-| S3 | `spike-vault-migration-policy` | — |
+| S3 | `spike-vault-migration-policy` | — · **raised** (review 2026-12-02) |
 | 1.1, 1.2 | `refresh-cas-and-persistence-queue` | ◐ 1.1, 1.2 CAS on the vault · owed: 1.2.2 queue and 1.2.3 cooldown, as written |
 | 1.3, 1.4 | `refresh-idle-and-quarantine` | ◐ 1.4, plus renewal health on each account (`quarantinedAt`, `lastRenewedAt`, `lastRenewError`, `consecutiveFailures`, `notifiedAt`), `needsLogin` in `list --json`, `renew-failed` and a desktop notice at most daily (2026-12-02, `feat/relogin-notify`) · owed: 1.3 idle renewal |
 | 1.5 | `active-account-detection` | — |
 | 1.6, 1.7 | `hook-logout-alarm` | ◐ 1.7 as `renew REF` · owed: 1.6, `--idle` |
-| S4 | `spike-switch-latency-budget` | — |
-| 2.1 | `quota-polling-budget` | — |
+| S4 | `spike-switch-latency-budget` | ✗ retired — story 003 ran the switch live |
+| 2.1 | `quota-polling-budget` | — · **changed**: kyōmei is the one quota reader per account per machine (review 2026-12-02) |
 | 2.2, 2.3 | `quota-projection-and-scoping` | — |
 | 2.4 | `strategy-table-exhaustive` | — |
 | 2.5, 2.6 | `suggest-and-pool-control` | — |
 | 2.7 | `event-stream-watch` | — |
-| 2.8, 2.9 | `systemd-unit-and-doctor` | — |
-| S5 | `spike-tailscale-mesh` | replaced by the proposal's P0 probes (tunnel round trip, long-poll under Cloudflare's 100 s, Claude Code across a revoked badge) — not run yet |
+| 2.8, 2.9 | `systemd-unit-and-doctor` | — · 2.8: adopt the existing `redeliver` timer and `kyomeid.service` |
+| S5 | `spike-tailscale-mesh` | ✗ replaced by the proposal's P0 probes (tunnel round trip, long-poll under Cloudflare's 100 s, Claude Code across a revoked badge) — not run yet |
 | S6 | `spike-backup-cadence` | — |
 | 3.1 | `mesh-transport-metadata-only` | ◐ transport-agnostic HTTP on loopback with signed requests and HPKE badges, published through a tunnel (2026-12-02, `docs/TEAM-COORDINATOR-PROPOSAL.md`) · owed: session metadata (3.1.2), the live probes of the proposal's P0 |
 | 3.2 | `coordinator-epoch-and-fencing` | ◐ epoch in the vault, bumped on each `kyomeid` start after it binds, carried by every badge, lower epochs refused by members; startup guard via `--public-url` (2026-12-02) · owed: a distributed test across two machines |
@@ -1210,15 +1240,15 @@ code, writes what is owed, and closes the gate like any other.
 | 3.12 | `signed-release-fail-closed` | — |
 | 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ◐ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · owed: 3.13 |
 | 4.1, 4.2 | `ban-detection-and-session-warning` | — |
-| 4.3–4.5 | `usage-reporting-and-limits` | — |
+| 4.3–4.5 | `usage-reporting-and-limits` | — · 4.4 ✗ dropped (no per-token cost on a subscription) |
 | 4.6 | `daemon-hardening` | — |
-| 4.7 | `client-version-uniformity` | — |
-| 5.1, 5.2 | `mcp-delegate-and-plugin` | — |
-| 5.3–5.5 | `tui-web-and-api-surfaces` | — |
-| 5.6–5.9 | `profile-binding-and-env-delivery` | — |
-| 5.10 | `wails-desktop` | — |
+| 4.7 | `client-version-uniformity` | — · **raised**, with S3 (review 2026-12-02) |
+| 5.1, 5.2 | `mcp-delegate-and-plugin` | ✗ dropped — Zeo is the interface |
+| 5.3–5.5 | `tui-web-and-api-surfaces` | ✗ 5.3, 5.4 dropped · 5.5 — (`kyomeid`'s HTTP API) |
+| 5.6–5.9 | `profile-binding-and-env-delivery` | — · 5.8, 5.9 only; 5.6, 5.7 ✗ (Zeo's `claude_home` binds the account) |
+| 5.10 | `wails-desktop` | ✗ dropped — Zeo is the interface |
 | 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer; a `deliver` that renews rewrites the account's other directories, and `deliver --json` answers `needs-login` (2026-12-02) · owed: its story — consumed by Zeo `0218`/`0219` |
-| 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — |
+| 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — · 6.1 deferred indefinitely; 6.3, 6.4 fold into 2.1 |
 
 ---
 
