@@ -72,6 +72,14 @@ func ResolveTarget(configDir string, getenv func(string) string, home string) (C
 // CLAUDE_CONFIG_DIR nor a home is known.
 func hostConfigDir(getenv func(string) string, home string) (string, bool) {
 	if v := getenv("CLAUDE_CONFIG_DIR"); v != "" {
+		// Claude Code resolves a relative value against its working directory,
+		// and so does Abs. Left relative, it never equals an absolute
+		// --config-dir naming the same directory, and the host is not refused.
+		// Abs fails only when the working directory is gone; the cleaned value
+		// is then the best name left.
+		if abs, err := filepath.Abs(v); err == nil {
+			return abs, false
+		}
 		return filepath.Clean(v), false
 	}
 	if home == "" {
