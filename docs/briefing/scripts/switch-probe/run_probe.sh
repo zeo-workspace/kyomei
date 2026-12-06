@@ -37,7 +37,7 @@ done
 
 # A kyomei without `switch` (a release older than story 003) fails every
 # switch with exit 1, and the run would record a session that never moved.
-if ! kyomei help 2>/dev/null | grep -q '^  switch '; then
+if ! grep -q '^  switch ' < <(kyomei help 2>/dev/null); then
 	echo "$(command -v kyomei) has no \`switch\` command; build one and put it first on PATH:" >&2
 	echo "  go build -o /tmp/kyomei-probe/kyomei ./cmd/kyomei && PATH=/tmp/kyomei-probe:\$PATH $0 REF_A REF_B" >&2
 	exit 1
