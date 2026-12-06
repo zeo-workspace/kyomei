@@ -64,6 +64,8 @@ const usage = `usage: kyomei <command> [flags]
   add [--alias NAME] [--email ADDR]          log in to an account (browser), store it
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
   deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed)
+                                             under DIR's policy, an account at its limit is not written:
+                                             DIR keeps its account or moves to the one with most room
   redeliver                                  rewrite every badge with under an hour left
   forget --config-dir DIR                    drop DIR from the redelivery list (no renewal; exit 2: not listed)
   renew REF                                  renew REF's access token now

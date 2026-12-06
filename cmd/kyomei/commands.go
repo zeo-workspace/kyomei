@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -295,13 +296,19 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 		return err
 	}
 
-	delivered, err := a.keyring.Deliver(ctx, ref, *dir)
+	// DeliverChoice: an agent start asks for the settings' account every
+	// time, and the directory's policy may know better (strategy.Choose).
+	delivered, err := a.keyring.DeliverChoice(ctx, ref, *dir)
 	if err != nil {
 		if *asJSON {
 			a.printNeedsLogin(err)
 		}
 
 		return err
+	}
+	if r := delivered.Redirect; r != nil {
+		fmt.Fprintf(a.stderr, "kyomei: account %d is at %.0f %% of its %s window, this folder's limit: %s account %d\n",
+			delivered.Requested, r.Percent, r.Window, redirectVerb(r.Reason), delivered.Account)
 	}
 	// Deliver already rewrote the account's other directories if it renewed
 	// it; other accounts are the timer's business, not an agent start's.
@@ -318,6 +325,15 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 	fmt.Fprintf(a.stdout, "%d\t%s\t%s\n", delivered.Account, delivered.ConfigDir, delivered.ExpiresAt.UTC().Format(time.RFC3339))
 
 	return nil
+}
+
+// redirectVerb says what a redirected delivery did, for the line on stderr.
+func redirectVerb(reason string) string {
+	if reason == strategy.ReasonKept {
+		return "kept on"
+	}
+
+	return "moved to"
 }
 
 func (a *app) redeliver(ctx context.Context, args []string) error {

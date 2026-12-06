@@ -23,10 +23,17 @@ type Policy struct {
 // Candidate is one vault account as Decide sees it: its last reading (nil
 // when never read) and whether it may be delivered at all -- not quarantined,
 // not exported.
+//
+// Plan is the account's subscription and rate-limit tier as one string, ""
+// when unknown. Without a pool, Decide moves a directory only to an account
+// on the current one's plan: another plan may refuse the model or the context
+// size the session is using. A pool names its accounts on purpose and is
+// taken as written.
 type Candidate struct {
 	Account  int
 	Reading  *quota.Reading
 	Eligible bool
+	Plan     string
 }
 
 // Why Decide decided what it did.
@@ -36,6 +43,7 @@ const (
 	ReasonOver      = "over"      // swapped: a watched window reached its threshold
 	ReasonCooldown  = "cooldown"  // over, but the directory swapped too recently
 	ReasonExhausted = "exhausted" // over, and no other account has the room
+	ReasonKept      = "kept"      // Choose: the asked account is over; the directory stays where it is
 )
 
 // Decision is Decide's answer. Window and Percent name the window that is
@@ -68,9 +76,10 @@ const (
 // endpoint omits an idle 5 h window).
 func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time) Decision {
 	var mine *quota.Reading
+	var plan string
 	for _, c := range accounts {
 		if c.Account == current {
-			mine = c.Reading
+			mine, plan = c.Reading, c.Plan
 		}
 	}
 	if !p.watchesAnything() {
@@ -96,6 +105,9 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 		if c.Account == current || !c.Eligible || !p.inPool(c.Account) || !fresh(c.Reading, now) {
 			continue
 		}
+		if len(p.Pool) == 0 && plan != "" && c.Plan != "" && c.Plan != plan {
+			continue
+		}
 		if _, _, isOver := p.over(c.Reading); isOver {
 			continue
 		}
@@ -115,6 +127,61 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 	decision.Swap, decision.To, decision.Reason = true, best.Account, ReasonOver
 
 	return decision
+}
+
+// Choice is Choose's answer: the account to write, and why it is not the one
+// asked for when it is not. Window and Percent name the asked account's
+// window that is over.
+type Choice struct {
+	Account int
+	Reason  string
+	Window  string
+	Percent float64
+}
+
+// Choose answers which account a delivery of asked into a directory under
+// policy p should write. current is the account the directory holds now, 0
+// when none.
+//
+// An agent start delivers the account its settings name, every time. Without
+// this, a start one minute after an automatic swap put the directory back on
+// the account that was over (measured 2026-12-06: delivered 09:20:01, swapped
+// 09:20:00). So a delivery is decided like a tick, minus the cooldown -- it is
+// not a second swap:
+//
+//   - asked is under its thresholds, or has no fresh reading: asked. A choice
+//     made by hand holds until the account reaches the threshold, and a
+//     directory goes back to its settings' account once that one has room
+//     again. Use only falls at a window's reset, so the two do not alternate.
+//   - asked is over and the directory sits on another account that is
+//     eligible, in the pool, freshly read and under: that one (ReasonKept).
+//     Staying keeps the running sessions' prompt cache, which no other
+//     organization can read.
+//   - asked is over otherwise: the account Decide would move to (ReasonOver),
+//     or asked itself when none has the room (ReasonExhausted).
+func Choose(p Policy, asked, current int, accounts []Candidate, now time.Time) Choice {
+	d := Decide(p, asked, accounts, now, time.Time{})
+	if !d.Swap && !d.Exhausted {
+		return Choice{Account: asked}
+	}
+	choice := Choice{Account: asked, Reason: ReasonExhausted, Window: d.Window, Percent: d.Percent}
+	if current != 0 && current != asked {
+		for _, c := range accounts {
+			if c.Account != current || !c.Eligible || !p.inPool(c.Account) || !fresh(c.Reading, now) {
+				continue
+			}
+			if _, _, isOver := p.over(c.Reading); !isOver {
+				choice.Account, choice.Reason = current, ReasonKept
+
+				return choice
+			}
+		}
+	}
+	if d.Swap {
+		choice.Account, choice.Reason = d.To, ReasonOver
+	}
+
+	return choice
 }
 
 func (p Policy) watchesAnything() bool {

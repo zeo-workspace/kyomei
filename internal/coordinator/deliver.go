@@ -94,6 +94,23 @@ type Delivered struct {
 	// Neither fails the delivery itself, which landed.
 	Redelivered int   `json:"redelivered,omitempty"`
 	Siblings    error `json:"-"`
+
+	// Requested and Redirect are set by DeliverChoice when the directory's
+	// policy wrote another account than the one asked for: Account is the one
+	// in the directory, Requested the one asked.
+	Requested int       `json:"requested,omitempty"`
+	Redirect  *Redirect `json:"redirect,omitempty"`
+}
+
+// Redirect is why a delivery wrote another account than the one asked for:
+// Reason is strategy.ReasonKept (the directory stayed on the account an
+// earlier swap gave it) or strategy.ReasonOver (it moved to the account with
+// the most room), and Window and Percent name the asked account's window that
+// reached the directory's threshold.
+type Redirect struct {
+	Reason  string  `json:"reason"`
+	Window  string  `json:"window"`
+	Percent float64 `json:"percent"`
 }
 
 // Deliver writes account ref's badge into configDir and records the directory

@@ -15,6 +15,35 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **`deliver --json` gains two optional fields**, `delivered.requested` and `delivered.redirect`
+  (`reason`: `kept` or `over`, `window`, `percent`), present only when the folder's policy wrote
+  another account than the one asked for. `delivered.account` is, as before, the account in the
+  folder. Zeo (`0218`) reads `delivered.account`; a Zeo that names the settings' account instead
+  shows the wrong one after a redirect.
+
+### Fixed
+
+- **An agent start no longer undoes the automatic swap.** Zeo delivers its settings' account at
+  every agent start; one minute after the swap moved a folder off an account at its limit, the
+  next start put it back (measured 2026-12-06: delivered 09:20:01, swapped 09:20:00, twelve
+  folders). `kyomei deliver` now decides like the tick, minus the cooldown: an asked account
+  that is over the folder's threshold is not written -- the folder keeps the account the swap
+  gave it, or moves to the one with the most room -- and a line on stderr says so. An asked
+  account under its threshold is written as before, so a choice made by hand holds until the
+  account reaches the limit, and a folder returns to its settings' account once that one has
+  room again.
+- **The swap stays on the folder's plan** unless its pool names the accounts: an account on
+  another subscription or rate-limit tier may refuse the model or the context size the session
+  is using.
+- **`quota-swap` and `quota-exhausted` name the folder** (`configDir`) in the journal.
+
+### Added
+
+- **Mid-turn swap probe** (`docs/briefing/scripts/midturn-swap-probe/`): a badge rewritten in
+  place is used by the very next request, inside a turn too (2026-12-06, Claude Code 2.1.332).
+
 ## [0.5.1] — 2026-12-03
 
 ### Upgrade notes

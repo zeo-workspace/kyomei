@@ -8,8 +8,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/observability"
+	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/strategy"
+	"github.com/lucascouts/kyomei/internal/vault"
 )
 
 // SwapResult is one policy directory's part of an AutoSwap run.
@@ -53,14 +56,7 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	}
 	now := k.Renewal.Now()
 
-	candidates := make([]strategy.Candidate, 0, len(state.Accounts))
-	for _, a := range state.Accounts {
-		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil}
-		if usage, ok := cache.Of(a.Number); ok {
-			c.Reading = usage.Reading
-		}
-		candidates = append(candidates, c)
-	}
+	candidates := candidatesOf(state, cache)
 	deliveredTo := map[string]int{}
 	for _, d := range state.Deliveries {
 		deliveredTo[d.ConfigDir] = d.Account
@@ -93,7 +89,9 @@ func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy
 	result := SwapResult{
 		ConfigDir: dir, From: current, Reason: d.Reason, Window: d.Window, Percent: d.Percent, Exhausted: d.Exhausted,
 	}
-	attrs := []slog.Attr{slog.String("window", d.Window), slog.Float64("percent", d.Percent)}
+	// configDir: the journal has to say which folder moved, with twelve of
+	// them under one policy (2026-12-06).
+	attrs := []slog.Attr{slog.String("configDir", dir), slog.String("window", d.Window), slog.Float64("percent", d.Percent)}
 	switch {
 	case d.Swap:
 		result.To = d.To
@@ -113,6 +111,105 @@ func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy
 	}
 
 	return result
+}
+
+// candidatesOf is every vault account as the strategy sees it.
+func candidatesOf(state *vault.State, cache *quota.Cache) []strategy.Candidate {
+	candidates := make([]strategy.Candidate, 0, len(state.Accounts))
+	for _, a := range state.Accounts {
+		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil}
+		if plan := credential.ReadPlan(a.OAuth); plan != (credential.Plan{}) {
+			c.Plan = plan.Subscription + "/" + plan.Tier
+		}
+		if usage, ok := cache.Of(a.Number); ok {
+			c.Reading = usage.Reading
+		}
+		candidates = append(candidates, c)
+	}
+
+	return candidates
+}
+
+// DeliverChoice is Deliver for a caller that names the account a directory
+// should have -- `kyomei deliver`, which an agent start runs with the
+// settings' account -- rather than the one a decision already picked. When
+// the directory has a policy the delivery is decided by strategy.Choose: an
+// asked account that is over the directory's threshold is not written; the
+// directory keeps the account a swap gave it, or moves to the one with the
+// most room. Delivered then names both and why.
+//
+// Without a policy, a quota store, or a fresh reading of the asked account,
+// it is Deliver: nothing is known that could redirect it.
+func (k *Keyring) DeliverChoice(ctx context.Context, ref, configDir string) (Delivered, error) {
+	dir, err := cleanDir(configDir)
+	if err != nil {
+		return Delivered{}, err
+	}
+	asked, current, choice, entry, ok := k.choose(ref, dir)
+	if !ok || choice.Account == asked {
+		return k.Deliver(ctx, ref, configDir)
+	}
+	delivered, err := k.Deliver(ctx, strconv.Itoa(choice.Account), configDir)
+	if err != nil {
+		return delivered, err
+	}
+	delivered.Requested = asked
+	delivered.Redirect = &Redirect{Reason: choice.Reason, Window: choice.Window, Percent: choice.Percent}
+	k.emit(ctx, observability.EventQuotaSwap, asked,
+		slog.String("configDir", dir), slog.String("window", choice.Window), slog.Float64("percent", choice.Percent),
+		slog.Int("to", choice.Account), slog.String("outcome", choice.Reason+"-at-delivery"))
+	if choice.Account == current {
+		return delivered, nil // kept: no swap happened, so the cooldown's clock stays
+	}
+	now := k.Renewal.Now()
+	err = k.Policies.Update(ctx, func(f *strategy.PolicyFile) error {
+		if _, still := f.Dirs[dir]; still {
+			entry.LastSwapAt, entry.LastSwapTo = now, choice.Account
+			entry.ExhaustedAt, entry.ExhaustedWindow = zeroTime, ""
+			f.Dirs[dir] = entry
+		}
+
+		return nil
+	})
+
+	return delivered, err
+}
+
+// choose reads what strategy.Choose needs for a delivery of ref into dir. ok
+// is false when the delivery cannot be decided: no policy for dir, no stores,
+// an account that does not resolve (Deliver reports that), or a read error.
+func (k *Keyring) choose(ref, dir string) (asked, current int, choice strategy.Choice, entry strategy.DirPolicy, ok bool) {
+	if k.Policies == nil || k.QuotaStore == nil {
+		return 0, 0, strategy.Choice{}, entry, false
+	}
+	policies, err := k.Policies.Read()
+	if err != nil {
+		return 0, 0, strategy.Choice{}, entry, false
+	}
+	entry, has := policies.Dirs[dir]
+	if !has {
+		return 0, 0, strategy.Choice{}, entry, false
+	}
+	state, err := k.Store.Read()
+	if err != nil {
+		return 0, 0, strategy.Choice{}, entry, false
+	}
+	account, err := state.Resolve(ref)
+	if err != nil {
+		return 0, 0, strategy.Choice{}, entry, false
+	}
+	cache, err := k.QuotaStore.Read()
+	if err != nil {
+		return 0, 0, strategy.Choice{}, entry, false
+	}
+	for _, d := range state.Deliveries {
+		if d.ConfigDir == dir {
+			current = d.Account
+		}
+	}
+	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache), k.Renewal.Now())
+
+	return account.Number, current, choice, entry, true
 }
 
 // recordSwaps writes what the runs changed: a swap's time and target, and the
