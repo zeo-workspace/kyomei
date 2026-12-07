@@ -62,6 +62,9 @@ const usage = `usage: kyomei <command> [flags]
                                              remove DIR's policy; list every policy
   tick [--json]                              the timer's run: redeliver, read the due accounts' usage, swap
   add [--alias NAME] [--email ADDR]          log in to an account (browser), store it
+  add --setup-token [--token-file F] [--alias NAME]
+                                             store a one-year token from claude setup-token
+                                             (never renewed, usage unread; read from F, - or the terminal)
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
   deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed)
                                              under DIR's policy, an account at its limit is not written:

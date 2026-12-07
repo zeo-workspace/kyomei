@@ -203,6 +203,7 @@ func (a *app) tick(ctx context.Context, args []string) error {
 		return err
 	}
 	result, err := a.keyring.Tick(ctx)
+	a.noticeExpiringSetupTokens(ctx)
 	if *asJSON {
 		if werr := writeJSON(a.stdout, result); werr != nil {
 			return werr

@@ -63,6 +63,12 @@ type Account struct {
 	// one of the two may renew: this one stops (ErrExported) until a restore
 	// brings the account back or `kyomei reactivate` says the other is gone.
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
+
+	// LongLived marks a slot added from a `claude setup-token` (ROADMAP 3.13): an access token
+	// valid for a year, with no refresh token. It is delivered like any badge but never renewed,
+	// its usage is never read (the usage endpoint refuses its inference-only scope), and its
+	// expiry is kyomei's own count from the day it was added.
+	LongLived bool `json:"longLived,omitempty"`
 }
 
 // Delivery is a configuration directory that received an account's badge and

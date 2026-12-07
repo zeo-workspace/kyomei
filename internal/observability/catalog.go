@@ -51,6 +51,10 @@ const (
 	// warning that no account had the room.
 	EventQuotaSwap      Event = "quota-swap"
 	EventQuotaExhausted Event = "quota-exhausted"
+
+	// Added with the one-year token (2026-12-07): a long-lived account bypasses the renewal
+	// that every other account's history is made of, so its arrival must leave a trace.
+	EventSetupTokenAdded Event = "setup-token-added"
 )
 
 // ---------------------------------------------------------------------------
@@ -197,6 +201,7 @@ var eventDescriptors = map[Event]Descriptor{
 	EventMemberRevoked:       {slog.LevelInfo, "the operator removed a member; its next request is refused"},
 	EventQuotaSwap:           {slog.LevelInfo, "a config dir moved to another account because its own reached the dir's threshold"},
 	EventQuotaExhausted:      {slog.LevelWarn, "a config dir is over its threshold and no account in its pool has the room"},
+	EventSetupTokenAdded:     {slog.LevelInfo, "a long-lived setup token was stored as an account that will never renew"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

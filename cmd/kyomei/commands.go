@@ -55,6 +55,9 @@ type accountView struct {
 	// from an access-only export: usable until it expires, never renewed.
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
 	AccessOnly bool       `json:"accessOnly"`
+	// LongLived (0.7.0) marks a slot added from a `claude setup-token`: access only, never
+	// renewed, usage never read, expiresAt counted from the day it was added.
+	LongLived bool `json:"longLived"`
 
 	// Plan and Usage (0.5.0) come from the credential and kyomei's quota
 	// cache; both optional, so a surface written for 0.4.0 still parses.
@@ -125,6 +128,8 @@ func (a *app) list(args []string) error {
 		switch {
 		case v.PoolStatus == "exported":
 			status = "exported"
+		case v.LongLived && v.ExpiresAt != nil:
+			status += " (setup token, until " + v.ExpiresAt.Format("2006-01-02") + ")"
 		case v.AccessOnly:
 			status += " (access only)"
 		}
@@ -139,7 +144,7 @@ func (a *app) describe(state *vault.State, acct vault.Account) accountView {
 		Number: acct.Number, Alias: acct.Alias, Email: acct.Email, PoolStatus: "eligible", Deliveries: []string{},
 		NeedsLogin: acct.Quarantined, QuarantinedAt: acct.QuarantinedAt, LastRenewedAt: acct.LastRenewedAt,
 		LastRenewError: acct.LastRenewError, ConsecutiveFailures: acct.ConsecutiveFailures, NotifiedAt: acct.NotifiedAt,
-		ExportedAt: acct.ExportedAt, AccessOnly: !acct.HasRefreshToken(),
+		ExportedAt: acct.ExportedAt, AccessOnly: !acct.HasRefreshToken(), LongLived: acct.LongLived,
 	}
 	for _, d := range state.Deliveries {
 		if d.Account == acct.Number {
@@ -180,8 +185,16 @@ func (a *app) add(ctx context.Context, args []string) error {
 	fs := newFlags("add")
 	alias := fs.String("alias", "", "a name to refer to the account by")
 	email := fs.String("email", "", "pre-fill the login page's e-mail")
+	setupToken := fs.Bool("setup-token", false, "store a one-year token from `claude setup-token` instead of logging in")
+	tokenFile := fs.String("token-file", "", "with --setup-token: read the token from FILE (- for stdin) instead of the terminal")
 	if err := parse(fs, args, 0); err != nil {
 		return err
+	}
+	if *setupToken {
+		return a.addSetupToken(ctx, *tokenFile, *alias)
+	}
+	if *tokenFile != "" {
+		return usageError{"--token-file goes with --setup-token"}
 	}
 
 	claude := a.getenv("KYOMEI_CLAUDE")
@@ -380,6 +393,11 @@ func (a *app) renew(ctx context.Context, args []string) error {
 	}
 	if ref == "" {
 		return usageError{"renew needs REF"}
+	}
+	if state, err := a.store.Read(); err == nil {
+		if held, err := state.Resolve(ref); err == nil && held.LongLived {
+			return fmt.Errorf("account %d is a setup token: it cannot be renewed, only replaced (claude setup-token, then kyomei add --setup-token)", held.Number)
+		}
 	}
 	// A minimum life longer than any token forces the renewal.
 	account, err := a.keyring.Renewal.EnsureFresh(ctx, ref, 24*time.Hour)

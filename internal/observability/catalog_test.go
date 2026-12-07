@@ -74,6 +74,9 @@ var laterEvents = []Event{
 	// "nowhere to go" must leave a trace.
 	"quota-swap",
 	"quota-exhausted",
+	// 2026-12-07: the one-year token (ROADMAP 3.13) is an account with no renewal history;
+	// the day it was added is the only record of where its year started.
+	"setup-token-added",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

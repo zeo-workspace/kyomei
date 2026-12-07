@@ -1238,7 +1238,7 @@ new decision, recorded there.
 | 3.7–3.9 | `team-invitation-and-revocation` | ◐ `join` with an operator-compared pairing code, `team approve/assign/revoke [--rotate]` (2026-12-02) · owed: the revocation drill on real accounts |
 | 3.10, 3.11 | `badge-distribution-and-session-visibility` | ◐ 3.10: badges sealed per member, `pull --watch` long-poll (2026-12-02) · owed: 3.11 who uses what |
 | 3.12 | `signed-release-fail-closed` | — |
-| 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ◐ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · owed: 3.13 |
+| 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ✅ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · 3.13 as `add --setup-token` (2026-12-07): a long-lived account, never renewed, usage unread, warned in its last month |
 | 4.1, 4.2 | `ban-detection-and-session-warning` | — |
 | 4.3–4.5 | `usage-reporting-and-limits` | — · 4.4 ✗ dropped (no per-token cost on a subscription) |
 | 4.6 | `daemon-hardening` | — |

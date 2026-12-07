@@ -114,9 +114,21 @@ func (a *app) noticeOne(ctx context.Context, number int) {
 }
 
 // noticeReason says why account needs the operator, or "" when it does not.
+// setupTokenNoticeBelow is when a long-lived account's expiry becomes the operator's business: a
+// month leaves time to mint and add a new token without a day's gap.
+const setupTokenNoticeBelow = 30 * 24 * time.Hour
+
 func (a *app) noticeReason(account vault.Account) string {
 	if account.Quarantined {
 		return platform.ReasonRefused
+	}
+	if account.LongLived {
+		left, err := a.keyring.Renewal.Remaining(account.OAuth)
+		if err == nil && left < setupTokenNoticeBelow {
+			return platform.ReasonSetupTokenExpiring
+		}
+
+		return ""
 	}
 	if account.ConsecutiveFailures == 0 {
 		return ""
@@ -127,6 +139,23 @@ func (a *app) noticeReason(account vault.Account) string {
 	}
 
 	return ""
+}
+
+// noticeExpiringSetupTokens tells the desktop about every long-lived account in its last month,
+// once a day each (noticeOne keeps the count). The timer calls it: nothing else would.
+func (a *app) noticeExpiringSetupTokens(ctx context.Context) {
+	if _, silent := a.notifier.(silentNotifier); silent {
+		return
+	}
+	state, err := a.store.Read()
+	if err != nil {
+		return
+	}
+	for _, account := range state.Accounts {
+		if account.LongLived {
+			a.noticeOne(ctx, account.Number)
+		}
+	}
 }
 
 // failedRenewals collects the failed renewals in err, one per account,

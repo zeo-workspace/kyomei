@@ -59,6 +59,10 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 			p.Skipped = "quarantined"
 		case account.ExportedAt != nil:
 			p.Skipped = "exported"
+		case account.LongLived:
+			// A setup token's scope is inference only: the usage endpoint refuses it (probe
+			// of 2026-12-06), and a refused read every interval would only cost a 429.
+			p.Skipped = "long-lived"
 		case seen && usage.LastError == "http-429" && now.Before(usage.NextReadAt):
 			p.Skipped = "backing-off"
 		case !force && inUse[account.Number] && !cache.DueInUse(account.Number, now):

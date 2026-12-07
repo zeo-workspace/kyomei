@@ -15,6 +15,17 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Added
+
+- **A one-year setup token as an account** (ROADMAP 3.13): `kyomei add --setup-token` stores a
+  token minted by `claude setup-token` -- read from `--token-file F`, `-` for stdin, or the
+  terminal with echo off, never from an argument -- and prints what it costs. It is delivered
+  like any badge and swaps in place (probe of 2026-12-06), but it is never renewed (`renew`
+  refuses it), its usage is never read (the usage endpoint refuses its inference-only scope), so
+  the automatic swap never picks it, and its expiry is counted from the day it was added. The
+  timer warns once a day in its last 30 days. `list --json` gains `longLived`; the journal gains
+  `setup-token-added`.
+
 ## [0.6.0] — 2026-12-06
 
 ### Upgrade notes

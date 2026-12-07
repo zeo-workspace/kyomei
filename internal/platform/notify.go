@@ -19,6 +19,9 @@ const (
 	// ReasonRenewalFailing: renewals keep failing for a reason that may pass
 	// and the access token has under half an hour left.
 	ReasonRenewalFailing = "renewal_failing"
+	// ReasonSetupTokenExpiring: a long-lived setup token (ROADMAP 3.13) is in its last month. It
+	// cannot be renewed, only replaced by a new one.
+	ReasonSetupTokenExpiring = "setup_token_expiring"
 )
 
 // traySocketName is zeo-systray's datagram socket under $XDG_RUNTIME_DIR
@@ -140,6 +143,10 @@ func noticeText(notice LoginNotice) (string, string) {
 	name := fmt.Sprintf("Claude account %d", notice.Account)
 	if alias := safeAlias(notice.Alias); alias != nil {
 		name += " (" + *alias + ")"
+	}
+	if notice.Reason == ReasonSetupTokenExpiring {
+		return name + " expires soon",
+			"Its one-year setup token ends within 30 days and cannot be renewed. Mint a new one with claude setup-token and add it with: kyomei add --setup-token"
 	}
 	if notice.Reason == ReasonRenewalFailing {
 		return name + " cannot renew",
