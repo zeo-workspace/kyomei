@@ -15,6 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-07
+
 ### Added
 
 - **A one-year setup token as an account** (ROADMAP 3.13): `kyomei add --setup-token` stores a
