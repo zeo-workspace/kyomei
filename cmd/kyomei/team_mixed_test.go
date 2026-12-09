@@ -101,12 +101,14 @@ func TestAMixedFolderMovesBetweenTheTeamAndTheMembersOwnAccount(t *testing.T) {
 	// 13:10 -- the team's account reaches 91 %; the member's own is at 12 %.
 	usage(91, 12)
 	waitFor(t, "the folder to move to the member's own account", func() bool { return holds(r.jail, ownToken) })
-	if got := r.mixed(t); got[r.jail] != 2 {
-		t.Errorf("mixed after the move to the member's own = %v, want own account 2", got)
-	}
-	if state, _ := r.store.Read(); len(state.Deliveries) != 1 || state.Deliveries[0].ConfigDir != r.jail || state.Deliveries[0].Account != 2 {
-		t.Errorf("the member's vault does not keep the folder on its own account: %+v", state.Deliveries)
-	}
+	// The badge lands first; the delivery record and the folder's state a
+	// moment later.
+	waitFor(t, "the member's vault and folder state to record own account 2", func() bool {
+		state, err := r.store.Read()
+
+		return err == nil && r.mixed(t)[r.jail] == 2 && len(state.Deliveries) == 1 &&
+			state.Deliveries[0].ConfigDir == r.jail && state.Deliveries[0].Account == 2
+	})
 	// On the member's own account the team must leave the folder alone, a
 	// renewal on the coordinator included.
 	r.renewOnCoordinator(t, "n")
@@ -127,12 +129,11 @@ func TestAMixedFolderMovesBetweenTheTeamAndTheMembersOwnAccount(t *testing.T) {
 	}
 	usage(5, 95)
 	waitFor(t, "the folder to move back to the team", func() bool { return holds(r.jail, cliToken("sk-ant-oat01-", "n")) })
-	if got := r.mixed(t); got[r.jail] != 0 {
-		t.Errorf("mixed after the move back = %v, want the folder on the team", got)
-	}
-	if state, _ := r.store.Read(); len(state.Deliveries) != 0 {
-		t.Errorf("the member's own delivery outlived the move back to the team: %+v", state.Deliveries)
-	}
+	waitFor(t, "the folder to be back on the team with no delivery of the member's own", func() bool {
+		state, err := r.store.Read()
+
+		return err == nil && r.mixed(t)[r.jail] == 0 && len(state.Deliveries) == 0
+	})
 }
 
 func TestMixingIsRefusedWhereItCannotWork(t *testing.T) {

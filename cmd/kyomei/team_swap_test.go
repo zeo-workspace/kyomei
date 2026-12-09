@@ -80,9 +80,8 @@ func TestATeamFolderSwapsToAnotherAssignedAccount(t *testing.T) {
 	}
 	setUsage(91, 12)
 	waitFor(t, "the folder to move to account 2", func() bool { return holds(r.jail, cliToken("sk-ant-oat01-", "b")) })
-	if got := r.folders(t); got[r.jail] != 2 {
-		t.Errorf("the folder map after the swap = %v, want account 2", got)
-	}
+	// The badge is written first and the folder map a moment later.
+	waitFor(t, "the folder map to name account 2", func() bool { return r.folders(t)[r.jail] == 2 })
 	cancel()
 	<-done
 	if !strings.Contains(watchErr.String(), `"window":"five_hour"`) {

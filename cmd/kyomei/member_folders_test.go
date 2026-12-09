@@ -43,7 +43,8 @@ func holds(dir, token string) bool {
 
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// Generous: a build sandbox runs these several times slower than a desk.
+	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if ok() {
 			return
@@ -144,14 +145,17 @@ func TestAManualCommandMovesAFolderBetweenTheTeamAndTheMember(t *testing.T) {
 	ours, _ := os.ReadFile(filepath.Join(r.jail, ".credentials.json"))
 
 	// The watch has nothing registered now; a renewal must leave the folder alone.
-	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	other := filepath.Join(filepath.Dir(r.jail), "other")
 	r.cli(context.Background(), "pull", "--config-dir", other)
 	done := make(chan struct{})
 	go func() { defer close(done); r.cli(ctx, "pull", "--watch") }()
 	fresh := r.renewOnCoordinator(t, "n")
+	// The watch is stopped once it has demonstrably served a pass, not after
+	// a fixed time a slow machine may not make.
 	waitFor(t, "the still-registered folder to follow the renewal", func() bool { return holds(other, fresh) })
+	cancel()
 	<-done
 	if after, _ := os.ReadFile(filepath.Join(r.jail, ".credentials.json")); !bytes.Equal(ours, after) {
 		t.Error("the team's watch wrote a folder the member had taken back")
