@@ -15,8 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The first step of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md` §9, "M0"). **The
-coordinator and every member move to this release together**: it raises the wire's minimum
+The first two steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0" and
+§2 "M1"). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -49,6 +49,18 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   `block`) held for as long as some approved member receives an account, visible with its reason
   in `systemd-inhibit --list`, and released when nobody does. `--inhibit-sleep=false` opts out.
   It also warns at start when linger is off (`loginctl enable-linger`).
+
+- **A member's secrets live in the desktop keyring** (proposal M1). `join` puts the machine's two
+  private keys and its Cloudflare Access secret in one Secret Service item (`service=kyomei
+  kind=member member=<id>`; gnome-keyring, KWallet's ksecretd and oo7 answer the same API), reads
+  it back before trusting it, and leaves `member.json` with only what is not secret. A
+  `member.json` written by 0.7.0 is moved on the first run, the fields leaving the file only
+  after the keyring returned them unchanged. kyomei never raises an unlock prompt: a locked
+  keyring is exit 3 for a one-shot `pull`, and `pull --watch` waits for it, since a service
+  starts before its user has unlocked anything. On a machine with no keyring `join` refuses
+  before contacting the coordinator unless `--store-file` is given, which keeps the 0600 file and
+  says so on every run; a 0.7.0 file on such a machine keeps working and says why.
+  New dependency: `github.com/godbus/dbus/v5` (the standard library has no D-Bus).
 
 ### Changed
 

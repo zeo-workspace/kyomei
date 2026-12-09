@@ -151,6 +151,12 @@ renewal on the coordinator -- a renewal revokes every earlier access token, so t
 members working through it. A member refuses a coordinator answering with an older epoch than it
 has seen. Revoked or never approved: exit 3.
 
+A member machine keeps its two private keys and its Access secret in the desktop keyring (the
+Secret Service: gnome-keyring, KWallet, oo7), not in `member.json`; a file from 0.7.0 is moved on
+the first run. kyomei never pops an unlock prompt: with the keyring locked a `pull` exits 3 and
+`pull --watch` waits. On a machine with no keyring, `join --store-file` keeps the keys in
+`member.json` (0600) and every run says so.
+
 Both sides state a protocol number and refuse a peer below their minimum, so a release that fixes
 something on the wire retires every older peer at once: the coordinator and the members upgrade
 together, and whoever is behind is told which release to install (exit 3).

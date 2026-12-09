@@ -60,6 +60,20 @@ secret:     JSON {signSeed, encKey, accessSecret}
 
 Not in scope: encrypting with a key file beside the data. It turns one readable file into two.
 
+**Implemented 2026-12-09**, unreleased, with `godbus`. What the code settled:
+
+- A locked keyring is exit **3** (blocked) for a one-shot `pull`, not 2: in this CLI 2 means
+  "nothing to do" and must not look red, 3 must.
+- kyomei **never raises an unlock prompt**. Its callers are a timer and a service as often as a
+  terminal, and a prompt nobody sees is a hang. Locked is reported; the watch waits.
+- The session with the keyring is `plain`: the secret crosses the user's own session bus
+  unencrypted. That bus is a local socket only the user opens -- the boundary the keyring's own
+  unlock relies on -- so the Diffie-Hellman variant was left out.
+- `join` asks the keyring whether it exists **before** contacting the coordinator, so a refused
+  join leaves no request waiting there; and every store is read back before it counts.
+- Measured on KWallet's ksecretd (Plasma 6): the client against the real service, and a join,
+  approve and pull with the built binaries. gnome-keyring and oo7 were not measured.
+
 ## 3. M2 — the invite: one string, one spoken code
 
 **Leader:** `kyomei team invite NAME --accounts REF[,REF] [--valid 24h] [--confirm]`

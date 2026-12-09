@@ -42,7 +42,7 @@ func seededVault(t *testing.T) *vault.Store {
 
 func runCLI(args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), args, &stdout, &stderr)
+	code := runWith(context.Background(), args, &stdout, &stderr, deps{secrets: testSecrets})
 
 	return code, stdout.String(), stderr.String()
 }

@@ -221,7 +221,7 @@ func identityEmail(t *testing.T, path string) string {
 
 func runCLIWith(ctx context.Context, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := run(ctx, args, &stdout, &stderr)
+	code := runWith(ctx, args, &stdout, &stderr, deps{secrets: testSecrets})
 
 	return code, stdout.String(), stderr.String()
 }

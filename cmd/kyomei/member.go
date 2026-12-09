@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,26 +20,6 @@ import (
 // this member has already seen: a superseded coordinator (I-10 fencing).
 var errStaleEpoch = errors.New("the coordinator answered with an older epoch than one already seen; it may be a superseded coordinator")
 
-// memberState is the member machine's file (platform.Paths.MemberFile, 0600).
-// It holds the private keys and the Access secret, so it never leaves the
-// machine and is never printed.
-type memberState struct {
-	URL          string `json:"url"`
-	MemberID     string `json:"memberId"`
-	Name         string `json:"name"`
-	Code         string `json:"code"`
-	SignSeed     []byte `json:"signSeed"`
-	EncKey       []byte `json:"encKey"`
-	AccessID     string `json:"accessId,omitempty"`
-	AccessSecret string `json:"accessSecret,omitempty"`
-	// HighestEpoch is the fencing memory: a badge from a lower epoch is
-	// refused.
-	HighestEpoch uint64 `json:"highestEpoch"`
-	// Account is the account last pulled with --account, so a plain `pull`
-	// keeps serving it.
-	Account int `json:"account,omitempty"`
-}
-
 func (a *app) join(ctx context.Context, args []string) error {
 	url, rest := splitRef(args)
 	flags := newFlags("join")
@@ -50,6 +27,7 @@ func (a *app) join(ctx context.Context, args []string) error {
 	accessID := flags.String("access-id", "", "Cloudflare Access service token id, if the coordinator is behind Access")
 	accessSecretFile := flags.String("access-secret-file", "", "file holding the Access service token secret (- for stdin)")
 	force := flags.Bool("force", false, "replace this machine's existing membership")
+	storeInFile := flags.Bool("store-file", false, "keep this member's keys in member.json (0600) instead of the keyring; for a machine without one")
 	if err := parse(flags, rest, 0); err != nil {
 		return err
 	}
@@ -62,6 +40,15 @@ func (a *app) join(ctx context.Context, args []string) error {
 	if _, err := os.Lstat(a.paths.MemberFile); err == nil && !*force {
 		return fmt.Errorf("this machine already joined a coordinator (%s); --force replaces it", a.paths.MemberFile)
 	}
+
+	if !*storeInFile {
+		// Asked before the coordinator hears of this machine: a join it
+		// could not keep would leave a request waiting there for nothing.
+		if _, err := a.secrets.Get(ctx, memberSecretAttrs("availability-probe")); errors.Is(err, platform.ErrNoSecretService) {
+			return fmt.Errorf("%w; pass --store-file to keep this member's keys in %s (0600) instead", err, a.paths.MemberFile)
+		}
+	}
+	previous := a.previousMemberID()
 
 	client, err := mesh.NewClient(url)
 	if err != nil {
@@ -92,8 +79,17 @@ func (a *app) join(ctx context.Context, args []string) error {
 		return errors.New("the coordinator's code does not match this machine's keys; something between them altered the request")
 	}
 	state.MemberID, state.Code = joined.MemberID, joined.Code
+	if *storeInFile {
+		state.Store = storeFile
+	} else if err := a.storeMemberSecrets(ctx, state); err != nil {
+		return fmt.Errorf("the coordinator recorded a join request this machine could not keep (it expires in 15 minutes); fix this and join again: %w", err)
+	}
 	if err := a.saveMember(state); err != nil {
 		return err
+	}
+	if previous != "" && previous != state.MemberID {
+		// --force replaced a membership: its keys open nothing any more.
+		_ = a.secrets.Delete(ctx, memberSecretAttrs(previous))
 	}
 	fmt.Fprintf(a.stderr, "kyomei: read this code to the operator, who approves it with `kyomei team approve %s`;\n", joined.Code)
 	fmt.Fprintf(a.stderr, "kyomei: it expires in 15 minutes. Then run `kyomei pull --watch`.\n")
@@ -120,7 +116,16 @@ func (a *app) pull(ctx context.Context, args []string) error {
 	if err := parse(flags, args, 0); err != nil {
 		return err
 	}
-	state, err := a.loadMember()
+	state, err := a.loadMember(ctx)
+	// A service starts before its user has unlocked anything: a watch waits
+	// for the keyring instead of ending red on a state that passes by itself.
+	for wait := a.keyringRetry; *watch && errors.Is(err, platform.ErrKeyringLocked); wait = min(2*wait, time.Minute) {
+		a.log.WarnContext(ctx, "the keyring is locked; waiting for it", slog.Duration("in", wait))
+		if !sleepCtx(ctx, wait) {
+			return nil
+		}
+		state, err = a.loadMember(ctx)
+	}
 	if err != nil {
 		return err
 	}
@@ -348,66 +353,4 @@ func (a *app) pullTarget(dir string) (platform.ClaudeTarget, error) {
 	}
 
 	return platform.ResolveTarget(filepath.Clean(abs), a.getenv, a.home)
-}
-
-func memberClient(state memberState) (*mesh.Client, error) {
-	client, err := mesh.NewClient(state.URL)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := mesh.LoadMemberKeys(state.SignSeed, state.EncKey)
-	if err != nil {
-		return nil, err
-	}
-	client.MemberID, client.Keys = state.MemberID, keys
-	client.AccessID, client.AccessSecret = state.AccessID, state.AccessSecret
-
-	return client, nil
-}
-
-func (a *app) loadMember() (memberState, error) {
-	raw, err := platform.ReadFileIfRegular(a.paths.MemberFile)
-	if err != nil {
-		return memberState{}, err
-	}
-	if raw == nil {
-		return memberState{}, errors.New("this machine has not joined a coordinator; run `kyomei join URL --name NAME`")
-	}
-	var state memberState
-	if err := json.Unmarshal(raw, &state); err != nil {
-		return memberState{}, fmt.Errorf("reading %s: %w", a.paths.MemberFile, err)
-	}
-
-	return state, nil
-}
-
-func (a *app) saveMember(state memberState) error {
-	if err := platform.EnsurePrivateDir(filepath.Dir(a.paths.MemberFile)); err != nil {
-		return err
-	}
-	raw, err := json.MarshalIndent(state, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	return platform.WriteFileAtomic(a.paths.MemberFile, raw, 0o600)
-}
-
-func readSecretFile(path string) (string, error) {
-	var raw []byte
-	var err error
-	if path == "-" {
-		raw, err = io.ReadAll(io.LimitReader(os.Stdin, 4096))
-	} else {
-		raw, err = os.ReadFile(path)
-	}
-	if err != nil {
-		return "", err
-	}
-	secret := string(bytes.TrimSpace(raw))
-	if secret == "" {
-		return "", errors.New("the secret is empty")
-	}
-
-	return secret, nil
 }

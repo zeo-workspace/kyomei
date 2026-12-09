@@ -94,11 +94,13 @@ team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PR
   team revoke NAME [--rotate]                remove a member; --rotate also kills the badges it holds
 
 team -- on a member machine:
-  join URL --name NAME [--access-id ID --access-secret-file F] [--force]
-                                             ask to join; prints the code to read to the operator
+  join URL --name NAME [--access-id ID --access-secret-file F] [--force] [--store-file]
+                                             ask to join; prints the code to read to the operator. This
+                                             machine's keys go to the desktop keyring; --store-file keeps
+                                             them in member.json (0600) on a machine without one
   pull [--account REF] [--config-dir DIR] [--watch] [--json]
                                              fetch this member's badge and write it (exit 3: pending, revoked,
-                                             or one side needs a newer kyomei)
+                                             a locked keyring, or one side needs a newer kyomei)
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -129,6 +131,10 @@ type deps struct {
 	sessions func() []platform.ClaudeSession
 	// backupRemote is where `kyomei backup` stores; rclone outside tests.
 	backupRemote coordinator.BackupRemote
+	// secrets is the desktop keyring; keyringRetry how long a watch first
+	// waits for a locked one (5 s outside tests).
+	secrets      platform.SecretStore
+	keyringRetry time.Duration
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -166,6 +172,7 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined), errors.Is(err, vault.ErrExported),
 		errors.Is(err, mesh.ErrPending), errors.Is(err, mesh.ErrRefused), errors.Is(err, errStaleEpoch),
 		errors.Is(err, mesh.ErrUpgradeRequired), errors.Is(err, mesh.ErrCoordinatorTooOld),
+		errors.Is(err, platform.ErrKeyringLocked),
 		errors.Is(err, coordinator.ErrHostLoginInUse):
 		fmt.Fprintln(stderr, "kyomei:", err)
 
@@ -191,6 +198,9 @@ type app struct {
 	now      func() time.Time
 	sessions func() []platform.ClaudeSession
 	backup   *coordinator.Backup
+	secrets  platform.SecretStore
+	// keyringRetry is the first wait of a `pull --watch` on a locked keyring.
+	keyringRetry time.Duration
 	// log is for the CLI's own diagnostics (a notice sent or not): JSON on
 	// stderr through the same redacting handler as the catalog events.
 	log *slog.Logger
@@ -228,6 +238,12 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		reader.Now = d.now
 		d.quota = reader
 	}
+	if d.secrets == nil {
+		d.secrets = &platform.SecretService{Getenv: os.Getenv}
+	}
+	if d.keyringRetry == 0 {
+		d.keyringRetry = 5 * time.Second
+	}
 	if d.backupRemote == nil {
 		d.backupRemote = &platform.Rclone{Command: platform.RcloneCommand(os.Getenv)}
 	}
@@ -248,8 +264,9 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		notifier: d.notifier,
 		now:      d.now,
 		sessions: d.sessions,
-		backup:   &coordinator.Backup{Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile}, Remote: d.backupRemote, Now: d.now},
-		log:      slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
+		secrets:  d.secrets, keyringRetry: d.keyringRetry,
+		backup: &coordinator.Backup{Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile}, Remote: d.backupRemote, Now: d.now},
+		log:    slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
 	}, nil
 }
 

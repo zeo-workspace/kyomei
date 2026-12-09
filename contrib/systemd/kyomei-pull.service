@@ -4,6 +4,8 @@
 # Install: copy to ~/.config/systemd/user/, then
 #   systemctl --user daemon-reload && systemctl --user enable --now kyomei-pull.service
 # Add --account REF when the operator assigned more than one account.
+# This machine's keys are in the desktop keyring; while it is locked the
+# service waits and retries, and never asks for a password itself.
 [Unit]
 Description=kyomei: keep this machine's badge from the team coordinator
 After=network-online.target
