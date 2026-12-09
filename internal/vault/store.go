@@ -34,6 +34,16 @@ type State struct {
 	// recorded by kyomeid from --public-url so that `team invite` knows it.
 	CoordinatorKey []byte `json:"coordinatorKey,omitempty"`
 	PublicURL      string `json:"publicUrl,omitempty"`
+	// Baton is the renewal lease of the coordinator serving this vault
+	// (coordinator/baton.go). It describes this machine now, so a backup does
+	// not carry it.
+	Baton *Baton `json:"baton,omitempty"`
+}
+
+// Baton is who may renew, and until when.
+type Baton struct {
+	Holder    string    `json:"holder"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // Account is one slot. OAuth is the claudeAiOauth block exactly as Claude Code

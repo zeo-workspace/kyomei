@@ -113,3 +113,23 @@ func TestLingerIsReadFromSystemdsMarker(t *testing.T) {
 		t.Errorf("with the marker: enabled=%v known=%v, want true, true", enabled, known)
 	}
 }
+
+func TestTheInstanceIDIsMadeOnceAndKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", "instance")
+	first, err := InstanceID(path)
+	if err != nil || len(first) != 32 {
+		t.Fatalf("instance id = %q, %v", first, err)
+	}
+	second, err := InstanceID(path)
+	if err != nil || second != first {
+		t.Errorf("a second read = %q, %v; want the same id", second, err)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("instance file mode %o, want 0600", info.Mode().Perm())
+	}
+	// A damaged file is not silently replaced by a new identity.
+	_ = os.WriteFile(path, []byte("short\n"), 0o600)
+	if _, err := InstanceID(path); err == nil {
+		t.Error("a damaged instance file was accepted")
+	}
+}

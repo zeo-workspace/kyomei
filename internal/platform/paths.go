@@ -32,6 +32,10 @@ type Paths struct {
 	// are kept (`kyomei backup`). Outside the vault for the policy file's
 	// reason.
 	BackupFile string
+
+	// InstanceFile holds this machine's identity as a coordinator
+	// (InstanceID). State, not data: it must not be copied with the vault.
+	InstanceFile string
 }
 
 // DefaultPaths resolves the XDG locations from getenv, which is os.Getenv in
@@ -58,12 +62,13 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 
 	paths := Paths{
-		VaultFile:  filepath.Join(dataHome, "kyomei", "vault.json"),
-		KeyFile:    filepath.Join(configHome, "kyomei", "vault.key"),
-		MemberFile: filepath.Join(configHome, "kyomei", "member.json"),
-		QuotaFile:  filepath.Join(stateHome, "kyomei", "quota.json"),
-		PolicyFile: filepath.Join(dataHome, "kyomei", "policy.json"),
-		BackupFile: filepath.Join(dataHome, "kyomei", "backup.json"),
+		VaultFile:    filepath.Join(dataHome, "kyomei", "vault.json"),
+		KeyFile:      filepath.Join(configHome, "kyomei", "vault.key"),
+		MemberFile:   filepath.Join(configHome, "kyomei", "member.json"),
+		QuotaFile:    filepath.Join(stateHome, "kyomei", "quota.json"),
+		PolicyFile:   filepath.Join(dataHome, "kyomei", "policy.json"),
+		BackupFile:   filepath.Join(dataHome, "kyomei", "backup.json"),
+		InstanceFile: filepath.Join(stateHome, "kyomei", "instance"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v

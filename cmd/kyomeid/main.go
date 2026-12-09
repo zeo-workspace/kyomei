@@ -10,7 +10,8 @@
 //	kyomeid                 prints the version, like every kyomei binary
 //
 // Exit codes follow the CLI's: 0 on a clean stop, 1 on an error, 3 when the
-// startup guard finds another coordinator already answering at --public-url.
+// startup guard finds another coordinator already answering at --public-url,
+// when another machine holds the renewal baton, or when this one lost it.
 package main
 
 import (
@@ -121,12 +122,31 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	defer func() { _ = listener.Close() }()
 
 	server.PublicURL = *publicURL
+	// The lease outlives two renewal checks, so one missed refresh is not
+	// the end of it; never shorter than the default.
+	server.LeaseFor = max(coordinator.DefaultLease, 2**checkEvery)
 	epoch, err := server.TakeRole(ctx)
+	if errors.Is(err, coordinator.ErrBatonHeld) {
+		// Another machine serves this vault's accounts and its lease has not
+		// run out. Restarting changes nothing until it does.
+		log.Warn("not taking the coordinator role", slog.String("error", err.Error()))
+
+		return exitBlocked
+	}
 	if err != nil {
 		log.Error("taking the coordinator role", slog.String("error", err.Error()))
 
 		return exitError
 	}
+	defer func() {
+		release, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		// A clean stop gives the baton back, so whoever starts next need not
+		// wait for the lease.
+		if err := server.ReleaseBaton(release); err != nil {
+			log.Warn("giving the baton back", slog.String("error", err.Error()))
+		}
+	}()
 
 	httpServer := &http.Server{
 		Addr:              *listen,
@@ -149,11 +169,16 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()
 
+	lostBaton := false
 	select {
 	case err := <-served:
 		log.Error("serving stopped", slog.String("error", err.Error()))
 
 		return exitError
+	case <-server.Lost():
+		// Another coordinator took the baton. Serving on would hand members
+		// an epoch they already refuse; 3 keeps the unit red until someone looks.
+		lostBaton = true
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -162,6 +187,9 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 		log.Warn("shutting down", slog.String("error", err.Error()))
 	}
 	log.Info("stopped")
+	if lostBaton {
+		return exitBlocked
+	}
 
 	return exitOK
 }
@@ -191,7 +219,13 @@ func build(stderr io.Writer, level slog.Level, log *slog.Logger) (*coordinator.S
 	renewer := refresh.NewHTTPRenewer()
 	renewal := &refresh.Renewal{Store: store, Renewer: renewer, Events: events, Now: time.Now}
 
+	holder, err := platform.InstanceID(paths.InstanceFile)
+	if err != nil {
+		return nil, err
+	}
+
 	return &coordinator.Server{
+		Holder: holder,
 		Keyring: &coordinator.Keyring{
 			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
 			// The members' swaps are decided on this machine's usage

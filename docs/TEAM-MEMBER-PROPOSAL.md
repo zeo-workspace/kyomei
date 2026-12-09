@@ -323,6 +323,29 @@ Exactly one process renews at a time: the holder of the **baton**, a lease with 
 free baton advances the epoch, and every peer refuses a lower one (the fencing that exists since
 0.4.0). Today's coordinator is this mechanism with one possible holder.
 
+**A1 implemented 2026-12-09**, unreleased: the baton inside today's coordinator. What the code
+settled:
+
+- The baton is an interface (`Take`, `Refresh`, `Release`) with one implementation, in the
+  machine's own vault beside the epoch. A2 adds the second, behind the same three calls.
+- **Taking the baton is what advances the epoch**; `TakeRole` no longer does it on its own. A
+  coordinator that cannot take it never serves, under any epoch.
+- The lease is two renewal checks long (2 min at the default `--check-every 1m`), so one missed
+  refresh is not the end of it. Renewing stops a quarter of the lease before its end, 30 s at
+  most: the time a renewal already started may take to land.
+- "Stops renewing" covers both paths: the timer, and a member's request -- which hands out an
+  account as stored while its token is still worth handing out, and answers `not-renewing` for
+  one that would need a renewal.
+- The holder's name is a random id in a file of its own, under the state directory. Not in the
+  vault: a vault restored elsewhere must be another holder, and waits for the lease. A crash and
+  restart is the same holder and takes its baton back at once; a clean stop releases it.
+- A holder that finds the baton taken exits 3 and stays down: serving on would offer members an
+  epoch they already refuse.
+- Measured with the built binary on a scratch vault: a second coordinator refused while the
+  first holds the baton, the first back after `kill -9` under the next epoch, and the second in at
+  once after the first stopped cleanly. The gate -- no renewal with 20 s of lease left and no way
+  to refresh -- is a test with an injected fault.
+
 ### 10.2 The arbiter: a Worker with no secrets
 
 Members sit behind NAT and cannot find each other; `kyomei.zeoeditor.dev` points at one machine's

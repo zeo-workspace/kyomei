@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,6 +42,13 @@ type Server struct {
 	Sleep SleepGuard
 	// Backup, when set, runs after each renewal check.
 	Backup *Backup
+	// Baton is where the renewal lease lives; nil is this machine's vault.
+	// Holder names this coordinator to it -- stable across restarts, so a
+	// restarted coordinator takes its own baton back -- and LeaseFor is how
+	// long a lease lasts unrefreshed (DefaultLease when zero).
+	Baton    Baton
+	Holder   string
+	LeaseFor time.Duration
 	// PublicURL is the address members use, when kyomeid was told it; it is
 	// recorded in the vault at TakeRole for `team invite` to put in an invite.
 	PublicURL string
@@ -50,6 +58,12 @@ type Server struct {
 	sleepNote string
 	// backupNote is backUp's last logged failure, under the same rule.
 	backupNote string
+	// lease is the baton as this process holds it; nil before TakeRole and
+	// after the baton was lost. lost is closed when that happens.
+	lease     atomic.Pointer[Lease]
+	lost      chan struct{}
+	lostOnce  sync.Once
+	batonNote string
 	// betweenSealAndVersion is a test's way into the one moment of a badges
 	// answer -- between reading the version and sealing -- where another
 	// process may renew an account.
@@ -66,11 +80,23 @@ const maxJoinBody = 16 << 10
 // TakeRole makes this process the coordinator: it increments the vault's
 // epoch and serves badges under the new one (I-10, 02-arquitetura §4.2 step 1).
 func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
-	var epoch uint64
+	if s.Baton == nil {
+		s.Baton = &VaultBaton{Store: s.Keyring.Store}
+	}
+	if s.Holder == "" {
+		s.Holder = "local"
+	}
+	if s.lost == nil {
+		s.lost = make(chan struct{})
+	}
+	// Taking the baton is what advances the epoch: a coordinator that cannot
+	// take it serves nobody, under any epoch.
+	lease, err := s.Baton.Take(ctx, s.Holder, s.leaseFor(), s.Now())
+	if err != nil {
+		return 0, err
+	}
 	var key ed25519.PrivateKey
 	if err := s.Keyring.Store.Update(ctx, func(st *vault.State) error {
-		st.Epoch++
-		epoch = st.Epoch
 		if s.PublicURL != "" {
 			st.PublicURL = s.PublicURL
 		}
@@ -82,11 +108,12 @@ func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 		return 0, err
 	}
 	s.signKey.Store(&key)
-	s.epoch.Store(epoch)
-	s.event(ctx, observability.EventCoordinatorStart, slog.Uint64("epoch", epoch))
-	s.event(ctx, observability.EventEpochBump, slog.Uint64("epoch", epoch))
+	s.lease.Store(&lease)
+	s.epoch.Store(lease.Epoch)
+	s.event(ctx, observability.EventCoordinatorStart, slog.Uint64("epoch", lease.Epoch))
+	s.event(ctx, observability.EventEpochBump, slog.Uint64("epoch", lease.Epoch))
 
-	return epoch, nil
+	return lease.Epoch, nil
 }
 
 // Handler routes the wire.
@@ -162,7 +189,18 @@ func (s *Server) badges(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sealOne(ctx context.Context, member vault.Member, number int, epoch uint64) (mesh.SealedBadge, string) {
 	ref := fmt.Sprint(number)
 	prior := s.Keyring.accessTokenOf(ref)
-	account, left, err := s.Keyring.freshAccount(ctx, ref)
+	var account vault.Account
+	var left time.Duration
+	var err error
+	if s.mayRenew(s.Now()) {
+		account, left, err = s.Keyring.freshAccount(ctx, ref)
+	} else {
+		// Without the baton nothing is renewed, here either: the account is
+		// handed out as stored while its token is still worth handing out.
+		if account, left, err = s.Keyring.storedAccount(ref); err == nil && left < neverIssueBelow {
+			return mesh.SealedBadge{}, "not-renewing"
+		}
+	}
 	if err != nil {
 		return mesh.SealedBadge{}, unavailableCode(err)
 	}
@@ -359,6 +397,7 @@ func (s *Server) RenewLoop(ctx context.Context, every time.Duration) {
 func (s *Server) CheckOnce(ctx context.Context) {
 	now := s.Now().UTC()
 	defer s.lastCheck.Store(&now)
+	s.refreshBaton(ctx, now)
 	state, err := s.Keyring.Store.Read()
 	if err != nil {
 		s.Log.ErrorContext(ctx, "renewal check: reading the vault", slog.String("error", err.Error()))
@@ -366,6 +405,13 @@ func (s *Server) CheckOnce(ctx context.Context) {
 		return
 	}
 	s.guardSleep(ctx, state)
+	if !s.mayRenew(now) {
+		// No baton, or too little of its lease left to finish a renewal in:
+		// nothing below may renew. The backup still runs -- it renews nothing.
+		s.backUp(ctx)
+
+		return
+	}
 	s.readUsage(ctx, state)
 	for _, number := range state.AssignedAccounts() {
 		ref := fmt.Sprint(number)

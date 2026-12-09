@@ -15,8 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The member-side proposal, M0 to M5 and its smaller changes (`docs/TEAM-MEMBER-PROPOSAL.md` §9,
-§2 to §7). **The coordinator and every member move to this release together**: it raises the wire's minimum
+The member-side proposal, M0 to M5 and its smaller changes, and the first step of availability,
+A1 (`docs/TEAM-MEMBER-PROPOSAL.md` §9, §2 to §7, §10.1). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -99,6 +99,19 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   login of its own took the folder. The folders are read from disk, so they are answered with
   the coordinator down or the keyring locked. `--json` for a surface; exit 2 on a machine that
   joined no coordinator.
+- **The renewal baton** (proposal A1). A refresh token is single-use, so exactly one process may
+  renew at a time: the holder of a lease with an expiry and an epoch. `kyomeid` takes it with
+  the role -- that is what advances the epoch now -- and refreshes it on every renewal check; a
+  holder that cannot refresh it **stops renewing before the lease ends** (with a quarter of the
+  lease, 30 s at most, to spare), on the timer and on a member's request alike: an account that
+  needs no renewal is still served, one that does answers `not-renewing`. The lease is two
+  renewal checks long, two minutes at least. Another coordinator on the same vault is refused
+  while the lease lives (exit 3) and takes over when it runs out, under a higher epoch; the one
+  that lost it notices at its next check, renews nothing more, and exits 3. A coordinator that
+  crashed takes its own baton back at once -- its identity is a file of its own
+  (`$XDG_STATE_HOME/kyomei/instance`), which a backup does not carry -- and a clean stop gives
+  the baton back. With one machine holding the refresh tokens this changes no outcome: it is the
+  mechanism the next steps (an arbiter, successors) put somewhere several machines reach.
 - **A member's secrets live in the desktop keyring** (proposal M1). `join` puts the machine's two
   private keys and its Cloudflare Access secret in one Secret Service item (`service=kyomei
   kind=member member=<id>`; gnome-keyring, KWallet's ksecretd and oo7 answer the same API), reads

@@ -24,8 +24,9 @@ Wants=network-online.target
 ExecStart=/usr/bin/kyomeid serve --listen 127.0.0.1:7650
 Restart=on-failure
 RestartSec=10
-# 3 is the startup guard: another coordinator answers at --public-url.
-# Restarting would only hit the guard again; it stays red until someone looks.
+# 3 is "not this machine's turn": another coordinator answers at --public-url,
+# or holds the renewal baton, or took it from this one. Restarting would only
+# hit the same answer; it stays red until someone looks.
 RestartPreventExitStatus=3
 
 [Install]
