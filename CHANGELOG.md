@@ -15,6 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-09
+
 The member-side proposal, M0 to M5 and its smaller changes, and the first step of availability,
 A1 (`docs/TEAM-MEMBER-PROPOSAL.md` §9, §2 to §7, §10.1). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
