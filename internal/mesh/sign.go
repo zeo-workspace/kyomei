@@ -45,13 +45,16 @@ var ErrBadSignature = errors.New("mesh: the request signature is not valid")
 // know: never approved, or revoked.
 var ErrUnknownMember = errors.New("mesh: the request is signed by an unknown member")
 
-func signingString(method, uri string, body []byte, ts int64, nonce string) []byte {
+// signingString includes the protocol the sender declares, so nothing between
+// the two can raise an old member's claim past the coordinator's minimum.
+func signingString(protocol int, method, uri string, body []byte, ts int64, nonce string) []byte {
 	sum := sha256.Sum256(body)
 
-	return fmt.Appendf(nil, "kyomei-request-v1\n%s\n%s\n%s\n%d\n%s", method, uri, hex.EncodeToString(sum[:]), ts, nonce)
+	return fmt.Appendf(nil, "kyomei-request-v2\n%d\n%s\n%s\n%s\n%d\n%s", protocol, method, uri, hex.EncodeToString(sum[:]), ts, nonce)
 }
 
-// Sign sets req's Authorization header. body must be exactly the bytes sent.
+// Sign sets req's Authorization and Kyomei-Protocol headers. body must be
+// exactly the bytes sent.
 func Sign(req *http.Request, body []byte, memberID string, key ed25519.PrivateKey, now time.Time) error {
 	raw := make([]byte, 16)
 	if _, err := rand.Read(raw); err != nil {
@@ -59,7 +62,8 @@ func Sign(req *http.Request, body []byte, memberID string, key ed25519.PrivateKe
 	}
 	nonce := hex.EncodeToString(raw)
 	ts := now.Unix()
-	sig := ed25519.Sign(key, signingString(req.Method, req.URL.RequestURI(), body, ts, nonce))
+	req.Header.Set(ProtocolHeader, strconv.Itoa(Protocol))
+	sig := ed25519.Sign(key, signingString(Protocol, req.Method, req.URL.RequestURI(), body, ts, nonce))
 	req.Header.Set("Authorization", fmt.Sprintf("%s%s:%d:%s:%s", authScheme, memberID, ts, nonce, base64.RawURLEncoding.EncodeToString(sig)))
 
 	return nil
@@ -102,7 +106,7 @@ func (v *Verifier) Verify(req *http.Request, body []byte, lookup func(memberID s
 	if !ok {
 		return "", ErrUnknownMember
 	}
-	if !ed25519.Verify(pub, signingString(req.Method, req.URL.RequestURI(), body, ts, nonce), sig) {
+	if !ed25519.Verify(pub, signingString(ProtocolOf(req.Header), req.Method, req.URL.RequestURI(), body, ts, nonce), sig) {
 		return "", ErrBadSignature
 	}
 	// Remembered only after the signature verified: an attacker cannot fill

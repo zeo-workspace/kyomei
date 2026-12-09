@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/platform"
@@ -164,7 +165,7 @@ func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberSt
 
 	var opened []mesh.BadgePayload
 	for _, sealed := range resp.Badges {
-		payload, err := mesh.OpenBadge(client.Keys.Enc, mesh.BadgeInfo(resp.Epoch, state.MemberID), sealed.Sealed)
+		payload, err := mesh.OpenBadge(client.Keys.Enc, mesh.BadgeInfo(resp.Protocol, resp.Epoch, state.MemberID), sealed.Sealed)
 		if err != nil {
 			return "", pullView{}, err
 		}
@@ -178,7 +179,7 @@ func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberSt
 		return resp.Version, pullView{}, err
 	}
 	if err := a.keyring.WriteMemberBadge(ctx, target, chosen.OAuth, chosen.Identity); err != nil {
-		return resp.Version, pullView{}, err
+		return resp.Version, pullView{}, a.explainOwnLogin(err, target)
 	}
 
 	changed := resp.Epoch > state.HighestEpoch || state.Account != chosen.Account
@@ -194,6 +195,33 @@ func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberSt
 		SchemaVersion: schemaVersion, Account: chosen.Account, Email: chosen.Email,
 		ConfigDir: target.ConfigDir, ExpiresAt: chosen.ExpiresAt, Epoch: resp.Epoch,
 	}, nil
+}
+
+// explainOwnLogin adds, to the refusal of a folder holding a login kyomei did
+// not write, the commands that keep that login. The first real member
+// (2026-12-09) was told to "log it out", the one step that loses it.
+func (a *app) explainOwnLogin(err error, target platform.ClaudeTarget) error {
+	if !errors.Is(err, coordinator.ErrNotDelivered) {
+		return err
+	}
+	dir := target.ConfigDir
+	if host, hostErr := platform.ResolveTarget("", a.getenv, a.home); hostErr == nil && host.ConfigDir == dir {
+		// refuseHostConfig keeps `import` away from this folder, so naming
+		// it here would send the member into a second refusal.
+		return fmt.Errorf("%w\n"+
+			"  That is this machine's own Claude Code, and its login stays as it is.\n"+
+			"  Pull the team's badge into a folder of its own and start Claude Code on it:\n"+
+			"    kyomei pull --config-dir DIR\n"+
+			"    CLAUDE_CONFIG_DIR=DIR claude", err)
+	}
+
+	return fmt.Errorf("%w\n"+
+		"  To keep that login, move it into your keyring (kyomei renews it from then on),\n"+
+		"  release the folder, and pull again:\n"+
+		"    kyomei import --config-dir %[2]s\n"+
+		"    kyomei forget --config-dir %[2]s\n"+
+		"    kyomei pull --config-dir %[2]s\n"+
+		"  Or leave it alone and pull into another --config-dir.", err, dir)
 }
 
 // pickBadge chooses the badge to write: the one ref names, else the one saved
@@ -248,14 +276,14 @@ func pickBadge(badges []mesh.BadgePayload, unavailable []mesh.Unavailable, ref s
 
 // pullWatch keeps the badge current: pull, then hold a /v1/wait until the
 // coordinator's version moves, then pull again. Failures back off from 5 s to
-// a minute and never end the loop, except a revocation, which is final.
+// a minute and never end the loop, except the answers finalForAWatch names.
 func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget) error {
 	backoff := 5 * time.Second
 	version := ""
 	for ctx.Err() == nil {
 		if version == "" {
 			v, view, err := a.pullOnce(ctx, client, state, ref, target)
-			if errors.Is(err, mesh.ErrRefused) {
+			if finalForAWatch(err) {
 				return err
 			}
 			if err != nil {
@@ -274,7 +302,7 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 		}
 		w, err := client.Wait(ctx, version)
 		switch {
-		case errors.Is(err, mesh.ErrRefused):
+		case finalForAWatch(err):
 			return err
 		case err != nil:
 			a.log.WarnContext(ctx, "waiting on the coordinator failed; retrying", slog.String("error", err.Error()), slog.Duration("in", backoff))
@@ -290,6 +318,13 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 	}
 
 	return nil
+}
+
+// finalForAWatch reports the answers no retry changes: a revocation, and a
+// coordinator that retired this build. A coordinator that is itself too old
+// is retried -- the operator upgrading it is exactly what a watch waits for.
+func finalForAWatch(err error) bool {
+	return errors.Is(err, mesh.ErrRefused) || errors.Is(err, mesh.ErrUpgradeRequired)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {

@@ -92,7 +92,8 @@ team -- on a member machine:
   join URL --name NAME [--access-id ID --access-secret-file F] [--force]
                                              ask to join; prints the code to read to the operator
   pull [--account REF] [--config-dir DIR] [--watch] [--json]
-                                             fetch this member's badge and write it (exit 3: pending/revoked)
+                                             fetch this member's badge and write it (exit 3: pending, revoked,
+                                             or one side needs a newer kyomei)
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -157,6 +158,7 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 		return exitError
 	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined), errors.Is(err, vault.ErrExported),
 		errors.Is(err, mesh.ErrPending), errors.Is(err, mesh.ErrRefused), errors.Is(err, errStaleEpoch),
+		errors.Is(err, mesh.ErrUpgradeRequired), errors.Is(err, mesh.ErrCoordinatorTooOld),
 		errors.Is(err, coordinator.ErrHostLoginInUse):
 		fmt.Fprintln(stderr, "kyomei:", err)
 

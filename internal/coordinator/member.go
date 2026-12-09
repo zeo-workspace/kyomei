@@ -65,7 +65,7 @@ func (k *Keyring) WriteMemberBadge(ctx context.Context, target platform.ClaudeTa
 		}
 		if block, err := credential.Account(live); err == nil {
 			if current, err := credential.ReadTokens(block); err == nil && current.RefreshToken != "" {
-				return fmt.Errorf("%w: %s; log it out or pull into another --config-dir", ErrNotDelivered, target.ConfigDir)
+				return fmt.Errorf("%w: %s", ErrNotDelivered, target.ConfigDir)
 			}
 		}
 

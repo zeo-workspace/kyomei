@@ -96,7 +96,7 @@ func TestABadgeOpensOnlyForItsMemberAndEpoch(t *testing.T) {
 	keys, _ := GenerateMemberKeys()
 	other, _ := GenerateMemberKeys()
 	payload := BadgePayload{Account: 1, OAuth: json.RawMessage(`{"accessToken":"sk-ant-oat01-marker"}`), Epoch: 3}
-	sealed, err := SealBadge(keys.EncPublic(), BadgeInfo(3, "m1"), payload)
+	sealed, err := SealBadge(keys.EncPublic(), BadgeInfo(Protocol, 3, "m1"), payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,14 +104,15 @@ func TestABadgeOpensOnlyForItsMemberAndEpoch(t *testing.T) {
 		t.Fatal("the sealed badge holds the token in clear")
 	}
 
-	got, err := OpenBadge(keys.Enc, BadgeInfo(3, "m1"), sealed)
+	got, err := OpenBadge(keys.Enc, BadgeInfo(Protocol, 3, "m1"), sealed)
 	if err != nil || got.Account != 1 || got.Epoch != 3 {
 		t.Fatalf("open = %+v, %v", got, err)
 	}
 	for name, open := range map[string]func() error{
-		"another member's key": func() error { _, err := OpenBadge(other.Enc, BadgeInfo(3, "m1"), sealed); return err },
-		"another epoch":        func() error { _, err := OpenBadge(keys.Enc, BadgeInfo(4, "m1"), sealed); return err },
-		"another member id":    func() error { _, err := OpenBadge(keys.Enc, BadgeInfo(3, "m2"), sealed); return err },
+		"another member's key": func() error { _, err := OpenBadge(other.Enc, BadgeInfo(Protocol, 3, "m1"), sealed); return err },
+		"another epoch":        func() error { _, err := OpenBadge(keys.Enc, BadgeInfo(Protocol, 4, "m1"), sealed); return err },
+		"another member id":    func() error { _, err := OpenBadge(keys.Enc, BadgeInfo(Protocol, 3, "m2"), sealed); return err },
+		"another protocol":     func() error { _, err := OpenBadge(keys.Enc, BadgeInfo(Protocol+1, 3, "m1"), sealed); return err },
 	} {
 		if open() == nil {
 			t.Errorf("%s opened the badge", name)

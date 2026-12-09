@@ -43,9 +43,12 @@ type JoinResponse struct {
 
 // BadgesResponse carries every badge the member may hold, each sealed to it.
 type BadgesResponse struct {
-	Epoch   uint64        `json:"epoch"`
-	Version string        `json:"version"`
-	Badges  []SealedBadge `json:"badges"`
+	// Protocol is the coordinator's, read from the answer's header by the
+	// client; BadgeInfo needs it to open the badges.
+	Protocol int           `json:"-"`
+	Epoch    uint64        `json:"epoch"`
+	Version  string        `json:"version"`
+	Badges   []SealedBadge `json:"badges"`
 	// Unavailable lists the member's accounts that got no badge this time --
 	// quarantined, exported, or unable to renew -- by number and reason code,
 	// so the member can say why instead of going silent.
@@ -114,13 +117,19 @@ const (
 	CodeBadSignature  = "bad-signature"
 	CodeBadRequest    = "bad-request"
 	CodeTooMany       = "too-many-requests"
-	CodeInternal      = "internal"
+	// CodeUpgradeRequired: the member's protocol is below the coordinator's
+	// minimum. The message names the release to upgrade to.
+	CodeUpgradeRequired = "upgrade-required"
+	CodeInternal        = "internal"
 )
 
-// BadgeInfo binds a sealed badge to one member and one epoch: sealed for
-// another, it does not open.
-func BadgeInfo(epoch uint64, memberID string) []byte {
-	return fmt.Appendf(nil, "kyomei-badge-v1|%d|%s", epoch, memberID)
+// BadgeInfo binds a sealed badge to one member, one epoch and the protocol the
+// coordinator declared: sealed for another, it does not open. The protocol is
+// in it because the answer's header is not signed -- a header altered on the
+// way gives a badge that fails here instead of one accepted from a coordinator
+// below the member's minimum.
+func BadgeInfo(protocol int, epoch uint64, memberID string) []byte {
+	return fmt.Appendf(nil, "kyomei-badge-v2|%d|%d|%s", protocol, epoch, memberID)
 }
 
 // Badge sealing is HPKE, RFC 9180, from the standard library: DHKEM(X25519),

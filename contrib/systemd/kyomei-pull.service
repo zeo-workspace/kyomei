@@ -13,7 +13,9 @@ Wants=network-online.target
 ExecStart=/usr/bin/kyomei pull --watch
 Restart=on-failure
 RestartSec=30
-# 3 is final: revoked, or never approved. Retrying cannot help.
+# 3 is final: revoked, never approved, or the coordinator needs a newer
+# kyomei here (upgrade, then `systemctl --user restart kyomei-pull`).
+# Retrying cannot help.
 RestartPreventExitStatus=3
 
 [Install]

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -122,7 +123,7 @@ func TestAnApprovedMemberGetsASealedBadgeWithoutARefreshToken(t *testing.T) {
 	if bytes.Contains(s.wire.Bytes(), []byte("sk-ant-")) || bytes.Contains(s.wire.Bytes(), []byte("example.invalid")) {
 		t.Fatal("a token or an e-mail crossed the wire in clear")
 	}
-	payload, err := mesh.OpenBadge(s.member.Keys.Enc, mesh.BadgeInfo(resp.Epoch, s.member.MemberID), resp.Badges[0].Sealed)
+	payload, err := mesh.OpenBadge(s.member.Keys.Enc, mesh.BadgeInfo(mesh.Protocol, resp.Epoch, s.member.MemberID), resp.Badges[0].Sealed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +229,10 @@ func TestEachStartIsANewEpoch(t *testing.T) {
 func TestJoinRefusesWhatItCannotUse(t *testing.T) {
 	s := newServed(t)
 	post := func(body string) int {
-		resp, err := http.Post(s.http.URL+mesh.PathJoin, "application/json", strings.NewReader(body))
+		req, _ := http.NewRequest(http.MethodPost, s.http.URL+mesh.PathJoin, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(mesh.ProtocolHeader, strconv.Itoa(mesh.Protocol))
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -66,7 +67,7 @@ func (c *Client) Join(ctx context.Context, name string) (JoinResponse, error) {
 		return JoinResponse{}, err
 	}
 	var out JoinResponse
-	err = c.do(ctx, http.MethodPost, PathJoin, body, false, &out)
+	_, err = c.do(ctx, http.MethodPost, PathJoin, body, false, &out)
 
 	return out, err
 }
@@ -74,7 +75,8 @@ func (c *Client) Join(ctx context.Context, name string) (JoinResponse, error) {
 // Badges fetches every badge this member may hold.
 func (c *Client) Badges(ctx context.Context) (BadgesResponse, error) {
 	var out BadgesResponse
-	err := c.do(ctx, http.MethodGet, PathBadges, nil, true, &out)
+	protocol, err := c.do(ctx, http.MethodGet, PathBadges, nil, true, &out)
+	out.Protocol = protocol
 
 	return out, err
 }
@@ -82,7 +84,7 @@ func (c *Client) Badges(ctx context.Context) (BadgesResponse, error) {
 // Wait holds until the member's badges move past version, or WaitFor passes.
 func (c *Client) Wait(ctx context.Context, version string) (WaitResponse, error) {
 	var out WaitResponse
-	err := c.do(ctx, http.MethodGet, PathWait+"?version="+url.QueryEscape(version), nil, true, &out)
+	_, err := c.do(ctx, http.MethodGet, PathWait+"?version="+url.QueryEscape(version), nil, true, &out)
 
 	return out, err
 }
@@ -91,16 +93,20 @@ func (c *Client) Wait(ctx context.Context, version string) (WaitResponse, error)
 // coordinator already answers at this address.
 func (c *Client) Ready(ctx context.Context) (Ready, error) {
 	var out Ready
-	err := c.do(ctx, http.MethodGet, PathReadyz, nil, false, &out)
+	_, err := c.do(ctx, http.MethodGet, PathReadyz, nil, false, &out)
 
 	return out, err
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body []byte, signed bool, out any) error {
+// do sends one request and answers the protocol the coordinator declared.
+// Under /v1/ a coordinator below MinProtocol is refused before its answer is
+// read; the probes are asked of a coordinator of any age.
+func (c *Client) do(ctx context.Context, method, path string, body []byte, signed bool, out any) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("mesh: building %s %s: %w", method, path, err)
+		return 0, fmt.Errorf("mesh: building %s %s: %w", method, path, err)
 	}
+	req.Header.Set(ProtocolHeader, strconv.Itoa(Protocol))
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -110,40 +116,49 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 	}
 	if signed {
 		if err := Sign(req, body, c.MemberID, c.Keys.Sign, c.Now()); err != nil {
-			return err
+			return 0, err
 		}
 	}
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("mesh: %s %s: %w", method, path, err)
+		return 0, fmt.Errorf("mesh: %s %s: %w", method, path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return fmt.Errorf("mesh: reading %s %s: %w", method, path, err)
+		return 0, fmt.Errorf("mesh: reading %s %s: %w", method, path, err)
 	}
+	protocol := ProtocolOf(resp.Header)
+	tooOld := strings.HasPrefix(path, "/v1/") && protocol < MinProtocol
 
 	if resp.StatusCode/100 != 2 {
 		var e ErrorBody
 		_ = json.Unmarshal(raw, &e)
-		switch e.Error.Code {
-		case CodePending:
-			return ErrPending
-		case CodeUnknownMember:
-			return ErrRefused
-		}
 		if e.Error.Code == "" {
 			// Not the coordinator answering: Cloudflare's own page (403 from
 			// Access, 502/530 with the tunnel down) or a proxy in between.
-			return fmt.Errorf("mesh: %s %s: HTTP %d from something other than the coordinator (Cloudflare Access refused, or the tunnel is down)", method, path, resp.StatusCode)
+			return 0, fmt.Errorf("mesh: %s %s: HTTP %d from something other than the coordinator (Cloudflare Access refused, or the tunnel is down)", method, path, resp.StatusCode)
+		}
+		switch {
+		case tooOld:
+			return protocol, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
+		case e.Error.Code == CodePending:
+			return protocol, ErrPending
+		case e.Error.Code == CodeUnknownMember:
+			return protocol, ErrRefused
+		case e.Error.Code == CodeUpgradeRequired:
+			return protocol, fmt.Errorf("%w: %s", ErrUpgradeRequired, e.Error.Message)
 		}
 
-		return fmt.Errorf("mesh: %s %s: HTTP %d %s: %s", method, path, resp.StatusCode, e.Error.Code, e.Error.Message)
+		return protocol, fmt.Errorf("mesh: %s %s: HTTP %d %s: %s", method, path, resp.StatusCode, e.Error.Code, e.Error.Message)
+	}
+	if tooOld {
+		return protocol, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("mesh: decoding %s %s: %w", method, path, err)
+		return protocol, fmt.Errorf("mesh: decoding %s %s: %w", method, path, err)
 	}
 
-	return nil
+	return protocol, nil
 }

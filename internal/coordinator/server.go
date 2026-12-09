@@ -79,7 +79,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET "+mesh.PathReadyz, s.ready)
 
-	return s.logRequests(mux)
+	return s.logRequests(requireProtocol(mux))
 }
 
 func (s *Server) join(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +190,7 @@ func (s *Server) sealOne(ctx context.Context, member vault.Member, number int, e
 		return mesh.SealedBadge{}, "unreadable"
 	}
 	expires := s.Now().Add(left).UTC().Truncate(time.Second)
-	sealed, err := mesh.SealBadge(member.EncPub, mesh.BadgeInfo(epoch, member.ID), mesh.BadgePayload{
+	sealed, err := mesh.SealBadge(member.EncPub, mesh.BadgeInfo(mesh.Protocol, epoch, member.ID), mesh.BadgePayload{
 		Account: number, Email: account.Email, OAuth: badge, Identity: account.Identity, ExpiresAt: expires, Epoch: epoch,
 	})
 	if err != nil {
@@ -420,6 +420,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		s.Log.InfoContext(r.Context(), "request",
 			slog.String("method", r.Method), slog.String("path", r.URL.Path),
+			slog.Int("protocol", mesh.ProtocolOf(r.Header)),
 			slog.Int("status", rec.status), slog.Duration("took", s.Now().Sub(start)))
 	})
 }
