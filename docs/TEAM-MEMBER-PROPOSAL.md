@@ -440,7 +440,26 @@ a writer that does not know a field drops it).
 
 **Spikes, before the phase that needs them:**
 
-- **S-A** — the arbiter's load and cost on the free plan.
+- **S-A** — the arbiter's load and cost on the free plan. **Half done 2026-12-09: the arithmetic,
+  from Cloudflare's published limits; nothing was run** (`wrangler` is not installed here).
+  - Free plan, per day (Workers and Durable Objects pricing pages, read 2026-12-09): 100,000
+    Worker requests, 10 ms CPU each, 50 subrequests each; for SQLite-backed Durable Objects
+    100,000 requests, 13,000 GB-s, 100,000 rows written, 5 million read.
+  - Load: the holder refreshes the baton once a minute, 1,440 requests and as many rows written.
+    A member through the Worker makes one `/v1/wait` per 90 s (960), as many `/v1/quota` when a
+    folder has a policy (960), and a handful of `/v1/badges`: about 1,930 a day.
+  - So the request limit is what binds: (100,000 - 1,440) / 1,930 is about **51 members**, if the
+    Worker asks the Durable Object for the holder on every request, or the same with the holder
+    cached in the isolate for the lease's length and the object asked only by the baton. Rows
+    written stay near 1,440, 1.4 % of the limit.
+  - Still to measure, with the Worker running: that a 90 s long-poll held through a free-plan
+    Worker is not cut; CPU per forwarded request against the 10 ms limit; that the object is
+    billed no duration between refreshes.
+  - **Found while counting:** "a Worker with no secrets" does not hold as written. Each holder's
+    tunnel sits behind Access, so a Worker that forwards to it needs something Access admits --
+    a service token, which is a credential. Either the Worker holds one (it opens no badge, but
+    it is a secret), or the holders' hostnames are admitted another way. A2 has to decide this
+    before it is built.
 - **S-B** — can a Worker call Anthropic's token endpoint, and from which egress?
 - **S-C** — per provider: does a renewal rotate the refresh token?
 - **S-D** — with a throwaway account: what does Anthropic do when a rotated-out refresh token is
