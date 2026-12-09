@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -16,13 +17,15 @@ import (
 // on its next read.
 func (a *app) team(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageError{"team needs a subcommand: list, pending, approve, assign, revoke"}
+		return usageError{"team needs a subcommand: list, pending, invite, approve, assign, revoke"}
 	}
 	switch sub, rest := args[0], args[1:]; sub {
 	case "list":
 		return a.teamList(rest, false)
 	case "pending":
 		return a.teamList(rest, true)
+	case "invite":
+		return a.teamInvite(ctx, rest)
 	case "approve":
 		return a.teamApprove(ctx, rest)
 	case "assign":
@@ -43,6 +46,15 @@ type memberView struct {
 	RequestedAt time.Time  `json:"requestedAt"`
 	ApprovedAt  *time.Time `json:"approvedAt,omitempty"`
 	LastSeenAt  *time.Time `json:"lastSeenAt,omitempty"`
+}
+
+// inviteListView is an invite waiting to be used, as `team list` shows it:
+// never its proof key, and the line and the code exist only at `team invite`.
+type inviteListView struct {
+	Name      string    `json:"name"`
+	Accounts  []int     `json:"accounts"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Confirm   bool      `json:"confirm"`
 }
 
 func (a *app) teamList(args []string, onlyPending bool) error {
@@ -74,15 +86,24 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 			RequestedAt: m.RequestedAt, ApprovedAt: m.ApprovedAt, LastSeenAt: m.LastSeenAt,
 		})
 	}
+	state.ExpireInvites(a.now())
+	invites := []inviteListView{}
+	for _, inv := range state.Invites {
+		invites = append(invites, inviteListView{Name: inv.Name, Accounts: inv.Accounts, ExpiresAt: inv.ExpiresAt, Confirm: inv.Confirm})
+	}
 	if *asJSON {
 		return writeJSON(a.stdout, struct {
-			SchemaVersion int          `json:"schemaVersion"`
-			Epoch         uint64       `json:"epoch"`
-			Members       []memberView `json:"members"`
-		}{schemaVersion, state.Epoch, views})
+			SchemaVersion int              `json:"schemaVersion"`
+			Epoch         uint64           `json:"epoch"`
+			Members       []memberView     `json:"members"`
+			Invites       []inviteListView `json:"invites"`
+		}{schemaVersion, state.Epoch, views, invites})
 	}
-	if len(views) == 0 {
+	if len(views) == 0 && len(invites) == 0 {
 		return errNothingToDo
+	}
+	for _, inv := range invites {
+		fmt.Fprintf(a.stdout, "%s\t-\tinvited\taccounts %v\texpires in %s\n", inv.Name, inv.Accounts, inv.ExpiresAt.Sub(a.now()).Round(time.Minute))
 	}
 	for _, v := range views {
 		seen := "-"
@@ -102,14 +123,17 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 	if err := parse(flags, rest, 0); err != nil {
 		return err
 	}
-	if code == "" || *refs == "" {
-		return usageError{"team approve needs CODE and --accounts"}
+	if code == "" {
+		return usageError{"team approve needs CODE (and --accounts, unless an invite already named them)"}
 	}
 	var approved vault.Member
 	err := a.store.Update(ctx, func(st *vault.State) error {
-		numbers, err := resolveRefs(st, *refs)
-		if err != nil {
-			return err
+		var numbers []int
+		if *refs != "" {
+			var err error
+			if numbers, err = resolveRefs(st, *refs); err != nil {
+				return err
+			}
 		}
 		m, err := st.Approve(strings.ToUpper(code), numbers, a.now())
 		if err != nil {
@@ -176,13 +200,26 @@ func (a *app) teamRevoke(ctx context.Context, args []string) error {
 		return usageError{"team revoke needs NAME"}
 	}
 	var gone vault.Member
+	inviteOnly := false
 	if err := a.store.Update(ctx, func(st *vault.State) error {
 		var err error
 		gone, err = st.Revoke(name)
+		// The name may be an invite nobody used yet, a member, or both.
+		invited := st.RevokeInvite(name)
+		if errors.Is(err, vault.ErrNoSuchMember) && invited {
+			inviteOnly = true
+
+			return nil
+		}
 
 		return err
 	}); err != nil {
 		return err
+	}
+	if inviteOnly {
+		fmt.Fprintf(a.stderr, "kyomei: the invite for %s is revoked; the line already sent opens nothing here\n", name)
+
+		return nil
 	}
 	a.keyring.Events.Emit(ctx, observability.EventMemberRevoked, slog.String("member", gone.Name), slog.Bool("rotate", *rotate))
 	fmt.Fprintf(a.stderr, "kyomei: %s removed\n", gone.Name)

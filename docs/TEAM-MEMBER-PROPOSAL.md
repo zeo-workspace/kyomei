@@ -109,6 +109,28 @@ checked against the key the invite carried.
 
 The current `join URL --name` stays for a coordinator without Access or without the API token.
 
+**Implemented 2026-12-09**, unreleased. What the code settled, and what it left out:
+
+- **Left out: creating the Access service token through the Cloudflare API** (steps 1 and 2 of
+  the leader's list). `team invite` takes a token made by hand (`--access-id`,
+  `--access-secret-file`) and puts it in the line; the API call, and where the account and
+  application ids live, is its own piece of work. Until then the operator still creates one
+  service token per member in the dashboard -- but no longer has to hand its two halves over.
+- The invite's id is drawn before sealing and the proof key comes out of sealing: `enc` and
+  `proof` are two HKDF expansions of one argon2id output, so the proof key the coordinator stores
+  opens no invite.
+- **Every** answer is signed, for every member; only a member whose invite carried the key
+  checks. The signature covers a nonce sent with the request, so a recorded answer is not an
+  answer to a later request.
+- The coordinator's key is in the vault and in the backup, with the public address: a restored
+  coordinator has to be the one its members pinned.
+- A typed code forgives what hearing does to it: case, the dash, spaces, O for 0, I and L for 1.
+- The member's name is the invite's; what a join request says is ignored. A second invite for a
+  name replaces the first.
+- Measured with the built binaries over loopback: invite, a wrong code (nothing sent), the join,
+  a pull with no approval, and a second machine refused. **Not measured: an invite through
+  Cloudflare Access** -- the public address is served by the installed 0.7.0 until the release.
+
 ## 4. M3 — a folder with the member's own login
 
 When `pull` or `join` meets a folder holding a login kyomei did not write:

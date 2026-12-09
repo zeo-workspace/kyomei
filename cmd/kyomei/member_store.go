@@ -35,6 +35,9 @@ type memberState struct {
 	EncKey       []byte `json:"encKey,omitempty"`
 	AccessID     string `json:"accessId,omitempty"`
 	AccessSecret string `json:"accessSecret,omitempty"`
+	// CoordinatorPub is the coordinator's key, pinned from an invite: every
+	// answer is checked against it. Empty for a member that joined by address.
+	CoordinatorPub []byte `json:"coordinatorPub,omitempty"`
 	// Store is storeFile, or empty for the keyring.
 	Store string `json:"store,omitempty"`
 	// HighestEpoch is the fencing memory: a badge from a lower epoch is
@@ -72,6 +75,9 @@ func memberClient(state memberState) (*mesh.Client, error) {
 	}
 	client.MemberID, client.Keys = state.MemberID, keys
 	client.AccessID, client.AccessSecret = state.AccessID, state.AccessSecret
+	if len(state.CoordinatorPub) > 0 {
+		client.CoordinatorPub = state.CoordinatorPub
+	}
 
 	return client, nil
 }

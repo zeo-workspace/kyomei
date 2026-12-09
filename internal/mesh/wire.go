@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+	"unicode"
 )
 
 // The JSON shapes on the wire, version 1. Every path starts with /v1/.
@@ -33,12 +34,18 @@ type JoinRequest struct {
 	Name    string `json:"name"`
 	SignPub []byte `json:"signPub"`
 	EncPub  []byte `json:"encPub"`
+	// InviteID and Proof redeem an invite (invite.go): the proof stands in
+	// for the pairing code, and the name is the invite's.
+	InviteID string `json:"inviteId,omitempty"`
+	Proof    []byte `json:"proof,omitempty"`
 }
 
-// JoinResponse names the pending member and its pairing code.
+// JoinResponse names the member and its pairing code. Approved is true when
+// an invite let it in at once; otherwise it waits for the operator.
 type JoinResponse struct {
 	MemberID string `json:"memberId"`
 	Code     string `json:"code"`
+	Approved bool   `json:"approved,omitempty"`
 }
 
 // BadgesResponse carries every badge the member may hold, each sealed to it.
@@ -120,7 +127,10 @@ const (
 	// CodeUpgradeRequired: the member's protocol is below the coordinator's
 	// minimum. The message names the release to upgrade to.
 	CodeUpgradeRequired = "upgrade-required"
-	CodeInternal        = "internal"
+	// CodeInviteRefused: the invite is unknown, expired, used, or the proof
+	// did not verify. One code for all four.
+	CodeInviteRefused = "invite-refused"
+	CodeInternal      = "internal"
 )
 
 // BadgeInfo binds a sealed badge to one member, one epoch and the protocol the
@@ -170,4 +180,19 @@ func OpenBadge(priv *ecdh.PrivateKey, info, sealed []byte) (BadgePayload, error)
 	}
 
 	return payload, nil
+}
+
+// ValidMemberName reports whether name can be a member's: 1 to MaxNameLen
+// printable characters.
+func ValidMemberName(name string) bool {
+	if name == "" || len([]rune(name)) > MaxNameLen {
+		return false
+	}
+	for _, r := range name {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+
+	return true
 }

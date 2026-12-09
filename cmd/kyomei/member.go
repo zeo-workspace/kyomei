@@ -27,12 +27,21 @@ func (a *app) join(ctx context.Context, args []string) error {
 	accessID := flags.String("access-id", "", "Cloudflare Access service token id, if the coordinator is behind Access")
 	accessSecretFile := flags.String("access-secret-file", "", "file holding the Access service token secret (- for stdin)")
 	force := flags.Bool("force", false, "replace this machine's existing membership")
+	invite := flags.String("invite", "", "join with an invite line from the operator (- reads it from stdin); the code is asked for")
+	codeFile := flags.String("code-file", "", "with --invite: read the spoken code from FILE instead of asking for it")
 	storeInFile := flags.Bool("store-file", false, "keep this member's keys in member.json (0600) instead of the keyring; for a machine without one")
 	if err := parse(flags, rest, 0); err != nil {
 		return err
 	}
+	if *invite != "" {
+		if url != "" || *name != "" || *accessID != "" {
+			return usageError{"join --invite takes the address, the name and the Access pair from the invite"}
+		}
+
+		return a.joinByInvite(ctx, *invite, *codeFile, *force, *storeInFile)
+	}
 	if url == "" || *name == "" {
-		return usageError{"join needs URL and --name"}
+		return usageError{"join needs URL and --name, or --invite"}
 	}
 	if (*accessID == "") != (*accessSecretFile == "") {
 		return usageError{"join: --access-id and --access-secret-file go together"}
@@ -78,24 +87,7 @@ func (a *app) join(ctx context.Context, args []string) error {
 		// different one means the keys were swapped on the way.
 		return errors.New("the coordinator's code does not match this machine's keys; something between them altered the request")
 	}
-	state.MemberID, state.Code = joined.MemberID, joined.Code
-	if *storeInFile {
-		state.Store = storeFile
-	} else if err := a.storeMemberSecrets(ctx, state); err != nil {
-		return fmt.Errorf("the coordinator recorded a join request this machine could not keep (it expires in 15 minutes); fix this and join again: %w", err)
-	}
-	if err := a.saveMember(state); err != nil {
-		return err
-	}
-	if previous != "" && previous != state.MemberID {
-		// --force replaced a membership: its keys open nothing any more.
-		_ = a.secrets.Delete(ctx, memberSecretAttrs(previous))
-	}
-	fmt.Fprintf(a.stderr, "kyomei: read this code to the operator, who approves it with `kyomei team approve %s`;\n", joined.Code)
-	fmt.Fprintf(a.stderr, "kyomei: it expires in 15 minutes. Then run `kyomei pull --watch`.\n")
-	fmt.Fprintln(a.stdout, joined.Code)
-
-	return nil
+	return a.finishJoin(ctx, state, joined, *storeInFile, previous)
 }
 
 type pullView struct {

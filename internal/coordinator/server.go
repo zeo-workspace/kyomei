@@ -11,10 +11,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync/atomic"
 	"time"
-	"unicode"
 
 	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/mesh"
@@ -43,6 +41,9 @@ type Server struct {
 	Sleep SleepGuard
 	// Backup, when set, runs after each renewal check.
 	Backup *Backup
+	// PublicURL is the address members use, when kyomeid was told it; it is
+	// recorded in the vault at TakeRole for `team invite` to put in an invite.
+	PublicURL string
 
 	verifier mesh.Verifier
 	// sleepNote is guardSleep's last logged state; only CheckOnce touches it.
@@ -51,7 +52,9 @@ type Server struct {
 	backupNote string
 	joins      joinLimiter
 	epoch      atomic.Uint64
-	lastCheck  atomic.Pointer[time.Time]
+	// signKey signs every answer (mesh.SignAnswer); set by TakeRole.
+	signKey   atomic.Pointer[ed25519.PrivateKey]
+	lastCheck atomic.Pointer[time.Time]
 }
 
 const maxJoinBody = 16 << 10
@@ -60,14 +63,21 @@ const maxJoinBody = 16 << 10
 // epoch and serves badges under the new one (I-10, 02-arquitetura §4.2 step 1).
 func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 	var epoch uint64
+	var key ed25519.PrivateKey
 	if err := s.Keyring.Store.Update(ctx, func(st *vault.State) error {
 		st.Epoch++
 		epoch = st.Epoch
+		if s.PublicURL != "" {
+			st.PublicURL = s.PublicURL
+		}
+		var err error
+		key, err = st.EnsureCoordinatorKey()
 
-		return nil
+		return err
 	}); err != nil {
 		return 0, err
 	}
+	s.signKey.Store(&key)
 	s.epoch.Store(epoch)
 	s.event(ctx, observability.EventCoordinatorStart, slog.Uint64("epoch", epoch))
 	s.event(ctx, observability.EventEpochBump, slog.Uint64("epoch", epoch))
@@ -87,57 +97,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET "+mesh.PathReadyz, s.ready)
 
-	return s.logRequests(requireProtocol(mux))
-}
-
-func (s *Server) join(w http.ResponseWriter, r *http.Request) {
-	if !s.joins.allow(s.Now()) {
-		writeError(w, http.StatusTooManyRequests, mesh.CodeTooMany, "too many join requests; try again in a minute")
-
-		return
-	}
-	var req mesh.JoinRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJoinBody)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, mesh.CodeBadRequest, "the body is not a join request")
-
-		return
-	}
-	name := strings.TrimSpace(req.Name)
-	if !validName(name) {
-		writeError(w, http.StatusBadRequest, mesh.CodeBadRequest, fmt.Sprintf("the name must be 1 to %d printable characters", mesh.MaxNameLen))
-
-		return
-	}
-	if err := mesh.ValidatePublicKeys(req.SignPub, req.EncPub); err != nil {
-		writeError(w, http.StatusBadRequest, mesh.CodeBadRequest, "the public keys are not usable")
-
-		return
-	}
-
-	code := mesh.Fingerprint(req.SignPub, req.EncPub)
-	var member vault.Member
-	err := s.Keyring.Store.Update(r.Context(), func(st *vault.State) error {
-		var err error
-		member, err = st.RequestJoin(name, code, req.SignPub, req.EncPub, s.Now())
-
-		return err
-	})
-	switch {
-	case errors.Is(err, vault.ErrTooManyPending):
-		writeError(w, http.StatusTooManyRequests, mesh.CodeTooMany, "too many join requests are waiting for the operator")
-
-		return
-	case errors.Is(err, vault.ErrNameTaken):
-		writeError(w, http.StatusConflict, mesh.CodeBadRequest, "a member already has that name; choose another")
-
-		return
-	case err != nil:
-		s.internal(w, r, err)
-
-		return
-	}
-	s.event(r.Context(), observability.EventMemberJoinRequested, slog.String("member", member.Name), slog.String("code", code))
-	writeWire(w, http.StatusCreated, mesh.JoinResponse{MemberID: member.ID, Code: code})
+	return s.logRequests(s.signAnswers(requireProtocol(mux)))
 }
 
 func (s *Server) badges(w http.ResponseWriter, r *http.Request) {
@@ -454,17 +414,4 @@ func writeWire(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeWire(w, status, mesh.ErrorBody{Error: mesh.ErrorDetail{Code: code, Message: message}})
-}
-
-func validName(name string) bool {
-	if name == "" || len([]rune(name)) > mesh.MaxNameLen {
-		return false
-	}
-	for _, r := range name {
-		if !unicode.IsPrint(r) {
-			return false
-		}
-	}
-
-	return true
 }

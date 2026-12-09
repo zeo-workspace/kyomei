@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -27,3 +28,34 @@ func requireProtocol(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// signAnswers signs every answer with the coordinator's key, over the nonce
+// the request carried (mesh.SignAnswer). A member that joined by invite
+// checks it; one that did not ignores the header. The answer is buffered to
+// be signed whole -- the largest is a member's badges, a few kilobytes.
+func (s *Server) signAnswers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key, nonce := s.signKey.Load(), r.Header.Get(mesh.NonceHeader)
+		if key == nil || nonce == "" {
+			next.ServeHTTP(w, r)
+
+			return
+		}
+		buf := &answerBuffer{header: w.Header(), status: http.StatusOK}
+		next.ServeHTTP(buf, r)
+		mesh.SignAnswer(w.Header(), *key, buf.status, nonce, buf.body.Bytes())
+		w.WriteHeader(buf.status)
+		_, _ = w.Write(buf.body.Bytes())
+	})
+}
+
+// answerBuffer holds a handler's answer until it can be signed.
+type answerBuffer struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (b *answerBuffer) Header() http.Header         { return b.header }
+func (b *answerBuffer) WriteHeader(status int)      { b.status = status }
+func (b *answerBuffer) Write(p []byte) (int, error) { return b.body.Write(p) }

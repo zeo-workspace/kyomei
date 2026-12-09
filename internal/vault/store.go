@@ -27,6 +27,13 @@ type State struct {
 	Epoch uint64 `json:"epoch,omitempty"`
 	// Members are the machines this vault serves badges to over the wire.
 	Members []Member `json:"members,omitempty"`
+	// Invites are joins approved in advance, waiting to be redeemed.
+	Invites []Invite `json:"invites,omitempty"`
+	// CoordinatorKey is the Ed25519 seed this coordinator signs its answers
+	// with (EnsureCoordinatorKey). PublicURL is the address members use,
+	// recorded by kyomeid from --public-url so that `team invite` knows it.
+	CoordinatorKey []byte `json:"coordinatorKey,omitempty"`
+	PublicURL      string `json:"publicUrl,omitempty"`
 }
 
 // Account is one slot. OAuth is the claudeAiOauth block exactly as Claude Code

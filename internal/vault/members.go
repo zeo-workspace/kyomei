@@ -108,6 +108,13 @@ func (st *State) Approve(code string, accounts []int, now time.Time) (*Member, e
 	if found == nil {
 		return nil, fmt.Errorf("%w: no pending request with code %s (it may have expired after %s)", ErrNoSuchMember, code, PendingFor)
 	}
+	if len(accounts) == 0 {
+		// A join that redeemed an invite remembers the invite's accounts.
+		accounts = found.Accounts
+	}
+	if len(accounts) == 0 {
+		return nil, errors.New("vault: approving a member needs the accounts it receives")
+	}
 	if err := st.checkAccounts(accounts); err != nil {
 		return nil, err
 	}

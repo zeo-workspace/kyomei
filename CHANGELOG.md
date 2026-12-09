@@ -15,8 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The first two steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0" and
-§2 "M1"). **The coordinator and every member move to this release together**: it raises the wire's minimum
+The first three steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0",
+§2 "M1" and §3 "M2"). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -50,6 +50,22 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   in `systemd-inhibit --list`, and released when nobody does. `--inhibit-sleep=false` opts out.
   It also warns at start when linger is off (`loginctl enable-linger`).
 
+- **Joining with one line and a spoken code** (proposal M2). `kyomei team invite NAME --accounts
+  REF[,REF]` approves a join in advance and prints two things: a line to send by any message --
+  the coordinator's address and key, the member's name and its Cloudflare Access pair
+  (`--access-id`, `--access-secret-file`), encrypted with AES-256-GCM -- and an 8-character code to
+  **say**, from which the key is derived with argon2id. `kyomei join --invite LINE` asks the code
+  without echo (or `--code-file`), and joins with an HMAC proof that stands in for the pairing
+  code: a valid proof on a live invite is the approval, with the invite's accounts and name, so
+  there is no code to read back and no `team approve`. An invite works once and for `--valid`
+  (24 h); `--confirm` keeps the operator's approval, and `team approve CODE` then needs no
+  `--accounts`. `team list` shows invites waiting and `team revoke NAME` cancels one. Every way
+  an invited join fails gives one answer (exit 3). `join URL --name` stays as it was.
+- **Members that joined by invite pin the coordinator.** The coordinator signs every answer with
+  an Ed25519 key kept in the vault, over a nonce the member sent with the request, and a member
+  whose invite carried that key refuses any answer not signed by it -- TLS ends at Cloudflare,
+  this does not. The key and the public address travel in a backup, so a restored coordinator is
+  still the one its members pinned. A member that joined by address pins nothing, as before.
 - **A member's secrets live in the desktop keyring** (proposal M1). `join` puts the machine's two
   private keys and its Cloudflare Access secret in one Secret Service item (`service=kyomei
   kind=member member=<id>`; gnome-keyring, KWallet's ksecretd and oo7 answer the same API), reads

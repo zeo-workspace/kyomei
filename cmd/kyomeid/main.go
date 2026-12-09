@@ -119,6 +119,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	}
 	defer func() { _ = listener.Close() }()
 
+	server.PublicURL = *publicURL
 	epoch, err := server.TakeRole(ctx)
 	if err != nil {
 		log.Error("taking the coordinator role", slog.String("error", err.Error()))

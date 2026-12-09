@@ -145,6 +145,21 @@ kyomei join https://kyomei.example.com --name ana \
 kyomei pull --watch                              # contrib/systemd/kyomei-pull.service
 ```
 
+The shorter way in is an invite: one line to send and a code to say.
+
+```sh
+# coordinator: prints the line on stdout and the code on stderr
+kyomei team invite ana --accounts work --access-id ID --access-secret-file secret
+# member: pastes the line, types the code it was told
+kyomei join --invite kyomei1.gkhl…
+kyomei pull --watch
+```
+
+The line is ciphertext; its key comes from the code, so send the line by any message and say the
+code -- never both in the same place. It works once, for 24 hours (`--valid`), and a valid join is
+approved at once with the invite's accounts (`--confirm` keeps `team approve`). A member that
+joined this way also checks every answer against the coordinator's key the invite carried.
+
 `pull` writes the host's Claude Code (or `--config-dir DIR`) and refuses a directory that holds a
 login of its own. `--watch` holds a long-poll open and rewrites the badge within seconds of each
 renewal on the coordinator -- a renewal revokes every earlier access token, so this is what keeps

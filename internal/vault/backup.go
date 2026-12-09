@@ -22,13 +22,18 @@ import (
 const ExportBackup ExportKind = "backup"
 
 // TeamSnapshot is the coordinator's side of the team in a backup. Members
-// hold public keys only, so nothing in it is a credential.
+// hold public keys only; the coordinator's own key is the exception.
 type TeamSnapshot struct {
 	// Epoch is the fencing counter. A member refuses any coordinator below
 	// the highest epoch it has seen, so a restore that started again from
 	// zero would be refused by every member.
 	Epoch   uint64   `json:"epoch"`
 	Members []Member `json:"members,omitempty"`
+	// CoordinatorKey is the one secret here: the seed invited members pinned
+	// the public half of. A restored coordinator without it would be refused
+	// by each of them. PublicURL is where they reach it.
+	CoordinatorKey []byte `json:"coordinatorKey,omitempty"`
+	PublicURL      string `json:"publicUrl,omitempty"`
 }
 
 // TeamRestored is what RestoreBackup did with a backup's team.
@@ -48,7 +53,7 @@ type TeamRestored struct {
 // here is the one the other vault now owns. Join requests still pending are
 // skipped too; they expire in minutes.
 func (st *State) Backup(now time.Time) Bundle {
-	bundle := Bundle{Kind: ExportBackup, ExportedAt: now.UTC(), Accounts: []ExportedAccount{}, Team: &TeamSnapshot{Epoch: st.Epoch}}
+	bundle := Bundle{Kind: ExportBackup, ExportedAt: now.UTC(), Accounts: []ExportedAccount{}, Team: &TeamSnapshot{Epoch: st.Epoch, CoordinatorKey: st.CoordinatorKey, PublicURL: st.PublicURL}}
 	for _, a := range st.Accounts {
 		if a.ExportedAt != nil {
 			continue
@@ -130,6 +135,12 @@ func (st *State) RestoreBackup(b Bundle) ([]Restored, TeamRestored, error) {
 		return results, team, nil
 	}
 	st.Epoch = max(st.Epoch, b.Team.Epoch)
+	if len(st.CoordinatorKey) == 0 {
+		st.CoordinatorKey = b.Team.CoordinatorKey
+	}
+	if st.PublicURL == "" {
+		st.PublicURL = b.Team.PublicURL
+	}
 	team.Epoch = st.Epoch
 	for _, m := range b.Team.Members {
 		if m.Pending {

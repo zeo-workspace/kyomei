@@ -3,6 +3,9 @@ package mesh
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +19,15 @@ import (
 
 // ErrPending reports a member the operator has not approved yet.
 var ErrPending = errors.New("mesh: the operator has not approved this member yet")
+
+// ErrInviteRefused reports an invite the coordinator did not accept: expired,
+// already used, or opened with the wrong code.
+var ErrInviteRefused = errors.New("mesh: the coordinator did not accept the invite: it expired, was already used, or the code was wrong")
+
+// ErrNotTheCoordinator reports an answer that is not signed by the key this
+// member pinned when it joined by invite: something else is answering at the
+// coordinator's address.
+var ErrNotTheCoordinator = errors.New("mesh: the answer is not signed by the coordinator this machine was invited to; refusing it")
 
 // ErrRefused reports a member the coordinator does not know: revoked, or a
 // join that expired before approval.
@@ -38,6 +50,11 @@ type Client struct {
 	// which checks the signature.
 	AccessID     string
 	AccessSecret string
+
+	// CoordinatorPub, when set, is the key every answer under /v1/ must be
+	// signed with (SignAnswer). An invite carries it; a member that joined
+	// by address has none and trusts the transport, as before.
+	CoordinatorPub ed25519.PublicKey
 
 	HTTP *http.Client
 	Now  func() time.Time
@@ -63,6 +80,19 @@ func NewClient(baseURL string) (*Client, error) {
 // Join asks to become a member. The answer carries the pairing code.
 func (c *Client) Join(ctx context.Context, name string) (JoinResponse, error) {
 	body, err := json.Marshal(JoinRequest{Name: name, SignPub: c.Keys.SignPublic(), EncPub: c.Keys.EncPublic()})
+	if err != nil {
+		return JoinResponse{}, err
+	}
+	var out JoinResponse
+	_, err = c.do(ctx, http.MethodPost, PathJoin, body, false, &out)
+
+	return out, err
+}
+
+// JoinWithInvite redeems an invite: proof is JoinProof over this client's
+// keys under the invite's proof key. The name is the invite's.
+func (c *Client) JoinWithInvite(ctx context.Context, inviteID string, proof []byte) (JoinResponse, error) {
+	body, err := json.Marshal(JoinRequest{SignPub: c.Keys.SignPublic(), EncPub: c.Keys.EncPublic(), InviteID: inviteID, Proof: proof})
 	if err != nil {
 		return JoinResponse{}, err
 	}
@@ -107,6 +137,12 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 		return 0, fmt.Errorf("mesh: building %s %s: %w", method, path, err)
 	}
 	req.Header.Set(ProtocolHeader, strconv.Itoa(Protocol))
+	rawNonce := make([]byte, 16)
+	if _, err := rand.Read(rawNonce); err != nil {
+		return 0, fmt.Errorf("mesh: generating a nonce: %w", err)
+	}
+	nonce := hex.EncodeToString(rawNonce)
+	req.Header.Set(NonceHeader, nonce)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -130,7 +166,11 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 		return 0, fmt.Errorf("mesh: reading %s %s: %w", method, path, err)
 	}
 	protocol := ProtocolOf(resp.Header)
-	tooOld := strings.HasPrefix(path, "/v1/") && protocol < MinProtocol
+	underV1 := strings.HasPrefix(path, "/v1/")
+	tooOld := underV1 && protocol < MinProtocol
+	// Checked only on an answer shaped like the coordinator's: an edge page
+	// is reported as what it is, and a too-old coordinator signs nothing.
+	impostor := underV1 && !tooOld && c.CoordinatorPub != nil && !VerifyAnswer(resp.Header, c.CoordinatorPub, resp.StatusCode, nonce, raw)
 
 	if resp.StatusCode/100 != 2 {
 		var e ErrorBody
@@ -143,6 +183,10 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 		switch {
 		case tooOld:
 			return protocol, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
+		case impostor:
+			return protocol, ErrNotTheCoordinator
+		case e.Error.Code == CodeInviteRefused:
+			return protocol, ErrInviteRefused
 		case e.Error.Code == CodePending:
 			return protocol, ErrPending
 		case e.Error.Code == CodeUnknownMember:
@@ -155,6 +199,9 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 	}
 	if tooOld {
 		return protocol, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
+	}
+	if impostor {
+		return protocol, ErrNotTheCoordinator
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return protocol, fmt.Errorf("mesh: decoding %s %s: %w", method, path, err)

@@ -89,11 +89,17 @@ const usage = `usage: kyomei <command> [flags]
 
 team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PROPOSAL.md):
   team list [--json]                         members and join requests waiting
-  team approve CODE --accounts REF[,REF]     let in the request with CODE (compare it with the member first)
+  team invite NAME --accounts REF[,REF] [--valid 24h] [--confirm] [--url URL]
+              [--access-id ID --access-secret-file F] [--json]
+                                             approve a join in advance: prints one encrypted line to send
+                                             and a code to SAY; the line works once (--confirm: still approve)
+  team approve CODE [--accounts REF[,REF]]   let in the request with CODE (compare it with the member first)
   team assign NAME --accounts REF[,REF]      change what a member receives
   team revoke NAME [--rotate]                remove a member; --rotate also kills the badges it holds
 
 team -- on a member machine:
+  join --invite LINE [--code-file F] [--force] [--store-file]
+                                             join with the operator's invite; asks the code they said to you
   join URL --name NAME [--access-id ID --access-secret-file F] [--force] [--store-file]
                                              ask to join; prints the code to read to the operator. This
                                              machine's keys go to the desktop keyring; --store-file keeps
@@ -171,6 +177,7 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 		return exitError
 	case errors.Is(err, platform.ErrLockTimeout), errors.Is(err, refresh.ErrQuarantined), errors.Is(err, vault.ErrExported),
 		errors.Is(err, mesh.ErrPending), errors.Is(err, mesh.ErrRefused), errors.Is(err, errStaleEpoch),
+		errors.Is(err, mesh.ErrInviteRefused), errors.Is(err, mesh.ErrNotTheCoordinator),
 		errors.Is(err, mesh.ErrUpgradeRequired), errors.Is(err, mesh.ErrCoordinatorTooOld),
 		errors.Is(err, platform.ErrKeyringLocked),
 		errors.Is(err, coordinator.ErrHostLoginInUse):
