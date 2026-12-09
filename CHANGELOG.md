@@ -102,8 +102,19 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   for a team account. `kyomeid` now reads usage itself on its renewal check, and counts an
   account some member receives as in use, so its reading is at most a few minutes old. One
   request per wait (90 s at most), none when no team folder has a policy. A member with one
-  assigned account is told there is nothing to swap to; `--pool team,own` -- mixing in the
-  member's own accounts -- is refused for now rather than read as `team`.
+  assigned account is told there is nothing to swap to.
+- **A mixed folder: the team's accounts and the member's own.** `--pool team,own` on a team
+  folder lets it move to one of the member's own accounts when the team's are full, and back
+  when a team window resets -- whichever has the most room, across plans, since mixing is asked
+  for by name. The team's usage comes from the coordinator and the member's own from the
+  member's own kyomei (`kyomei tick`); an account with no recent reading is never chosen. The
+  folder's owner moves with the choice and is never two at once: on an own account the member's
+  vault records the delivery and the team's watch skips the folder, renewals on the coordinator
+  included; back on the team the delivery is dropped before the team's badge is written. A
+  `deliver` typed by hand ends the mixing, a `pull` typed by hand puts the folder back on the
+  team. Opt-in, and said when it is turned on: it spends the member's own quota to cover the
+  team's. Refused for the host's own Claude Code, which changes account with `switch`.
+  `status` says when a folder is on an own account.
 - **`kyomei status`** on a member machine: whether the coordinator is reachable (through Access
   when the member has a pair) and its epoch, where the member's keys are kept, and each team
   folder with its slot and how long its badge has left -- or that the badge expired, or that a

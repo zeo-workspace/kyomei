@@ -234,9 +234,16 @@ Two events that are easy to confuse:
 
 **Implemented 2026-12-09**, unreleased -- the team pool. What the code settled, and left out:
 
-- **Left out: `--pool team,own`.** Mixing needs one namespace for two sets of account numbers
-  (the team's 4 and the member's own 4 are different accounts) and a folder whose owner changes
-  with the choice. It is refused with a sentence, never read as `team`.
+- **`--pool team,own` came the same day**, after the team pool. The two sets of account numbers
+  share one decision by giving the member's own accounts negative numbers inside it (the team's 4
+  and the member's own 4 are different accounts); nothing outside the swap pass sees them. The
+  folder's owner changes with the choice, in the order that never leaves two writers: onto an own
+  account, the delivery is recorded by the call that writes the badge and the watch skips the
+  folder from then on; back to the team, the delivery is dropped first. Mixing names its pool, so
+  the same-plan rule does not apply to it. The member's own usage is whatever its own `kyomei
+  tick` last read -- the watch does not poll the provider, for the member's accounts either --
+  and an account with no fresh reading is never chosen. The host's own Claude Code is refused:
+  it changes account through `switch`, which has rules a swap pass does not follow.
 - The decision is `strategy.Decide` unchanged -- freshness (15 min), cooldown (5 min), margin
   (10 points), same plan unless a pool is named -- so a team folder and a local one move by the
   same rules.
@@ -247,7 +254,7 @@ Two events that are easy to confuse:
   counts as in use, which is what puts it on the faster cadence.
 - A team folder's policy lives in the member's own policy file, keyed by the folder; the team's
   account numbers in `--pool` are written `t1,t2` or `1,2`.
-- **Not measured: a real swap.** The suite swaps on readings written into the coordinator's
+- **Not measured: a real swap, team or mixed.** The suite swaps on readings written into the coordinator's
   cache; whether Anthropic's numbers move a real folder at the right moment needs two real
   accounts and a session burning one of them.
 

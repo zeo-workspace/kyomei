@@ -51,6 +51,10 @@ type memberState struct {
 	// account it takes. Team is what the coordinator offered last.
 	Folders map[string]int `json:"folders,omitempty"`
 	Team    []teamAccount  `json:"team,omitempty"`
+	// Mixed are the team folders that may also take one of this machine's
+	// own accounts (team_swap.go). The value is the own slot the folder holds
+	// now, 0 while it holds the team's.
+	Mixed map[string]int `json:"mixed,omitempty"`
 
 	// keepInFile is set for this run when a 0.7.0 file could not be migrated
 	// (no keyring, or a locked one): a save must not strip the only copy.

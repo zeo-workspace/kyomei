@@ -102,7 +102,7 @@ func (a *app) watchedFolders(state *memberState, only *platform.ClaudeTarget) ([
 	if onDisk, ok, err := a.readMemberFile(); err != nil {
 		return nil, err
 	} else if ok {
-		state.Folders = onDisk.Folders
+		state.Folders, state.Mixed = onDisk.Folders, onDisk.Mixed
 	}
 	if len(state.Folders) == 0 {
 		host, err := a.pullTarget("")
@@ -161,7 +161,10 @@ func (a *app) releaseFromTeam(ctx context.Context, dir, said string) bool {
 	if _, registered := state.Folders[target.ConfigDir]; !registered {
 		return false
 	}
-	if err := a.updateMemberFile(ctx, func(onDisk *memberState) { delete(onDisk.Folders, target.ConfigDir) }); err != nil {
+	if err := a.updateMemberFile(ctx, func(onDisk *memberState) {
+		delete(onDisk.Folders, target.ConfigDir)
+		delete(onDisk.Mixed, target.ConfigDir)
+	}); err != nil {
 		fmt.Fprintln(a.stderr, "kyomei: the folder is still registered with the team:", err)
 
 		return false

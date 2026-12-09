@@ -104,20 +104,27 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	// A team folder moves among the team's accounts, by the coordinator's
 	// readings (team_swap.go); a local one among the vault's.
 	if isTeam, team := a.teamFolder(*dir); isTeam {
-		if p.Pool, err = teamPool(*pool, team); err != nil {
+		var mixed bool
+		if p.Pool, mixed, err = teamPool(*pool, team); err != nil {
 			return err
-		}
-		if len(team) < 2 {
-			fmt.Fprintln(a.stderr, "kyomei: this member receives one team account: there is nothing to swap to until the operator assigns another")
 		}
 		target, err := a.pullTarget(*dir)
 		if err != nil {
 			return err
 		}
+		if err := a.setMixed(ctx, target.ConfigDir, mixed); err != nil {
+			return err
+		}
+		switch {
+		case mixed:
+			fmt.Fprintln(a.stderr, "kyomei: this folder may now move to one of your own accounts when the team's are full: that spends your own quota to cover the team's. Your own accounts' usage is read by `kyomei tick` (kyomei-redeliver.timer); one with no recent reading is never chosen")
+		case len(team) < 2:
+			fmt.Fprintln(a.stderr, "kyomei: this member receives one team account: there is nothing to swap to until the operator assigns another")
+		}
 
 		return a.keyring.SetPolicy(ctx, target.ConfigDir, p)
 	}
-	if *pool == "team" {
+	if strings.Contains(*pool, "team") || strings.Contains(*pool, "own") {
 		return fmt.Errorf("%s is not a team folder; `kyomei pull --config-dir` makes it one", *dir)
 	}
 	if p.Pool, err = a.resolvePool(*pool); err != nil {

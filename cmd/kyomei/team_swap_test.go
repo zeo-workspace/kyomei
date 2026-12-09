@@ -100,9 +100,4 @@ func TestAPolicyOnATeamFolderWithOneAccountSaysThereIsNothingToSwapTo(t *testing
 	if code != exitActed || !strings.Contains(stderr, "one team account") {
 		t.Errorf("policy exit %d, and must say there is nothing to swap to: %s", code, stderr)
 	}
-	// Mixing with the member's own accounts is not built yet: refused, not ignored.
-	code, _, stderr = r.cli(context.Background(), "policy", "--config-dir", r.jail, "--five-hour", "90", "--pool", "team,own")
-	if code == exitActed || !strings.Contains(stderr, "own") {
-		t.Errorf("--pool team,own exit %d, want a refusal naming it: %s", code, stderr)
-	}
 }

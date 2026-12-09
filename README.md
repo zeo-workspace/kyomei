@@ -177,7 +177,9 @@ and both say so; nothing automatic moves one. `kyomei list` shows the team's acc
 A team folder can have a policy like any other: `kyomei policy --config-dir DIR --five-hour 90`
 makes the watch move it to another of the member's team accounts when the 5-hour window reaches
 90 %. The numbers come from the coordinator (`/v1/quota`), which reads usage for the accounts its
-members receive; a member never asks the provider about a team account.
+members receive; a member never asks the provider about a team account. `--pool team,own` lets
+the folder also move to one of the member's own accounts, and back -- opt-in, since it spends the
+member's own quota to cover the team's.
 
 A member machine keeps its two private keys and its Access secret in the desktop keyring (the
 Secret Service: gnome-keyring, KWallet, oo7), not in `member.json`; a file from 0.7.0 is moved on

@@ -138,6 +138,7 @@ func (a *app) pull(ctx context.Context, args []string) error {
 		}
 		// Typed by hand: the folder is the team's from now on.
 		a.claimForTeam(ctx, target.ConfigDir)
+		a.backOnTheTeam(ctx, target.ConfigDir)
 		if *asJSON {
 			return writeJSON(a.stdout, view)
 		}
@@ -154,6 +155,7 @@ func (a *app) pull(ctx context.Context, args []string) error {
 
 	// A folder named on the command line was chosen by hand, watch or not.
 	a.claimForTeam(ctx, target.ConfigDir)
+	a.backOnTheTeam(ctx, target.ConfigDir)
 
 	return a.pullWatch(ctx, client, &state, *accountRef, &target, *importOwn)
 }
@@ -401,6 +403,13 @@ func (a *app) pullPass(ctx context.Context, client *mesh.Client, state *memberSt
 	}
 	wrote := 0
 	for _, target := range targets {
+		if own := state.Mixed[target.ConfigDir]; own != 0 && only == nil {
+			// A mixed folder on one of the member's own accounts: theirs to
+			// keep fresh until the swap pass moves it back.
+			wrote++
+
+			continue
+		}
 		folderRef := ""
 		if only != nil {
 			folderRef = ref

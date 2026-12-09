@@ -113,6 +113,24 @@ func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy
 	return result
 }
 
+// Candidates is this machine's own accounts as a swap decision sees them,
+// with their last usage reading: what a member's mixed folder weighs against
+// the team's accounts.
+func (k *Keyring) Candidates() ([]strategy.Candidate, error) {
+	state, err := k.Store.Read()
+	if err != nil {
+		return nil, err
+	}
+	cache := &quota.Cache{}
+	if k.QuotaStore != nil {
+		if cache, err = k.QuotaStore.Read(); err != nil {
+			return nil, err
+		}
+	}
+
+	return candidatesOf(state, cache), nil
+}
+
 // candidatesOf is every vault account as the strategy sees it.
 func candidatesOf(state *vault.State, cache *quota.Cache) []strategy.Candidate {
 	candidates := make([]strategy.Candidate, 0, len(state.Accounts))

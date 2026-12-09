@@ -37,10 +37,13 @@ type coordinatorStatus struct {
 // folderStatus is one team folder. State is badge, expired, own-login (a
 // login kyomei did not write took the folder) or empty (no credential).
 type folderStatus struct {
-	ConfigDir   string     `json:"configDir"`
-	Slot        string     `json:"slot"`
-	Account     int        `json:"account"`
-	State       string     `json:"state"`
+	ConfigDir string `json:"configDir"`
+	Slot      string `json:"slot"`
+	Account   int    `json:"account"`
+	State     string `json:"state"`
+	// OwnAccount is set for a mixed folder that holds one of this machine's
+	// own accounts right now instead of the team's.
+	OwnAccount  int        `json:"ownAccount,omitempty"`
 	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
 	SecondsLeft int64      `json:"secondsLeft"`
 }
@@ -79,7 +82,9 @@ func (a *app) status(ctx context.Context, args []string) error {
 	}
 	slices.Sort(dirs)
 	for _, dir := range dirs {
-		view.Folders = append(view.Folders, a.folderStatus(dir, onDisk.Folders[dir]))
+		folder := a.folderStatus(dir, onDisk.Folders[dir])
+		folder.OwnAccount = onDisk.Mixed[dir]
+		view.Folders = append(view.Folders, folder)
 	}
 
 	if *asJSON {
@@ -106,7 +111,11 @@ func (a *app) status(ctx context.Context, args []string) error {
 		case "empty":
 			left = "no credential (the next pull writes one)"
 		}
-		fmt.Fprintf(a.stdout, "folder      %s  %s  %s\n", f.ConfigDir, f.Slot, left)
+		slot := f.Slot
+		if f.OwnAccount != 0 {
+			slot = fmt.Sprintf("your own account %d (mixed with %s)", f.OwnAccount, f.Slot)
+		}
+		fmt.Fprintf(a.stdout, "folder      %s  %s  %s\n", f.ConfigDir, slot, left)
 	}
 
 	return nil
