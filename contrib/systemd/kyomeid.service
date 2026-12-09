@@ -4,6 +4,13 @@
 # here opens a port to the network.
 # Install: copy to ~/.config/systemd/user/, then
 #   systemctl --user daemon-reload && systemctl --user enable --now kyomeid.service
+# Two things keep it reachable all day, since the members' badges last hours
+# and only this machine renews them:
+#   loginctl enable-linger     the service outlives your logout (kyomeid warns
+#                              at start when it is off)
+#   a sleep lock               kyomeid blocks suspend while members hold badges
+#                              (`systemd-inhibit --list` shows it and why);
+#                              add --inhibit-sleep=false to ExecStart to opt out
 # It also keeps the local deliveries fresh, so kyomei-redeliver.timer is
 # redundant beside it (running both is safe: renewal is a compare-and-swap).
 [Unit]

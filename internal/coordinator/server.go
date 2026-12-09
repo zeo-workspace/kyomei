@@ -40,7 +40,12 @@ type Server struct {
 	WaitPoll time.Duration
 	WaitFor  time.Duration
 
-	verifier  mesh.Verifier
+	// Sleep, when set, is held while members depend on this machine.
+	Sleep SleepGuard
+
+	verifier mesh.Verifier
+	// sleepNote is guardSleep's last logged state; only CheckOnce touches it.
+	sleepNote string
 	joins     joinLimiter
 	epoch     atomic.Uint64
 	lastCheck atomic.Pointer[time.Time]
@@ -381,6 +386,7 @@ func (s *Server) CheckOnce(ctx context.Context) {
 
 		return
 	}
+	s.guardSleep(ctx, state)
 	for _, number := range state.AssignedAccounts() {
 		ref := fmt.Sprint(number)
 		prior := s.Keyring.accessTokenOf(ref)

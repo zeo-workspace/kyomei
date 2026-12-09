@@ -6,7 +6,7 @@
 // their badges -- sealed to each member's key -- on a loopback address that a
 // tunnel, a tailnet or a LAN publishes (docs/TEAM-COORDINATOR-PROPOSAL.md).
 //
-//	kyomeid serve [--listen 127.0.0.1:7650] [--public-url URL] [--check-every 1m]
+//	kyomeid serve [--listen 127.0.0.1:7650] [--public-url URL] [--check-every 1m] [--inhibit-sleep=false]
 //	kyomeid                 prints the version, like every kyomei binary
 //
 // Exit codes follow the CLI's: 0 on a clean stop, 1 on an error, 3 when the
@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"os/user"
 	"syscall"
 	"time"
 
@@ -52,7 +53,7 @@ func main() {
 		return
 	}
 	if os.Args[1] != "serve" {
-		fmt.Fprintf(os.Stderr, "kyomeid: unknown command %q\nusage: kyomeid serve [--listen ADDR] [--public-url URL] [--check-every DUR]\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "kyomeid: unknown command %q\nusage: kyomeid serve [--listen ADDR] [--public-url URL] [--check-every DUR] [--inhibit-sleep=false]\n", os.Args[1])
 		os.Exit(exitError)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -67,6 +68,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	listen := flags.String("listen", "127.0.0.1:7650", "address to serve on; keep it loopback and publish it with a tunnel")
 	publicURL := flags.String("public-url", "", "the address members use; checked at start so a second coordinator refuses to run")
 	checkEvery := flags.Duration("check-every", time.Minute, "how often to renew the members' accounts and the local deliveries")
+	inhibitSleep := flags.Bool("inhibit-sleep", true, "keep this machine from suspending while members hold badges (a systemd-logind lock)")
 	if err := flags.Parse(args); err != nil {
 		return exitError
 	}
@@ -135,6 +137,12 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	}
 	log.Info("serving", slog.String("listen", listener.Addr().String()), slog.Uint64("epoch", epoch), slog.String("version", version))
 
+	if *inhibitSleep {
+		blocker := &platform.SleepBlocker{Command: "systemd-inhibit"}
+		server.Sleep = blocker
+		defer func() { _ = blocker.Release() }()
+	}
+	warnWithoutLinger(log)
 	go server.RenewLoop(ctx, *checkEvery)
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()
@@ -154,6 +162,19 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	log.Info("stopped")
 
 	return exitOK
+}
+
+// warnWithoutLinger says, once at start, that this user's services end with
+// their last session: a coordinator the members reach all day must outlive a
+// logout.
+func warnWithoutLinger(log *slog.Logger) {
+	current, err := user.Current()
+	if err != nil {
+		return
+	}
+	if enabled, known := platform.LingerEnabled("/", current.Username); known && !enabled {
+		log.Warn("linger is off: this coordinator stops when you log out; run `loginctl enable-linger`", slog.String("user", current.Username))
+	}
 }
 
 // build wires the same vault, renewal and keyring the CLI uses.
