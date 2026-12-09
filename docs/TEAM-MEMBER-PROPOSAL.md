@@ -118,9 +118,12 @@ The current `join URL --name` stays for a coordinator without Access or without 
   not one shared list, so that revoking one member is a delete and never an edit of what admits
   the others. `team revoke` removes both. Orphans -- an invite that expired unused -- are listed
   by `team access --sweep` and removed with `--apply`, by the two name prefixes only kyomei
-  gives: the first member's token, made by hand as `kyomei-nei`, is not one of them. **Not
-  measured against Cloudflare itself**: the suite talks to a fake with the answers' shape, and
-  the four calls are the ones made by hand on 2026-12-09 (§8.2 of the coordinator proposal).
+  gives: the first member's token, made by hand as `kyomei-nei`, is not one of them. **Measured
+  against Cloudflare on 2026-12-09**, on the application in front of `kyomei.zeoeditor.dev`, from
+  a scratch vault: `team invite` made token `kyomei-member-probe` and policy `kyomei member probe`
+  at precedence 2, beside the hand-made pair at 1; the edge refused a request without the pair
+  and answered 200 with the one in the line (`TestLiveInviteAccessPair`); `team revoke` removed
+  both, the sweep then found nothing, and the first member's token and policy were as before.
 - The invite's id is drawn before sealing and the proof key comes out of sealing: `enc` and
   `proof` are two HKDF expansions of one argon2id output, so the proof key the coordinator stores
   opens no invite.
@@ -133,8 +136,9 @@ The current `join URL --name` stays for a coordinator without Access or without 
 - The member's name is the invite's; what a join request says is ignored. A second invite for a
   name replaces the first.
 - Measured with the built binaries over loopback: invite, a wrong code (nothing sent), the join,
-  a pull with no approval, and a second machine refused. **Not measured: an invite through
-  Cloudflare Access** -- the public address is served by the installed 0.7.0 until the release.
+  a pull with no approval, and a second machine refused. **Not measured: a join through
+  Cloudflare Access** -- the public address is served by the installed 0.7.0 until the release,
+  so only the invite's Access pair was checked at the edge, not the join behind it.
 
 ## 4. M3 — a folder with the member's own login
 

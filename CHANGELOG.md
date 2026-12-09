@@ -70,7 +70,8 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   (`service=cloudflare account=kyomei-access`), sent in the Authorization header only, and
   never printed. `team access --sweep` lists what kyomei made there that no member or invite
   refers to any more -- an invite that expired unused -- and `--apply` removes it; it goes by the
-  names only kyomei gives, so a token made by hand is never touched.
+  names only kyomei gives, so a token made by hand is never touched. Measured against Cloudflare
+  on 2026-12-09: made, accepted at the edge, removed.
 - **Members that joined by invite pin the coordinator.** The coordinator signs every answer with
   an Ed25519 key kept in the vault, over a nonce the member sent with the request, and a member
   whose invite carried that key refuses any answer not signed by it -- TLS ends at Cloudflare,
