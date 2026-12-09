@@ -36,6 +36,11 @@ type Paths struct {
 	// InstanceFile holds this machine's identity as a coordinator
 	// (InstanceID). State, not data: it must not be copied with the vault.
 	InstanceFile string
+
+	// AccessFile names the Cloudflare Access application in front of this
+	// coordinator (`kyomei team access`): ids only, the API token is in the
+	// keyring.
+	AccessFile string
 }
 
 // DefaultPaths resolves the XDG locations from getenv, which is os.Getenv in
@@ -69,6 +74,7 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 		PolicyFile:   filepath.Join(dataHome, "kyomei", "policy.json"),
 		BackupFile:   filepath.Join(dataHome, "kyomei", "backup.json"),
 		InstanceFile: filepath.Join(stateHome, "kyomei", "instance"),
+		AccessFile:   filepath.Join(dataHome, "kyomei", "access.json"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v

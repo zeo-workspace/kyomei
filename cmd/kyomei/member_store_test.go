@@ -322,3 +322,7 @@ func TestALockedKeyringBlocksAPullAndAWatchWaitsForIt(t *testing.T) {
 	cancel()
 	t.Fatalf("the watch never wrote a badge after the keyring opened; %s", <-done)
 }
+
+func writeFile0600(path string, data []byte) error {
+	return os.WriteFile(path, data, 0o600)
+}

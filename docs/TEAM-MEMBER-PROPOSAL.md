@@ -111,11 +111,16 @@ The current `join URL --name` stays for a coordinator without Access or without 
 
 **Implemented 2026-12-09**, unreleased. What the code settled, and what it left out:
 
-- **Left out: creating the Access service token through the Cloudflare API** (steps 1 and 2 of
-  the leader's list). `team invite` takes a token made by hand (`--access-id`,
-  `--access-secret-file`) and puts it in the line; the API call, and where the account and
-  application ids live, is its own piece of work. Until then the operator still creates one
-  service token per member in the dashboard -- but no longer has to hand its two halves over.
+- **The Access service token through the Cloudflare API** (steps 1 and 2 of the leader's list)
+  came the same day, after the rest: `kyomei team access --account-id ID --app-id ID` names the
+  application, and an invite without `--access-id` then makes the token and a policy of its own
+  per member (`kyomei member NAME`, Service Auth, the next free precedence). A policy per member,
+  not one shared list, so that revoking one member is a delete and never an edit of what admits
+  the others. `team revoke` removes both. Orphans -- an invite that expired unused -- are listed
+  by `team access --sweep` and removed with `--apply`, by the two name prefixes only kyomei
+  gives: the first member's token, made by hand as `kyomei-nei`, is not one of them. **Not
+  measured against Cloudflare itself**: the suite talks to a fake with the answers' shape, and
+  the four calls are the ones made by hand on 2026-12-09 (§8.2 of the coordinator proposal).
 - The invite's id is drawn before sealing and the proof key comes out of sealing: `enc` and
   `proof` are two HKDF expansions of one argon2id output, so the proof key the coordinator stores
   opens no invite.

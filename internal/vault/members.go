@@ -24,6 +24,9 @@ type Member struct {
 	RequestedAt time.Time  `json:"requestedAt"`
 	ApprovedAt  *time.Time `json:"approvedAt,omitempty"`
 	LastSeenAt  *time.Time `json:"lastSeenAt,omitempty"`
+	// Access is what `team invite` made at the edge for this member, when it
+	// did (invites.go).
+	Access AccessRef `json:"access,omitzero"`
 }
 
 // PendingFor is how long a join request waits for the operator. Short,

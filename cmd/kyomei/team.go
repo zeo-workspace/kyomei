@@ -17,7 +17,7 @@ import (
 // on its next read.
 func (a *app) team(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageError{"team needs a subcommand: list, pending, invite, approve, assign, revoke"}
+		return usageError{"team needs a subcommand: list, pending, invite, access, approve, assign, revoke"}
 	}
 	switch sub, rest := args[0], args[1:]; sub {
 	case "list":
@@ -26,6 +26,8 @@ func (a *app) team(ctx context.Context, args []string) error {
 		return a.teamList(rest, true)
 	case "invite":
 		return a.teamInvite(ctx, rest)
+	case "access":
+		return a.teamAccess(ctx, rest)
 	case "approve":
 		return a.teamApprove(ctx, rest)
 	case "assign":
@@ -202,12 +204,14 @@ func (a *app) teamRevoke(ctx context.Context, args []string) error {
 		return usageError{"team revoke needs NAME"}
 	}
 	var gone vault.Member
+	var invite vault.Invite
 	inviteOnly := false
 	if err := a.store.Update(ctx, func(st *vault.State) error {
 		var err error
 		gone, err = st.Revoke(name)
 		// The name may be an invite nobody used yet, a member, or both.
-		invited := st.RevokeInvite(name)
+		var invited bool
+		invite, invited = st.RevokeInvite(name)
 		if errors.Is(err, vault.ErrNoSuchMember) && invited {
 			inviteOnly = true
 
@@ -218,6 +222,7 @@ func (a *app) teamRevoke(ctx context.Context, args []string) error {
 	}); err != nil {
 		return err
 	}
+	a.removeAccess(ctx, name, gone.Access, invite.Access)
 	if inviteOnly {
 		fmt.Fprintf(a.stderr, "kyomei: the invite for %s is revoked; the line already sent opens nothing here\n", name)
 

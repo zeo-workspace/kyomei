@@ -61,6 +61,16 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   (24 h); `--confirm` keeps the operator's approval, and `team approve CODE` then needs no
   `--accounts`. `team list` shows invites waiting and `team revoke NAME` cancels one. Every way
   an invited join fails gives one answer (exit 3). `join URL --name` stays as it was.
+- **`team invite` makes the member's Cloudflare Access token itself.** `kyomei team access
+  --account-id ID --app-id ID` names the Access application in front of the coordinator; from
+  then on an invite without `--access-id` creates the member's service token
+  (`kyomei-member-NAME`, one year) and a Service Auth policy admitting it, and puts the pair in
+  the line -- the secret is kept nowhere on the coordinator. `team revoke` removes both, for a
+  member and for an invite nobody used. The API token is read from the keyring
+  (`service=cloudflare account=kyomei-access`), sent in the Authorization header only, and
+  never printed. `team access --sweep` lists what kyomei made there that no member or invite
+  refers to any more -- an invite that expired unused -- and `--apply` removes it; it goes by the
+  names only kyomei gives, so a token made by hand is never touched.
 - **Members that joined by invite pin the coordinator.** The coordinator signs every answer with
   an Ed25519 key kept in the vault, over a nonce the member sent with the request, and a member
   whose invite carried that key refuses any answer not signed by it -- TLS ends at Cloudflare,

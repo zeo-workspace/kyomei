@@ -95,6 +95,10 @@ team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PR
               [--access-id ID --access-secret-file F] [--json]
                                              approve a join in advance: prints one encrypted line to send
                                              and a code to SAY; the line works once (--confirm: still approve)
+  team access --account-id ID --app-id ID    let 'team invite' make each member's Cloudflare Access service
+                                             token and policy itself (API token in the keyring:
+                                             service=cloudflare account=kyomei-access); --off; --sweep [--apply]
+                                             lists [removes] what it made that nobody uses any more
   team approve CODE [--accounts REF[,REF]]   let in the request with CODE (compare it with the member first)
   team assign NAME --accounts REF[,REF]      change what a member receives
   team revoke NAME [--keep-badges]           remove a member (or cancel its invite) and renew its accounts,
@@ -151,6 +155,8 @@ type deps struct {
 	// waits for a locked one (5 s outside tests).
 	secrets      platform.SecretStore
 	keyringRetry time.Duration
+	// cloudflareAPI is the Cloudflare API's base address; a fake in tests.
+	cloudflareAPI string
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -217,7 +223,8 @@ type app struct {
 	backup   *coordinator.Backup
 	secrets  platform.SecretStore
 	// keyringRetry is the first wait of a `pull --watch` on a locked keyring.
-	keyringRetry time.Duration
+	keyringRetry  time.Duration
+	cloudflareAPI string
 	// log is for the CLI's own diagnostics (a notice sent or not): JSON on
 	// stderr through the same redacting handler as the catalog events.
 	log *slog.Logger
@@ -261,6 +268,9 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 	if d.keyringRetry == 0 {
 		d.keyringRetry = 5 * time.Second
 	}
+	if d.cloudflareAPI == "" {
+		d.cloudflareAPI = cloudflareAPIBase
+	}
 	if d.backupRemote == nil {
 		d.backupRemote = &platform.Rclone{Command: platform.RcloneCommand(os.Getenv)}
 	}
@@ -282,8 +292,9 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		now:      d.now,
 		sessions: d.sessions,
 		secrets:  d.secrets, keyringRetry: d.keyringRetry,
-		backup: &coordinator.Backup{Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile}, Remote: d.backupRemote, Now: d.now},
-		log:    slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
+		cloudflareAPI: d.cloudflareAPI,
+		backup:        &coordinator.Backup{Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile}, Remote: d.backupRemote, Now: d.now},
+		log:           slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
 	}, nil
 }
 

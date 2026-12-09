@@ -194,6 +194,11 @@ it. `kyomeid` therefore blocks suspend while members hold badges (`systemd-inhib
 the lock and its reason; `--inhibit-sleep=false` opts out) and warns when linger is off -- run
 `loginctl enable-linger` once so the service outlives your logout.
 
+With the application named once -- `kyomei team access --account-id ID --app-id ID`, and a
+Cloudflare API token in the keyring under `service=cloudflare account=kyomei-access` (Access: Apps
+and Policies Edit, Access: Service Tokens Edit) -- `team invite` makes each member's service token
+and its policy itself, and `team revoke` removes them.
+
 **Cloudflare, once:** create a named tunnel (`cloudflared tunnel create kyomei`), route a hostname
 to `http://127.0.0.1:7650`, and put a Cloudflare Access application in front of it with a
 *Service Auth* policy -- one service token per member, handed to them with the address. Access is

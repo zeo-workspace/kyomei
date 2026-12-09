@@ -25,6 +25,18 @@ type Invite struct {
 	Confirm   bool      `json:"confirm,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Access is what was made at the edge for this member; the member it
+	// becomes keeps it, so a revocation can take it away again.
+	Access AccessRef `json:"access,omitzero"`
+}
+
+// AccessRef names the Cloudflare Access objects made for one member: its
+// service token and the policy admitting it. Ids only -- the token's secret
+// exists in the invite line and on the member, never here.
+type AccessRef struct {
+	TokenID   string     `json:"tokenId,omitempty"`
+	PolicyID  string     `json:"policyId,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 
 // MaxInvites caps invites waiting at once.
@@ -87,12 +99,25 @@ func (st *State) ExpireInvites(now time.Time) {
 	st.Invites = slices.DeleteFunc(st.Invites, func(i Invite) bool { return !now.Before(i.ExpiresAt) })
 }
 
-// RevokeInvite drops the invite for name and reports whether there was one.
-func (st *State) RevokeInvite(name string) bool {
-	before := len(st.Invites)
-	st.Invites = slices.DeleteFunc(st.Invites, func(i Invite) bool { return i.Name == name })
+// RevokeInvite drops the invite for name and answers it, if there was one.
+func (st *State) RevokeInvite(name string) (Invite, bool) {
+	at := slices.IndexFunc(st.Invites, func(i Invite) bool { return i.Name == name })
+	if at < 0 {
+		return Invite{}, false
+	}
+	gone := st.Invites[at]
+	st.Invites = slices.Delete(st.Invites, at, at+1)
 
-	return len(st.Invites) != before
+	return gone, true
+}
+
+// SetInviteAccess records what was made at the edge for invite id.
+func (st *State) SetInviteAccess(id string, ref AccessRef) {
+	for i := range st.Invites {
+		if st.Invites[i].ID == id {
+			st.Invites[i].Access = ref
+		}
+	}
 }
 
 // RedeemInvite turns invite id into a member with the given keys, when
@@ -116,6 +141,7 @@ func (st *State) RedeemInvite(id string, verify func(proofKey []byte) bool, code
 	m := Member{
 		ID: hex.EncodeToString(raw), Name: inv.Name, Code: code, SignPub: signPub, EncPub: encPub,
 		Accounts: slices.Clone(inv.Accounts), RequestedAt: now.UTC(), Pending: inv.Confirm,
+		Access: inv.Access,
 	}
 	if !inv.Confirm {
 		approved := now.UTC()

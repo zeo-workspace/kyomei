@@ -65,6 +65,27 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 		}
 		payload.AccessSecret = secret
 	}
+	var access vault.AccessRef
+	var api *cloudflareAccess
+	if *accessID == "" {
+		// No token made by hand: make one, when this coordinator was told
+		// which application is in front of it.
+		var on bool
+		var err error
+		if api, on, err = a.accessAPI(ctx); err != nil {
+			return err
+		}
+		if on {
+			// Checked first on a plain read, so that nothing is made at
+			// Cloudflare for an invite the vault will refuse.
+			if err := a.inviteWouldBeRecorded(name, *refs); err != nil {
+				return err
+			}
+			if payload.AccessID, payload.AccessSecret, access, err = api.admitMember(ctx, name); err != nil {
+				return err
+			}
+		}
+	}
 	code, err := mesh.NewInviteCode()
 	if err != nil {
 		return err
@@ -105,11 +126,17 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		st.SetInviteAccess(inv.ID, access)
 		view.Invite, view.Accounts, view.ExpiresAt = sealed, inv.Accounts, inv.ExpiresAt
 
 		return nil
 	})
 	if err != nil {
+		if api != nil && access.TokenID != "" {
+			// The invite was not recorded: what was made for it admits nobody.
+			err = errors.Join(err, api.remove(ctx, access))
+		}
+
 		return err
 	}
 	// Not a catalog event: nobody asked to join yet. The join that redeems
@@ -123,6 +150,25 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 	fmt.Fprintf(a.stderr, "kyomei: then SAY this code to them -- a call, in person -- and never write it beside the line:\n\n    %s\n\n", code)
 	fmt.Fprintf(a.stderr, "kyomei: they run `kyomei join --invite LINE` and type the code. Works once, until %s.\n", view.ExpiresAt.Local().Format("2006-01-02 15:04"))
 	fmt.Fprintln(a.stdout, view.Invite)
+
+	return nil
+}
+
+// inviteWouldBeRecorded answers, on a read, the refusals AddInvite would
+// give for name and refs.
+func (a *app) inviteWouldBeRecorded(name, refs string) error {
+	state, err := a.store.Read()
+	if err != nil {
+		return err
+	}
+	if _, err := resolveRefs(state, refs); err != nil {
+		return err
+	}
+	for _, m := range state.Members {
+		if !m.Pending && m.Name == name {
+			return vault.ErrNameTaken
+		}
+	}
 
 	return nil
 }
