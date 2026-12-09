@@ -2,6 +2,7 @@ package coordinator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -59,4 +60,30 @@ func (s *Server) guardSleep(ctx context.Context, state *vault.State) {
 		s.Log.WarnContext(ctx, "sleep is not blocked: a suspended coordinator renews nothing, and the members' badges expire",
 			slog.Int("members", members), slog.String("error", note))
 	}
+}
+
+// backUp runs the configured backup after a renewal check, when the vault
+// holds something the last backup does not. It logs each backup taken, and a
+// failure once per distinct error: the status file keeps the latest.
+func (s *Server) backUp(ctx context.Context) {
+	if s.Backup == nil {
+		return
+	}
+	result, err := s.Backup.Run(ctx, false)
+	note := ""
+	switch {
+	case errors.Is(err, ErrBackupOff):
+	case err != nil:
+		note = err.Error()
+	case !result.Skipped:
+		s.Log.InfoContext(ctx, "vault backed up", slog.String("remote", result.Remote), slog.String("object", result.Object),
+			slog.Int("accounts", result.Accounts), slog.Int("members", result.Members), slog.Int("pruned", len(result.Pruned)))
+		if result.PruneError != "" {
+			s.Log.WarnContext(ctx, "old backups were not pruned", slog.String("error", result.PruneError))
+		}
+	}
+	if note != "" && note != s.backupNote {
+		s.Log.WarnContext(ctx, "the vault backup failed; the newest backup on the remote predates the last renewal", slog.String("error", note))
+	}
+	s.backupNote = note
 }

@@ -107,6 +107,9 @@ kyomei: import it into your keyring first -- it stays yours and kyomei keeps it 
         `kyomei deliver REF --config-dir …` (one of yours). Or pull into another --config-dir.
 ```
 
+(M0 shipped the hint in the form the code allows today -- see §9: `import` refuses the host's
+own folder, and a `forget` is needed between `import` and `pull`. The text above is M3's target.)
+
 `pull --import-own` does both steps in one, after a confirmation on a terminal. Nothing is ever
 overwritten without the import having succeeded first.
 
@@ -177,20 +180,42 @@ Zeo keeps calling the CLI with `--json`; no cryptography in Zeo:
 
 ## 9. M0 — before M1
 
-Four changes the coordinator needs before anything else, each small:
+Four changes the coordinator needs before anything else. **Implemented 2026-12-09**, unreleased;
+what the code settled differently from the first draft of this section is marked.
 
-- **Vault backup to external services.** `kyomei backup` runs `export` (argon2id + AES-256-GCM,
-  passphrase from the Secret Service) and hands the encrypted file to `rclone` (installed; Google
-  Drive, Backblaze B2, S3 and others), keeping the last N copies. A refresh token is single-use and
-  changes at every renewal, so a day-old backup holds dead tokens: the backup runs **after each
-  renewal**, debounced, not on a daily timer. A restore drill records its date; `status` shows it
+- **Vault backup to external services.** `kyomei backup setup --to REMOTE --passphrase-file FILE`
+  seals the vault (argon2id + AES-256-GCM) and hands it to `rclone` (Google Drive, Backblaze B2, S3
+  and others), keeping the last N copies. A refresh token is single-use and changes at every
+  renewal, so a day-old backup holds dead tokens: `kyomeid` and `kyomei tick` compare a fingerprint
+  of what a backup would hold with the last one taken, on every check, and upload when it differs
+  -- which catches a renewal made by any process, within a minute. `backup drill` downloads the
+  newest, restores it into a scratch vault and records the date; `backup status` shows it
   (ROADMAP 3.3: a backup never restored proves nothing).
-- **Linger and no suspend.** `kyomeid.service` documents `loginctl enable-linger`; while members
-  hold badges, `kyomeid` takes a systemd-logind `sleep` inhibitor (delay mode) and says why.
+  - *Settled in code:* a backup is its own export kind, not `export`. A full export marks the
+    accounts as moved away; a backup must leave them renewing. And it carries the **epoch and the
+    approved members**: a member refuses a coordinator below the epoch it has seen, so a restore
+    holding only the accounts would be refused by every member.
+  - *Deferred to M1:* the passphrase comes from a 0600 file, not the Secret Service -- that client
+    arrives with M1 and takes this secret with the member's.
+- **Linger and no suspend.** `kyomeid.service` documents `loginctl enable-linger` and `kyomeid`
+  warns at start when it is off; while members hold badges it takes a systemd-logind `sleep` lock
+  and says why.
+  - *Settled in code:* mode **block**, not delay. A delay lock postpones a suspend by seconds
+    (`InhibitDelayMaxSec`); the badges die hours into the sleep. Measured from a user unit on
+    2026-12-09: polkit allows the block lock to a user's own inactive session. Not measured: that a
+    desktop's idle suspend honours it.
 - **The import hint** in the own-login refusal (§4's first half), shipped on its own.
-- **A mandatory minimum protocol version.** Every request and answer carries `protocol`; the
-  coordinator refuses a member below its minimum with "upgrade kyomei to X", and a member refuses a
-  coordinator below its own. A security fix can then retire every older peer at once.
+  - *Settled in code:* three commands, not one -- `import`, then `forget` (or the member's own
+    redelivery timer would write the folder back), then `pull`. And `import` refuses the host's own
+    `~/.claude` by design, so for that folder the hint is a folder of its own; taking the host's
+    login in is M3's `--import-own`, which has to lift that refusal deliberately.
+- **A mandatory minimum protocol version.** Every request and answer carries `Kyomei-Protocol`;
+  the coordinator refuses a member below its minimum with "upgrade kyomei to X" (HTTP 426), and a
+  member refuses a coordinator below its own. A security fix can then retire every older peer at
+  once.
+  - *Settled in code:* the member's number is part of what it signs and the coordinator's is bound
+    into each sealed badge, so an intermediary cannot raise either. Protocol 2 is the minimum from
+    this release: 0.7.0 on either side is refused.
 
 ## 10. Availability — who renews
 

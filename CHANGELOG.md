@@ -15,6 +15,54 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+The first step of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md` §9, "M0"). **The
+coordinator and every member move to this release together**: it raises the wire's minimum
+protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
+
+### Added
+
+- **A mandatory minimum protocol version.** Every request and answer carries `Kyomei-Protocol`.
+  The coordinator refuses a member below its minimum with HTTP 426 `upgrade-required` and the
+  release to upgrade to, before it looks at the signature; a member refuses a coordinator below
+  its own. The member's number is inside what it signs and the coordinator's is bound into each
+  sealed badge, so nothing between the two can raise either. This release speaks protocol 2 and
+  accepts nothing lower: 0.4.0 to 0.7.0 sent no header and count as 1. `pull` exits 3 on either
+  refusal, and `pull --watch` ends when the coordinator retired this build instead of retrying.
+- **A vault backup that follows renewals** (ROADMAP 3.3.1 to 3.3.3): `kyomei backup setup --to
+  REMOTE --passphrase-file FILE [--keep N]` copies the vault, encrypted (argon2id, AES-256-GCM),
+  to any `rclone` remote -- Google Drive, Backblaze B2, S3, a directory. `kyomeid` and `kyomei
+  tick` take a new one whenever the vault holds something the last backup does not, which is
+  after every renewal: a refresh token is single-use, so a copy taken before the last renewal
+  restores a dead login. Each upload is read back before it counts; the last N are kept and
+  nothing else in the remote is touched. `kyomei backup` forces one (exit 2: still current),
+  `backup status` shows the last backup, whether it is current, and the last drill, `backup
+  drill` downloads the newest, opens it and restores it into a scratch vault, and dates that.
+  The passphrase file must be readable by its owner only; it moves to the Secret Service with the
+  member's secrets (proposal M1).
+- **A backup restores a coordinator, not only its accounts.** The file is a third export kind,
+  `backup`: unlike a full export it changes nothing in the source, and it carries the epoch and
+  the approved members. `kyomei restore FILE` gives the accounts their slots, maps each member's
+  assignments to them by identity (never by the old slot number), and starts from the backed-up
+  epoch -- members refuse a coordinator below the epoch they have seen, so a restore from zero
+  would be refused by all of them. 0.7.0 refuses the kind rather than drop the team silently.
+- **`kyomeid` blocks sleep while members hold badges**: a systemd-logind lock (`sleep`, mode
+  `block`) held for as long as some approved member receives an account, visible with its reason
+  in `systemd-inhibit --list`, and released when nobody does. `--inhibit-sleep=false` opts out.
+  It also warns at start when linger is off (`loginctl enable-linger`).
+
+### Changed
+
+- **`pull` into a folder holding a login of its own says how to keep it.** The refusal used to
+  end in "log it out", the one step that loses the login. It now names the three commands that
+  move it into the member's own keyring and hand the folder to the team (`import`, `forget`,
+  `pull`), and for the host's own Claude Code -- which `import` leaves alone -- a folder of its
+  own. Found by the first real member on 2026-12-09.
+
+### Zeo
+
+Nothing in the contract Zeo reads changed (`list --json`, `add`, `deliver`, `redeliver`, `renew`,
+`remove`). `backup` and the new `restore` output are for the operator.
+
 ## [0.7.0] — 2026-12-07
 
 ### Added

@@ -106,6 +106,24 @@ the other copy is gone. `--access-only` copies badges instead: the receiver can 
 it expires and never renews it. `restore` never downgrades an account that can renew to a badge, and
 never replaces a token with an older one.
 
+`backup` is the copy for the day the machine is lost, and it is not an export: nothing moves, the
+accounts keep renewing here.
+
+```sh
+rclone config                                           # once: a remote for Drive, B2, S3...
+kyomei backup setup --to gdrive:kyomei --passphrase-file ~/.config/kyomei/backup.pass
+kyomei backup status                                    # last backup, whether it is current, last drill
+kyomei backup drill                                     # download the newest, open it, restore it into a scratch vault
+kyomei restore kyomei-backup-….json                     # on the new machine, after `rclone copy`
+```
+
+After `setup`, `kyomeid` (and `kyomei tick`, for a machine without it) takes a new backup whenever
+the vault changed -- in practice after every renewal, because a refresh token is single-use and a
+copy older than the last renewal restores a dead login. The file carries the accounts, the approved
+members and the epoch, so a restored coordinator is one its members accept. Keep the passphrase
+somewhere other than this machine; the file holding it must be mode 0600. An account that was
+renewed after the newest backup comes back with a dead refresh token: `kyomei add` logs it in again.
+
 ### A team (coordinator and members)
 
 One machine -- the coordinator -- keeps the vault and runs `kyomeid serve`; the others are members
@@ -132,6 +150,15 @@ login of its own. `--watch` holds a long-poll open and rewrites the badge within
 renewal on the coordinator -- a renewal revokes every earlier access token, so this is what keeps
 members working through it. A member refuses a coordinator answering with an older epoch than it
 has seen. Revoked or never approved: exit 3.
+
+Both sides state a protocol number and refuse a peer below their minimum, so a release that fixes
+something on the wire retires every older peer at once: the coordinator and the members upgrade
+together, and whoever is behind is told which release to install (exit 3).
+
+The coordinator has to be reachable all day, because a badge lasts hours and nothing else renews
+it. `kyomeid` therefore blocks suspend while members hold badges (`systemd-inhibit --list` shows
+the lock and its reason; `--inhibit-sleep=false` opts out) and warns when linger is off -- run
+`loginctl enable-linger` once so the service outlives your logout.
 
 **Cloudflare, once:** create a named tunnel (`cloudflared tunnel create kyomei`), route a hostname
 to `http://127.0.0.1:7650`, and put a Cloudflare Access application in front of it with a

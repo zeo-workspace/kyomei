@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -42,13 +41,17 @@ type Server struct {
 
 	// Sleep, when set, is held while members depend on this machine.
 	Sleep SleepGuard
+	// Backup, when set, runs after each renewal check.
+	Backup *Backup
 
 	verifier mesh.Verifier
 	// sleepNote is guardSleep's last logged state; only CheckOnce touches it.
 	sleepNote string
-	joins     joinLimiter
-	epoch     atomic.Uint64
-	lastCheck atomic.Pointer[time.Time]
+	// backupNote is backUp's last logged failure, under the same rule.
+	backupNote string
+	joins      joinLimiter
+	epoch      atomic.Uint64
+	lastCheck  atomic.Pointer[time.Time]
 }
 
 const maxJoinBody = 16 << 10
@@ -403,6 +406,7 @@ func (s *Server) CheckOnce(ctx context.Context) {
 	if _, err := s.Keyring.Redeliver(ctx); err != nil {
 		s.Log.WarnContext(ctx, "renewal check: redelivering local directories", slog.String("error", err.Error()))
 	}
+	s.backUp(ctx)
 }
 
 func (s *Server) event(ctx context.Context, e observability.Event, attrs ...slog.Attr) {
@@ -461,36 +465,6 @@ func validName(name string) bool {
 			return false
 		}
 	}
-
-	return true
-}
-
-// joinLimiter allows a burst of joinBurst join requests, refilled one every
-// joinEvery: an unauthenticated endpoint must not be a way to make the vault
-// rewrite itself in a loop.
-type joinLimiter struct {
-	mu     sync.Mutex
-	tokens float64
-	at     time.Time
-}
-
-const (
-	joinBurst = 10
-	joinEvery = 6 * time.Second
-)
-
-func (l *joinLimiter) allow(now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.at.IsZero() {
-		l.tokens, l.at = joinBurst, now
-	}
-	l.tokens = min(joinBurst, l.tokens+now.Sub(l.at).Seconds()/joinEvery.Seconds())
-	l.at = now
-	if l.tokens < 1 {
-		return false
-	}
-	l.tokens--
 
 	return true
 }

@@ -193,5 +193,10 @@ func build(stderr io.Writer, level slog.Level, log *slog.Logger) (*coordinator.S
 		Keyring: &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
 		Now:     time.Now,
 		Log:     log,
+		// Off until `kyomei backup setup` writes paths.BackupFile.
+		Backup: &coordinator.Backup{
+			Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile},
+			Remote: &platform.Rclone{Command: platform.RcloneCommand(os.Getenv)}, Now: time.Now,
+		},
 	}, nil
 }

@@ -221,7 +221,7 @@ func (a *app) explainOwnLogin(err error, target platform.ClaudeTarget) error {
 		"    kyomei import --config-dir %[2]s\n"+
 		"    kyomei forget --config-dir %[2]s\n"+
 		"    kyomei pull --config-dir %[2]s\n"+
-		"  Or leave it alone and pull into another --config-dir.", err, dir)
+		"  Or leave it alone and pull into another --config-dir", err, dir)
 }
 
 // pickBadge chooses the badge to write: the one ref names, else the one saved

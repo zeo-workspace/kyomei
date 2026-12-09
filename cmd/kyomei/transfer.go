@@ -214,8 +214,9 @@ func (a *app) freshenForExport(ctx context.Context, refs []string) error {
 	return err
 }
 
-// restore merges an export file into the vault (vault.State.Restore). Exit 2
-// when every account was already there, at least as new.
+// restore merges an export file into the vault (vault.State.Restore), or a
+// backup with its team (vault.State.RestoreBackup). Exit 2 when every account
+// and member was already there, at least as new.
 func (a *app) restore(ctx context.Context, args []string) error {
 	file, rest := splitRef(args)
 	flags := newFlags("restore")
@@ -244,8 +245,15 @@ func (a *app) restore(ctx context.Context, args []string) error {
 	}
 
 	var results []vault.Restored
+	var team *vault.TeamRestored
 	err = a.store.Update(ctx, func(st *vault.State) error {
 		results = results[:0]
+		if bundle.Kind == vault.ExportBackup {
+			restored, t, err := st.RestoreBackup(bundle)
+			results, team = restored, &t
+
+			return err
+		}
 		for _, in := range bundle.Accounts {
 			r, err := st.Restore(in, bundle.Kind)
 			if err != nil {
@@ -264,12 +272,15 @@ func (a *app) restore(ctx context.Context, args []string) error {
 	for _, r := range results {
 		changed = changed || r.Outcome != vault.Kept
 	}
+	changed = changed || (team != nil && team.MembersAdded > 0)
 	if *asJSON {
 		if err := writeJSON(a.stdout, struct {
 			SchemaVersion int              `json:"schemaVersion"`
 			Kind          vault.ExportKind `json:"kind"`
 			Accounts      []vault.Restored `json:"accounts"`
-		}{schemaVersion, bundle.Kind, results}); err != nil {
+			// Team is set when the file was a backup.
+			Team *vault.TeamRestored `json:"team,omitempty"`
+		}{schemaVersion, bundle.Kind, results, team}); err != nil {
 			return err
 		}
 	} else {
@@ -278,6 +289,13 @@ func (a *app) restore(ctx context.Context, args []string) error {
 			if r.Reason != "" {
 				fmt.Fprintf(a.stderr, "kyomei: account %d kept: %s\n", r.Number, r.Reason)
 			}
+		}
+		if team != nil {
+			fmt.Fprintf(a.stderr, "kyomei: team restored: epoch %d, %d member(s) added, %d already here\n", team.Epoch, team.MembersAdded, team.MembersKept)
+			if team.AssignmentsDropped > 0 {
+				fmt.Fprintf(a.stderr, "kyomei: %d assignment(s) pointed at accounts the backup did not carry and were dropped; check `kyomei team list`\n", team.AssignmentsDropped)
+			}
+			fmt.Fprintln(a.stderr, "kyomei: an account renewed after this backup was taken holds a dead refresh token: its first renewal here is refused, and `kyomei add` logs it in again")
 		}
 		if bundle.Kind == vault.ExportAccessOnly {
 			fmt.Fprintln(a.stderr, "kyomei: access-only accounts cannot renew; they work until their tokens expire")

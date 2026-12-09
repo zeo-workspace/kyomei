@@ -81,6 +81,11 @@ const usage = `usage: kyomei <command> [flags]
   restore FILE [--passphrase-file F] [--json]
                                              merge an export into the vault (exit 2: nothing newer)
   reactivate REF                             let an exported account renew here again
+  backup setup --to REMOTE --passphrase-file F [--keep N]
+                                             copy the vault, encrypted, to an rclone remote after each renewal
+                                             (kyomeid and tick run it; the restore command takes it back)
+  backup [--force] | status | drill | off    take one now (exit 2: still current); what the last runs did;
+                                             prove the newest restores; stop
 
 team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PROPOSAL.md):
   team list [--json]                         members and join requests waiting
@@ -122,6 +127,8 @@ type deps struct {
 	// sessions lists the running Claude Code processes; tests pass a fake
 	// list so nothing reads the operator's /proc.
 	sessions func() []platform.ClaudeSession
+	// backupRemote is where `kyomei backup` stores; rclone outside tests.
+	backupRemote coordinator.BackupRemote
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -183,6 +190,7 @@ type app struct {
 	notifier platform.Notifier
 	now      func() time.Time
 	sessions func() []platform.ClaudeSession
+	backup   *coordinator.Backup
 	// log is for the CLI's own diagnostics (a notice sent or not): JSON on
 	// stderr through the same redacting handler as the catalog events.
 	log *slog.Logger
@@ -220,6 +228,9 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		reader.Now = d.now
 		d.quota = reader
 	}
+	if d.backupRemote == nil {
+		d.backupRemote = &platform.Rclone{Command: platform.RcloneCommand(os.Getenv)}
+	}
 	renewal := &refresh.Renewal{Store: store, Renewer: d.renewer, Events: events, Now: d.now}
 
 	return &app{
@@ -237,6 +248,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		notifier: d.notifier,
 		now:      d.now,
 		sessions: d.sessions,
+		backup:   &coordinator.Backup{Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile}, Remote: d.backupRemote, Now: d.now},
 		log:      slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))),
 	}, nil
 }
@@ -280,6 +292,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.restore(ctx, rest)
 	case "reactivate":
 		return a.reactivate(ctx, rest)
+	case "backup":
+		return a.backupCmd(ctx, rest)
 	case "join":
 		return a.join(ctx, rest)
 	case "pull":

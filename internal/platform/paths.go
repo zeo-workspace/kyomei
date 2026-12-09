@@ -27,6 +27,11 @@ type Paths struct {
 	// does not know is dropped when it writes.
 	QuotaFile  string
 	PolicyFile string
+
+	// BackupFile is where the vault backup's configuration and last results
+	// are kept (`kyomei backup`). Outside the vault for the policy file's
+	// reason.
+	BackupFile string
 }
 
 // DefaultPaths resolves the XDG locations from getenv, which is os.Getenv in
@@ -58,6 +63,7 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 		MemberFile: filepath.Join(configHome, "kyomei", "member.json"),
 		QuotaFile:  filepath.Join(stateHome, "kyomei", "quota.json"),
 		PolicyFile: filepath.Join(dataHome, "kyomei", "policy.json"),
+		BackupFile: filepath.Join(dataHome, "kyomei", "backup.json"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v
@@ -73,6 +79,9 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 	if v := getenv("KYOMEI_POLICY"); v != "" {
 		paths.PolicyFile = v
+	}
+	if v := getenv("KYOMEI_BACKUP"); v != "" {
+		paths.BackupFile = v
 	}
 
 	return paths, nil

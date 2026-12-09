@@ -77,6 +77,8 @@ type Bundle struct {
 	Kind       ExportKind        `json:"kind"`
 	ExportedAt time.Time         `json:"exportedAt"`
 	Accounts   []ExportedAccount `json:"accounts"`
+	// Team is set in a backup only (backup.go).
+	Team *TeamSnapshot `json:"team,omitempty"`
 }
 
 // ExportedAccount is the part of a slot that travels. The slot number, the
@@ -87,6 +89,11 @@ type ExportedAccount struct {
 	AccountUUID string          `json:"accountUuid,omitempty"`
 	OAuth       json.RawMessage `json:"oauth"`
 	Identity    json.RawMessage `json:"identity,omitempty"`
+	// Number and LongLived travel in a backup only: the number so that the
+	// members' assignments can be carried to the slots a restore gives, and
+	// the long-lived mark because a backup restores the vault it came from.
+	Number    int  `json:"number,omitempty"`
+	LongLived bool `json:"longLived,omitempty"`
 }
 
 type kdfParams struct {
@@ -170,7 +177,7 @@ func OpenBundle(passphrase []byte, file []byte) (Bundle, error) {
 	if b.Version != exportVersion {
 		return Bundle{}, fmt.Errorf("%w: bundle %d", ErrUnsupportedVersion, b.Version)
 	}
-	if b.Kind != ExportFull && b.Kind != ExportAccessOnly {
+	if b.Kind != ExportFull && b.Kind != ExportAccessOnly && b.Kind != ExportBackup {
 		return Bundle{}, fmt.Errorf("vault: the export has an unknown kind %q", b.Kind)
 	}
 
