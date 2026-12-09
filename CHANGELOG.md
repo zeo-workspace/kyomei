@@ -15,7 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The member-side proposal, M0 to M5 (`docs/TEAM-MEMBER-PROPOSAL.md` §9, §2, §3, §4, §5, §6). **The coordinator and every member move to this release together**: it raises the wire's minimum
+The member-side proposal, M0 to M5 and its smaller changes (`docs/TEAM-MEMBER-PROPOSAL.md` §9,
+§2 to §7). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -92,6 +93,12 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   request per wait (90 s at most), none when no team folder has a policy. A member with one
   assigned account is told there is nothing to swap to; `--pool team,own` -- mixing in the
   member's own accounts -- is refused for now rather than read as `team`.
+- **`kyomei status`** on a member machine: whether the coordinator is reachable (through Access
+  when the member has a pair) and its epoch, where the member's keys are kept, and each team
+  folder with its slot and how long its badge has left -- or that the badge expired, or that a
+  login of its own took the folder. The folders are read from disk, so they are answered with
+  the coordinator down or the keyring locked. `--json` for a surface; exit 2 on a machine that
+  joined no coordinator.
 - **A member's secrets live in the desktop keyring** (proposal M1). `join` puts the machine's two
   private keys and its Cloudflare Access secret in one Secret Service item (`service=kyomei
   kind=member member=<id>`; gnome-keyring, KWallet's ksecretd and oo7 answer the same API), reads
@@ -115,6 +122,13 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   since 0.4.0, found through a watch test that failed once in sixteen runs.
 
 ### Changed
+
+- **`team revoke NAME` ends the member's badges by default.** It renews the accounts the member
+  received, which revokes every access token handed out before, and rewrites the coordinator's
+  own folders. A removed person keeping hours of access was the surprising default.
+  `--keep-badges` is the old behaviour; `--rotate`, 0.7.0's opt-in, is still accepted. When an
+  account cannot be renewed the member is removed all the same, the command names the badges
+  left alive, and exits 1.
 
 - **`pull` into a folder holding a login of its own keeps it instead of losing it** (proposal
   M3). The refusal used to end in "log it out", the one step that loses the login. It now names

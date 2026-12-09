@@ -137,12 +137,13 @@ kyomeid serve --listen 127.0.0.1:7650            # contrib/systemd/kyomeid.servi
 cloudflared tunnel --url http://127.0.0.1:7650   # or a named tunnel on your hostname, behind Access
 kyomei team pending                              # name and pairing code of each join request
 kyomei team approve K7Q-4XZ --accounts work      # after the member reads you the same code
-kyomei team revoke ana --rotate                  # cut a member off now (renewal kills its badge)
+kyomei team revoke ana                           # remove a member; its accounts are renewed, which kills its badge
 
 # member
 kyomei join https://kyomei.example.com --name ana \
   --access-id ID --access-secret-file secret     # the Access pair only if Access is in front
 kyomei pull --watch                              # contrib/systemd/kyomei-pull.service
+kyomei status                                    # coordinator reachable? how long does each folder's badge have?
 ```
 
 The shorter way in is an invite: one line to send and a code to say.

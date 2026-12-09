@@ -192,7 +192,9 @@ func (a *app) teamAssign(ctx context.Context, args []string) error {
 func (a *app) teamRevoke(ctx context.Context, args []string) error {
 	name, rest := splitRef(args)
 	flags := newFlags("team revoke")
-	rotate := flags.Bool("rotate", false, "also renew the member's accounts, killing the badges it holds now")
+	keepBadges := flags.Bool("keep-badges", false, "do not renew the member's accounts: the badges it holds work until they expire")
+	// 0.7.0's opt-in, now the default; still accepted so scripts keep working.
+	_ = flags.Bool("rotate", false, "the default since 0.8.0")
 	if err := parse(flags, rest, 0); err != nil {
 		return err
 	}
@@ -221,24 +223,32 @@ func (a *app) teamRevoke(ctx context.Context, args []string) error {
 
 		return nil
 	}
-	a.keyring.Events.Emit(ctx, observability.EventMemberRevoked, slog.String("member", gone.Name), slog.Bool("rotate", *rotate))
+	rotate := !*keepBadges
+	a.keyring.Events.Emit(ctx, observability.EventMemberRevoked, slog.String("member", gone.Name), slog.Bool("rotate", rotate))
 	fmt.Fprintf(a.stderr, "kyomei: %s removed\n", gone.Name)
-	if !*rotate || gone.Pending {
-		if len(gone.Accounts) > 0 {
-			fmt.Fprintf(a.stderr, "kyomei: the badge it holds works until it expires; `--rotate` would end it now\n")
+	if !rotate || gone.Pending || len(gone.Accounts) == 0 {
+		if len(gone.Accounts) > 0 && !gone.Pending {
+			fmt.Fprintf(a.stderr, "kyomei: the badge it holds works until it expires (--keep-badges)\n")
 		}
 
 		return nil
 	}
+	// A renewal revokes every access token handed out before it: that is
+	// what ends the badges the member holds. An account that cannot be
+	// renewed leaves its badge alive, and the operator has to know which.
+	var failed []string
 	for _, number := range gone.Accounts {
 		if _, err := a.keyring.Renewal.EnsureFresh(ctx, fmt.Sprint(number), 24*time.Hour); err != nil {
-			return fmt.Errorf("rotating account %d: %w", number, err)
+			failed = append(failed, fmt.Sprintf("account %d (%v)", number, err))
 		}
 	}
-	_, err := a.keyring.Redeliver(ctx)
+	_, redeliverErr := a.keyring.Redeliver(ctx)
+	if len(failed) > 0 {
+		return errors.Join(fmt.Errorf("%s is removed, but its badge works until it expires for: %s", gone.Name, strings.Join(failed, "; ")), redeliverErr)
+	}
 	fmt.Fprintf(a.stderr, "kyomei: accounts %v renewed; the badges %s held are dead\n", gone.Accounts, gone.Name)
 
-	return err
+	return redeliverErr
 }
 
 func resolveRefs(st *vault.State, list string) ([]int, error) {

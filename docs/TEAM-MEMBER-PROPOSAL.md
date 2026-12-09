@@ -249,6 +249,12 @@ Two events that are easy to confuse:
 - `kyomei status` on a member: coordinator reachable or not, last badge, time left on each folder's
   badge — the question a member asks when the leader's desktop is asleep.
 
+**Implemented 2026-12-09**, unreleased, both. `team revoke` removes the member first and renews
+after: an account that cannot be renewed leaves the member removed, its badge alive, and the
+command saying which and exiting 1. `status` reads the folders from disk and asks only `/readyz`,
+so it answers with the coordinator down and with the keyring locked; it reports a folder whose
+badge expired, and one a login of its own took.
+
 ## 8. The contract Zeo will consume (later)
 
 Zeo keeps calling the CLI with `--json`; no cryptography in Zeo:

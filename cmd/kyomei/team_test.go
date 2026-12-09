@@ -93,7 +93,7 @@ func TestJoinApprovePullThroughTheCLI(t *testing.T) {
 	}
 
 	// Operator: revoke; the member is refused from then on.
-	if code, _, stderr := runCLI("team", "revoke", "ana"); code != exitActed {
+	if code, _, stderr := runCLI("team", "revoke", "ana", "--keep-badges"); code != exitActed {
 		t.Fatalf("revoke exit %d: %s", code, stderr)
 	}
 	if code, _, _ := runCLI("pull", "--config-dir", jail); code != exitBlocked {

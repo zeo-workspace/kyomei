@@ -97,7 +97,8 @@ team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PR
                                              and a code to SAY; the line works once (--confirm: still approve)
   team approve CODE [--accounts REF[,REF]]   let in the request with CODE (compare it with the member first)
   team assign NAME --accounts REF[,REF]      change what a member receives
-  team revoke NAME [--rotate]                remove a member; --rotate also kills the badges it holds
+  team revoke NAME [--keep-badges]           remove a member (or cancel its invite) and renew its accounts,
+                                             which kills the badges it holds; --keep-badges leaves them to expire
 
 team -- on a member machine:
   join --invite LINE [--code-file F] [--force] [--store-file]
@@ -114,6 +115,8 @@ team -- on a member machine:
                                              folder between your own accounts and the team's
                                              --import-own: a folder with a login of its own has it kept in
                                              this machine's own keyring first (close Claude Code on it)
+  status [--json]                            this member: is the coordinator reachable, and how long each
+                                             team folder's badge has left (exit 2: this machine joined none)
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -331,6 +334,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.pull(ctx, rest)
 	case "team":
 		return a.team(ctx, rest)
+	case "status":
+		return a.status(ctx, rest)
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, usage)
 
