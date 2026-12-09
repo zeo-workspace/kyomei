@@ -14,6 +14,10 @@ contract it will consume so nothing here has to change for it.
 | Joining | one pasted string carrying everything, unlocked by a short code |
 | A folder already holding the member's own login | kyomei becomes the keyring: offer to import that login, then write the folder correctly |
 | Order | kyomei first, tested; Zeo afterwards |
+| Secret Service access | `godbus` (pure Go), not `secret-tool` |
+| Before M1 | vault backup to external services, linger and no suspend, the import hint, a mandatory minimum protocol version (M0) |
+| Who renews | three modes on one mechanism — leader, Worker, or a network of members (§10) |
+| Successors in mode 3 | **chosen** by the leader by default; "every member" is a network setting, with a warning |
 
 ---
 
@@ -171,22 +175,128 @@ Zeo keeps calling the CLI with `--json`; no cryptography in Zeo:
 | leader's team page | `team pending/list --json`, `team invite --json`, `team assign`, `team revoke` |
 | the member's health | `status --json` |
 
-## 9. Phases
+## 9. M0 — before M1
+
+Four changes the coordinator needs before anything else, each small:
+
+- **Vault backup to external services.** `kyomei backup` runs `export` (argon2id + AES-256-GCM,
+  passphrase from the Secret Service) and hands the encrypted file to `rclone` (installed; Google
+  Drive, Backblaze B2, S3 and others), keeping the last N copies. A refresh token is single-use and
+  changes at every renewal, so a day-old backup holds dead tokens: the backup runs **after each
+  renewal**, debounced, not on a daily timer. A restore drill records its date; `status` shows it
+  (ROADMAP 3.3: a backup never restored proves nothing).
+- **Linger and no suspend.** `kyomeid.service` documents `loginctl enable-linger`; while members
+  hold badges, `kyomeid` takes a systemd-logind `sleep` inhibitor (delay mode) and says why.
+- **The import hint** in the own-login refusal (§4's first half), shipped on its own.
+- **A mandatory minimum protocol version.** Every request and answer carries `protocol`; the
+  coordinator refuses a member below its minimum with "upgrade kyomei to X", and a member refuses a
+  coordinator below its own. A security fix can then retire every older peer at once.
+
+## 10. Availability — who renews
+
+**The problem.** The coordinator is the leader's desktop. Asleep, off or offline, nobody renews;
+members keep working for what is left of their badges (up to ~8 h), then stop.
+
+**The constraint.** A refresh token is single-use and rotates at every renewal (`R5 → R6`, `R5`
+dies; measured for Anthropic on 2026-11-28). Two renewers holding the same token means one of them
+— possibly both, depending on the provider's reuse handling — loses the account. The worst case is
+recoverable: a browser login (`kyomei add`) starts a fresh chain. Still, the design keeps it rare.
+
+### 10.1 One mechanism: the renewal baton
+
+Exactly one process renews at a time: the holder of the **baton**, a lease with an expiry
+(2 min proposed) and an epoch. The holder refreshes it every minute; a holder that cannot refresh
+**stops renewing before the lease ends** — that ordering is what prevents two renewers. Taking a
+free baton advances the epoch, and every peer refuses a lower one (the fencing that exists since
+0.4.0). Today's coordinator is this mechanism with one possible holder.
+
+### 10.2 The arbiter: a Worker with no secrets
+
+Members sit behind NAT and cannot find each other; `kyomei.zeoeditor.dev` points at one machine's
+tunnel. Both problems go to a Cloudflare Worker with a Durable Object that holds **no credential**:
+
+- **the baton** — `take`, `refresh`, `release`, strongly consistent in one Durable Object;
+- **the route** — `kyomei.zeoeditor.dev` becomes the Worker, which forwards to the holder's own
+  tunnel (`r-<memberId>.zeoeditor.dev`). Badges stay HPKE-sealed end to end, so the Worker sees
+  ciphertext and metadata only;
+- **the roster** — who is online, for the leader's view and the alarms.
+
+Its load is a few requests a minute, which should fit the free plan (Workers + SQLite-backed
+Durable Objects) — to be confirmed by spike S-A. A Worker that is down stops failover, not renewal:
+the current holder keeps renewing locally until its lease ends, then waits.
+
+### 10.3 Three modes
+
+| Mode | Who may take the baton | Who holds the refresh tokens |
+|---|---|---|
+| **1. Leader** | the leader only | the leader only — today's design |
+| **2. Worker renews** | the Worker only; the leader keeps administering (approve, assign, revoke) | the Worker, encrypted in its Durable Object. Needs the paid plan and spike S-B |
+| **3. Network of members** | the leader first; when it is gone, an online **successor** | the leader and the successors — each copy HPKE-sealed to that successor's key and **re-sent at every renewal**, since a copy one rotation old is dead |
+
+In mode 3 a successor that was offline comes back with a dead token and an old epoch; it may not
+take the baton until it has received the current copy.
+
+### 10.4 Successors
+
+- **Default: chosen.** `kyomei team successor NAME [--accounts REF,…]`; `--all` makes every member
+  a successor, as a network setting.
+- **The warning, shown when a successor is added:**
+  > nei will hold the refresh token of account 4. If you remove nei later, cutting them off needs an
+  > immediate rotation, and if nei used the token first, a new login plus "sign out of all sessions"
+  > at the provider. Continue?
+- The leader is notified every time a successor takes the baton.
+
+### 10.5 Revoking a successor
+
+1. `team revoke NAME` on a successor **renews every account it held at once** (`R5 → R6`) and sends
+   `R6` to the remaining successors only. Its `R5` is dead.
+2. **The race.** A successor that used its copy first now holds the chain, and the leader's next
+   renewal fails with `invalid_grant`. kyomei raises an alarm naming the account, and guides the
+   only real fix: a new login (`kyomei add`) **and** revoking the provider's sessions (for Claude,
+   the Claude Code sessions in claude.ai settings), because a new login starts a new chain without
+   ending the old one.
+3. **Providers differ.** kyomei is multi-provider; not every provider rotates refresh tokens
+   (Google's typically do not). Each provider carries a `rotatesRefresh` flag. Where it is false,
+   revoking a successor always needs a new login and the provider-side revocation, and the
+   successor warning says so. Values per provider are measured (spike S-C), never assumed.
+
+### 10.6 The Access service token's expiry
+
+A member's Access service token has its own expiry (the first member's: 2027-01-08). Expired, the
+member is stopped at the edge. `kyomei team list` shows each expiry; the leader is warned 14 days
+before, and `team renew-access NAME` extends it (API token) or takes a new one made by hand. The
+leader's **API** token is a different thing: it only creates and extends service tokens, and its
+expiry never disconnects a member.
+
+## 11. Phases
 
 | Phase | Delivers | Gate |
 |---|---|---|
-| **M1** | member secrets in the Secret Service, migration, `--store-file` | unit (fake bus) + a live run on the member; `member.json` greps clean of the three fields |
+| **M0** | backup through rclone, linger + sleep inhibitor, import hint, minimum protocol version | a backup restored into a scratch vault; an old member refused with the upgrade message |
+| **M1** | member secrets in the Secret Service (godbus), migration, `--store-file` | unit (fake bus) + a live run on the member; `member.json` greps clean of the three fields |
 | **M2** | `team invite`, `join --invite`, proof, coordinator pin | integration over loopback; a wrong code fails, a reused invite fails, a replayed proof fails; one live invite through Access |
-| **M3** | import suggestion and `--import-own` | the first member's case reproduced: own login preserved in the vault, folder written |
+| **M3** | `--import-own` | the first member's case reproduced: own login preserved in the vault, folder written |
 | **M4** | folder map, multi-folder watch, `list`/`deliver` with team accounts | two folders, one renewal, both rewritten; `redeliver`/`tick` never touch a team folder; a manual `deliver` moves it and says so, and the next renewal leaves it alone |
 | **M5** | `/v1/quota`, team pool swap | a swap between two assigned accounts measured; no usage call from the member |
+| **A1** | the baton inside today's coordinator (mode 1, formalised) | a holder that cannot refresh stops renewing before its lease ends (fault-injected) |
+| **A2** | the arbiter Worker: baton, route, roster | spike S-A; two coordinators racing for the baton, one wins, the other never renews |
+| **A3** | mode 3: successors, token copies at every renewal, revocation with rotation, race alarm, provider flags | spikes S-C, S-D; leader killed mid-turn, a successor takes over, a member's session continues |
+| **A4** | mode 2: the Worker renews (optional) | spike S-B |
 
 Each phase is a release of kyomei; the leader and every member move together (the 0.4.0 rule:
 a writer that does not know a field drops it).
 
-## 10. Open
+**Spikes, before the phase that needs them:**
 
-- D-Bus library (§2): godbus or `secret-tool`.
+- **S-A** — the arbiter's load and cost on the free plan.
+- **S-B** — can a Worker call Anthropic's token endpoint, and from which egress?
+- **S-C** — per provider: does a renewal rotate the refresh token?
+- **S-D** — with a throwaway account: what does Anthropic do when a rotated-out refresh token is
+  used — refuse only that request, or revoke the whole chain?
+
+## 12. Open
+
 - Invite validity default: 24 h proposed.
-- Whether the Cloudflare API token for `team invite` is worth keeping on the leader's machine at
-  all, versus creating each service token by hand once per member.
+- Whether the Cloudflare API token for `team invite` stays on the leader's machine, or service
+  tokens are made by hand once per member (`team invite` accepts both).
+- Baton lease length: 2 min proposed — shorter fails over faster, longer tolerates a flaky link.
