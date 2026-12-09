@@ -167,6 +167,12 @@ renewal on the coordinator -- a renewal revokes every earlier access token, so t
 members working through it. A member refuses a coordinator answering with an older epoch than it
 has seen. Revoked or never approved: exit 3.
 
+Each folder pulled into is remembered, and one `kyomei pull --watch` with no `--config-dir` keeps
+all of them current. A folder has one owner: `deliver REF --config-dir DIR` hands a team folder
+to one of the member's own accounts, `pull --config-dir DIR` hands a local folder to the team,
+and both say so; nothing automatic moves one. `kyomei list` shows the team's accounts as `t1`,
+`t2`…, which `deliver` also takes.
+
 A member machine keeps its two private keys and its Access secret in the desktop keyring (the
 Secret Service: gnome-keyring, KWallet, oo7), not in `member.json`; a file from 0.7.0 is moved on
 the first run. kyomei never pops an unlock prompt: with the keyring locked a `pull` exits 3 and

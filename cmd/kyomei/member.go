@@ -136,6 +136,8 @@ func (a *app) pull(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		// Typed by hand: the folder is the team's from now on.
+		a.claimForTeam(ctx, target.ConfigDir)
 		if *asJSON {
 			return writeJSON(a.stdout, view)
 		}
@@ -144,54 +146,107 @@ func (a *app) pull(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	return a.pullWatch(ctx, client, &state, *accountRef, target, *importOwn)
+	if *dir == "" {
+		// No folder named: every registered one, or the host's when this
+		// machine registered none yet.
+		return a.pullWatch(ctx, client, &state, *accountRef, nil, *importOwn)
+	}
+
+	// A folder named on the command line was chosen by hand, watch or not.
+	a.claimForTeam(ctx, target.ConfigDir)
+
+	return a.pullWatch(ctx, client, &state, *accountRef, &target, *importOwn)
 }
 
-// pullOnce fetches, fences, opens, picks and writes one badge, and answers
-// the version the coordinator reported.
+// pullOnce fetches this member's badges and writes target's, registering
+// target as a team folder. It answers the version the coordinator reported.
 func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget, importOwn bool) (string, pullView, error) {
-	resp, err := client.Badges(ctx)
+	fetched, err := a.fetchBadges(ctx, client, state)
 	if err != nil {
 		return "", pullView{}, err
+	}
+	view, err := a.writeFolder(ctx, state, fetched, target, ref, importOwn)
+
+	return fetched.version, view, err
+}
+
+// fetchedBadges is one answer of the coordinator, opened.
+type fetchedBadges struct {
+	version     string
+	epoch       uint64
+	badges      []mesh.BadgePayload
+	unavailable []mesh.Unavailable
+}
+
+// fetchBadges asks for this member's badges, refuses an epoch older than one
+// already seen (I-10), opens each badge, and records the epoch and what the
+// team offers -- `list` shows the latter without a network call.
+func (a *app) fetchBadges(ctx context.Context, client *mesh.Client, state *memberState) (fetchedBadges, error) {
+	resp, err := client.Badges(ctx)
+	if err != nil {
+		return fetchedBadges{}, err
 	}
 	if resp.Epoch < state.HighestEpoch {
 		a.keyring.Events.Emit(ctx, observability.EventStaleEpochRejected,
 			slog.Uint64("epoch", resp.Epoch), slog.Uint64("highestSeen", state.HighestEpoch))
 
-		return "", pullView{}, fmt.Errorf("%w (got %d, seen %d)", errStaleEpoch, resp.Epoch, state.HighestEpoch)
+		return fetchedBadges{}, fmt.Errorf("%w (got %d, seen %d)", errStaleEpoch, resp.Epoch, state.HighestEpoch)
 	}
-
-	var opened []mesh.BadgePayload
+	out := fetchedBadges{version: resp.Version, epoch: resp.Epoch, unavailable: resp.Unavailable}
+	team := make([]teamAccount, 0, len(resp.Badges))
 	for _, sealed := range resp.Badges {
 		payload, err := mesh.OpenBadge(client.Keys.Enc, mesh.BadgeInfo(resp.Protocol, resp.Epoch, state.MemberID), sealed.Sealed)
 		if err != nil {
-			return "", pullView{}, err
+			return fetchedBadges{}, err
 		}
 		if payload.Epoch != resp.Epoch || payload.Account != sealed.Account {
-			return "", pullView{}, errors.New("a badge's sealed epoch or account differs from its envelope; refusing it")
+			return fetchedBadges{}, errors.New("a badge's sealed epoch or account differs from its envelope; refusing it")
 		}
-		opened = append(opened, payload)
+		out.badges = append(out.badges, payload)
+		team = append(team, teamAccount{Number: payload.Account, Email: payload.Email, ExpiresAt: payload.ExpiresAt})
 	}
-	chosen, err := pickBadge(opened, resp.Unavailable, ref, state.Account)
+	state.HighestEpoch = max(state.HighestEpoch, resp.Epoch)
+	err = a.updateMemberFile(ctx, func(onDisk *memberState) {
+		onDisk.HighestEpoch = max(onDisk.HighestEpoch, resp.Epoch)
+		onDisk.Team = team
+	})
+
+	return out, err
+}
+
+// writeFolder picks target's badge among the fetched ones -- the account ref
+// names, else the one the folder is registered with, else the only one -- and
+// writes it, then registers the folder with the account it got.
+func (a *app) writeFolder(ctx context.Context, state *memberState, fetched fetchedBadges, target platform.ClaudeTarget, ref string, importOwn bool) (pullView, error) {
+	saved, registered := state.Folders[target.ConfigDir]
+	if !registered {
+		saved = state.Account
+	}
+	chosen, err := pickBadge(fetched.badges, fetched.unavailable, ref, saved)
 	if err != nil {
-		return resp.Version, pullView{}, err
+		return pullView{}, err
 	}
 	if err := a.writeBadge(ctx, target, chosen, importOwn); err != nil {
-		return resp.Version, pullView{}, err
+		return pullView{}, err
 	}
-
-	changed := resp.Epoch > state.HighestEpoch || state.Account != chosen.Account
-	state.HighestEpoch = max(state.HighestEpoch, resp.Epoch)
-	state.Account = chosen.Account
-	if changed {
-		if err := a.saveMember(*state); err != nil {
-			return resp.Version, pullView{}, err
+	if !registered || saved != chosen.Account {
+		if state.Folders == nil {
+			state.Folders = map[string]int{}
+		}
+		state.Folders[target.ConfigDir] = chosen.Account
+		if err := a.updateMemberFile(ctx, func(onDisk *memberState) {
+			if onDisk.Folders == nil {
+				onDisk.Folders = map[string]int{}
+			}
+			onDisk.Folders[target.ConfigDir] = chosen.Account
+		}); err != nil {
+			return pullView{}, err
 		}
 	}
 
-	return resp.Version, pullView{
+	return pullView{
 		SchemaVersion: schemaVersion, Account: chosen.Account, Email: chosen.Email,
-		ConfigDir: target.ConfigDir, ExpiresAt: chosen.ExpiresAt, Epoch: resp.Epoch,
+		ConfigDir: target.ConfigDir, ExpiresAt: chosen.ExpiresAt, Epoch: fetched.epoch,
 	}, nil
 }
 
@@ -279,21 +334,27 @@ func pickBadge(badges []mesh.BadgePayload, unavailable []mesh.Unavailable, ref s
 	}
 }
 
-// pullWatch keeps the badge current: pull, then hold a /v1/wait until the
-// coordinator's version moves, then pull again. Failures back off from 5 s to
-// a minute and never end the loop, except the answers finalForAWatch names.
-func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget, importOwn bool) error {
+// pullWatch keeps badges current: fetch, write every folder it serves, then
+// hold a /v1/wait until the coordinator's version moves, and again. only is
+// the one folder named on the command line; nil serves every registered
+// folder, read again from the member file on each pass so that a folder
+// registered, or taken back, by another command is seen. Failures back off
+// from 5 s to a minute and never end the loop, except the answers
+// finalForAWatch names.
+func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberState, ref string, only *platform.ClaudeTarget, importOwn bool) error {
 	backoff := 5 * time.Second
 	version := ""
 	for ctx.Err() == nil {
 		if version == "" {
-			v, view, err := a.pullOnce(ctx, client, state, ref, target, importOwn)
+			v, wrote, err := a.pullPass(ctx, client, state, ref, only, importOwn)
 			if finalForAWatch(err) {
 				return err
 			}
-			if err != nil {
+			if err != nil || wrote == 0 {
+				if err == nil {
+					err = errors.New("no folder could be written")
+				}
 				a.log.WarnContext(ctx, "pull failed; retrying", slog.String("error", err.Error()), slog.Duration("in", backoff))
-				version = v
 				if !sleepCtx(ctx, backoff) {
 					break
 				}
@@ -301,8 +362,6 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 
 				continue
 			}
-			a.log.InfoContext(ctx, "badge written", slog.Int("account", view.Account), slog.String("configDir", view.ConfigDir),
-				slog.Time("expiresAt", view.ExpiresAt), slog.Uint64("epoch", view.Epoch))
 			version, backoff = v, 5*time.Second
 		}
 		w, err := client.Wait(ctx, version)
@@ -323,6 +382,39 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 	}
 
 	return nil
+}
+
+// pullPass is one fetch and the writing of every folder the watch serves. A
+// folder that cannot be written -- a login of its own, an account no longer
+// assigned -- is logged and does not stop the others. It answers how many
+// folders were written.
+func (a *app) pullPass(ctx context.Context, client *mesh.Client, state *memberState, ref string, only *platform.ClaudeTarget, importOwn bool) (string, int, error) {
+	targets, err := a.watchedFolders(state, only)
+	if err != nil {
+		return "", 0, err
+	}
+	fetched, err := a.fetchBadges(ctx, client, state)
+	if err != nil {
+		return "", 0, err
+	}
+	wrote := 0
+	for _, target := range targets {
+		folderRef := ""
+		if only != nil {
+			folderRef = ref
+		}
+		view, err := a.writeFolder(ctx, state, fetched, target, folderRef, importOwn)
+		if err != nil {
+			a.log.WarnContext(ctx, "a folder was not written", slog.String("configDir", target.ConfigDir), slog.String("error", err.Error()))
+
+			continue
+		}
+		wrote++
+		a.log.InfoContext(ctx, "badge written", slog.Int("account", view.Account), slog.String("configDir", view.ConfigDir),
+			slog.Time("expiresAt", view.ExpiresAt), slog.Uint64("epoch", view.Epoch))
+	}
+
+	return fetched.version, wrote, nil
 }
 
 // finalForAWatch reports the answers no retry changes: a revocation, and a

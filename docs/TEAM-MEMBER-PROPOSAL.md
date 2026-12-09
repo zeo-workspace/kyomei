@@ -177,6 +177,23 @@ succeeded first.
   answers "what can this machine use". `deliver t4 --config-dir DIR` is `pull`'s registration
   under another name — the one Zeo already calls.
 
+**Implemented 2026-12-09**, unreleased. What the code settled:
+
+- **`teamAccounts` is beside `accounts`, not inside it.** The patches Zeo ships read every entry
+  of `accounts` as a local slot with a `number`; a team account among them would be offered as
+  one. `source` and `slot` are on the new entries only.
+- The team's accounts in `list` come from the member file, written at each fetch: a listing never
+  waits on the coordinator, and shows what was offered last.
+- The member file is now written by several commands at once (the watch, a pull, a deliver), so
+  each change is a locked read-modify-write of its own fields; the watch reads the folder map
+  again on every pass.
+- `pull --watch` with no folder on a machine that registered none serves the host's Claude Code
+  and registers it -- what `kyomei-pull.service` did in 0.7.0 keeps working.
+- A one-shot `pull` with no `--config-dir` still writes the host only; "every registered folder"
+  is the watch's.
+- Not measured: two folders through the built binaries (the suite drives the real CLI code
+  against an httptest coordinator, with real files).
+
 ## 6. M5 — usage and swap for team folders
 
 Two events that are easy to confuse:

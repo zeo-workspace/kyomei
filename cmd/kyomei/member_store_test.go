@@ -112,6 +112,9 @@ func newMemberRig(t *testing.T) *memberRig {
 	server := &coordinator.Server{
 		Keyring: &coordinator.Keyring{Store: store, Renewal: &refresh.Renewal{Store: store, Renewer: refuseRenewal{}, Now: time.Now}},
 		Now:     time.Now, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		// A held /v1/wait notices a renewal within this, so a watch test
+		// does not wait the production two seconds.
+		WaitPoll: 20 * time.Millisecond,
 	}
 	_, _ = server.TakeRole(context.Background())
 	ts := httptest.NewServer(server.Handler())

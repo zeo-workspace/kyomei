@@ -66,11 +66,13 @@ const usage = `usage: kyomei <command> [flags]
                                              store a one-year token from claude setup-token
                                              (never renewed, usage unread; read from F, - or the terminal)
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
-  deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed)
+  deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed); tN is the
+                                             team's account N on a member machine (list shows them)
                                              under DIR's policy, an account at its limit is not written:
                                              DIR keeps its account or moves to the one with most room
   redeliver                                  rewrite every badge with under an hour left
-  forget --config-dir DIR                    drop DIR from the redelivery list (no renewal; exit 2: not listed)
+  forget --config-dir DIR                    drop DIR from the redelivery list, and from the team's folders
+                                             (no renewal; exit 2: not listed)
   renew REF                                  renew REF's access token now
   remove REF                                 drop REF from the vault (no logout)
   alias REF NAME                             name REF (an empty NAME clears it)
@@ -107,6 +109,9 @@ team -- on a member machine:
   pull [--account REF] [--config-dir DIR] [--watch] [--import-own] [--json]
                                              fetch this member's badge and write it (exit 3: pending, revoked,
                                              a locked keyring, or one side needs a newer kyomei)
+                                             each folder pulled into is kept current by one 'pull --watch'
+                                             with no --config-dir; a deliver or a pull typed by hand moves a
+                                             folder between your own accounts and the team's
                                              --import-own: a folder with a login of its own has it kept in
                                              this machine's own keyring first (close Claude Code on it)
   version

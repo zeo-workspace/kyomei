@@ -72,6 +72,9 @@ type listView struct {
 	// host's Claude Code holds, null when it holds none of them.
 	ActiveAccountNumber *int          `json:"activeAccountNumber"`
 	Accounts            []accountView `json:"accounts"`
+	// TeamAccounts are what a coordinator offers this machine as a member
+	// (member_folders.go); empty on a machine that joined none.
+	TeamAccounts []teamAccountView `json:"teamAccounts"`
 }
 
 // activeAccount answers which account the host holds. Listing must not fail
@@ -105,7 +108,7 @@ func (a *app) list(args []string) error {
 	if err != nil {
 		return err
 	}
-	view := listView{SchemaVersion: schemaVersion, Accounts: []accountView{}}
+	view := listView{SchemaVersion: schemaVersion, Accounts: []accountView{}, TeamAccounts: a.teamAccountViews()}
 	view.ActiveAccountNumber = a.activeAccount()
 	cache, now := a.quotaCache(), a.now()
 	for _, acct := range state.Accounts {
@@ -118,11 +121,12 @@ func (a *app) list(args []string) error {
 	if *asJSON {
 		return writeJSON(a.stdout, view)
 	}
-	if len(view.Accounts) == 0 {
+	if len(view.Accounts) == 0 && len(view.TeamAccounts) == 0 {
 		fmt.Fprintln(a.stderr, "kyomei: no accounts yet; add one with `kyomei add`")
 
 		return errNothingToDo
 	}
+
 	for _, v := range view.Accounts {
 		status := v.AuthStatus
 		switch {
@@ -134,6 +138,10 @@ func (a *app) list(args []string) error {
 			status += " (access only)"
 		}
 		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), status, len(v.Deliveries))
+	}
+	// The team's accounts after the member's own: tN is what `deliver` takes.
+	for _, t := range view.TeamAccounts {
+		fmt.Fprintf(a.stdout, "%s\t-\t%s\tteam\t%d dir(s)\n", t.Slot, orDash(t.Email), len(t.Folders))
 	}
 
 	return nil
@@ -305,6 +313,9 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 	if ref == "" || *dir == "" {
 		return usageError{"deliver needs REF and --config-dir"}
 	}
+	if number, ok := teamSlot(ref); ok {
+		return a.deliverTeam(ctx, number, *dir, *asJSON)
+	}
 	if err := a.refuseHostConfig(*dir); err != nil {
 		return err
 	}
@@ -319,6 +330,9 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 
 		return err
 	}
+	// One of the member's own accounts, asked for by name: the folder is
+	// theirs now, and the team's watch stops writing it.
+	a.releaseFromTeam(ctx, *dir, "kyomei: %s was a team folder; it holds one of your own accounts now, and the team's `pull --watch` stops writing it\n")
 	if r := delivered.Redirect; r != nil {
 		fmt.Fprintf(a.stderr, "kyomei: account %d is at %.0f %% of its %s window, this folder's limit: %s account %d\n",
 			delivered.Requested, r.Percent, r.Window, redirectVerb(r.Reason), delivered.Account)
@@ -377,6 +391,15 @@ func (a *app) forget(ctx context.Context, args []string) error {
 	forgotten, ok, err := a.keyring.Forget(ctx, *dir)
 	if err != nil {
 		return err
+	}
+	// The same folder may be a team folder instead: dropping it there is
+	// what stops the watch from writing it.
+	if a.releaseFromTeam(ctx, *dir, "") && !ok {
+		target, err := a.pullTarget(*dir)
+		if err != nil {
+			return err
+		}
+		forgotten, ok = target.ConfigDir, true
 	}
 	if !ok {
 		return errNothingToDo

@@ -43,9 +43,14 @@ type memberState struct {
 	// HighestEpoch is the fencing memory: a badge from a lower epoch is
 	// refused.
 	HighestEpoch uint64 `json:"highestEpoch"`
-	// Account is the account last pulled with --account, so a plain `pull`
-	// keeps serving it.
+	// Account is what 0.7.0 kept: the account last pulled with --account. It
+	// is still read for a folder not registered yet; Folders replaced it.
 	Account int `json:"account,omitempty"`
+	// Folders are the team folders (member_folders.go): each configuration
+	// directory this machine keeps current from the coordinator, and the
+	// account it takes. Team is what the coordinator offered last.
+	Folders map[string]int `json:"folders,omitempty"`
+	Team    []teamAccount  `json:"team,omitempty"`
 
 	// keepInFile is set for this run when a 0.7.0 file could not be migrated
 	// (no keyring, or a locked one): a save must not strip the only copy.

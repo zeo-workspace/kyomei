@@ -15,8 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The first four steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0",
-§2 "M1", §3 "M2" and §4 "M3"). **The coordinator and every member move to this release together**: it raises the wire's minimum
+The first five steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0",
+§2 "M1", §3 "M2", §4 "M3" and §5 "M4"). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -66,6 +66,22 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   whose invite carried that key refuses any answer not signed by it -- TLS ends at Cloudflare,
   this does not. The key and the public address travel in a backup, so a restored coordinator is
   still the one its members pinned. A member that joined by address pins nothing, as before.
+- **Many folders, one member service** (proposal M4). Every folder a member pulls into is
+  registered in `member.json` with the account it takes, and one `kyomei pull --watch` with no
+  `--config-dir` keeps all of them current from a single long-poll: a renewal on the coordinator
+  reaches each folder within seconds, and a folder registered while the watch runs is served
+  from the next renewal. A folder that cannot be written does not stop the others. On a machine
+  that registered none, `pull --watch` serves the host's Claude Code, as 0.7.0 did.
+- **A folder has one owner, and only a command typed by hand moves it.** A team folder is
+  written by `pull`; a local one by `deliver`, `redeliver` and `tick`. `deliver REF --config-dir
+  DIR` on a team folder makes it the member's own and says so; `pull --config-dir DIR` on a local
+  folder makes it the team's, dropping the member's delivery record, and says so. The automatic
+  paths never cross: the watch reads only the folder map, the timer only the vault. `forget
+  --config-dir DIR` drops a folder from either.
+- **`list` shows the team's accounts**: `list --json` gains `teamAccounts` -- `slot` (`t4`),
+  `number`, `source: "team"`, `email`, `expiresAt`, `folders` -- read from the member file with no
+  network call, and the plain listing a row each. `deliver t4 --config-dir DIR [--json]` is
+  `pull`'s registration under the name a surface that already calls `deliver` uses.
 - **A member's secrets live in the desktop keyring** (proposal M1). `join` puts the machine's two
   private keys and its Cloudflare Access secret in one Secret Service item (`service=kyomei
   kind=member member=<id>`; gnome-keyring, KWallet's ksecretd and oo7 answer the same API), reads
@@ -93,7 +109,12 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
 ### Zeo
 
 Nothing in the contract Zeo reads changed (`list --json`, `add`, `deliver`, `redeliver`, `renew`,
-`remove`). `backup` and the new `restore` output are for the operator.
+`remove`): the team's accounts are a new top-level `teamAccounts` beside `accounts`, never inside
+it, because the shipped patches read every entry of `accounts` as a local slot. A Zeo that wants
+to offer them reads `teamAccounts` and calls `deliver tN`. One behaviour to know: a `deliver REF`
+of the member's own account onto a team folder takes the folder from the team -- which is what a
+project whose settings name an own account asks for. `backup` and the new `restore` output are
+for the operator.
 
 ## [0.7.0] — 2026-12-07
 
