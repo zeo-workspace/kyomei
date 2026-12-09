@@ -104,9 +104,11 @@ team -- on a member machine:
                                              ask to join; prints the code to read to the operator. This
                                              machine's keys go to the desktop keyring; --store-file keeps
                                              them in member.json (0600) on a machine without one
-  pull [--account REF] [--config-dir DIR] [--watch] [--json]
+  pull [--account REF] [--config-dir DIR] [--watch] [--import-own] [--json]
                                              fetch this member's badge and write it (exit 3: pending, revoked,
                                              a locked keyring, or one side needs a newer kyomei)
+                                             --import-own: a folder with a login of its own has it kept in
+                                             this machine's own keyring first (close Claude Code on it)
   version
 
 REF is a slot number, an alias or an e-mail.

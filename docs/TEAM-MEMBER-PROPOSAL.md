@@ -136,18 +136,29 @@ The current `join URL --name` stays for a coordinator without Access or without 
 When `pull` or `join` meets a folder holding a login kyomei did not write:
 
 ```
-kyomei: /home/nei/.claude holds your own Claude login (you@example.com).
-kyomei: import it into your keyring first -- it stays yours and kyomei keeps it renewed:
-          kyomei import --config-dir /home/nei/.claude
-        then choose what this folder uses: `kyomei pull --config-dir …` (team) or
-        `kyomei deliver REF --config-dir …` (one of yours). Or pull into another --config-dir.
+kyomei: coordinator: the directory holds its own login, not a kyomei badge: /home/nei/.claude
+  To keep that login -- in your own keyring, where kyomei renews it from then on --
+  and hand this folder to the team, close any Claude Code running on it and run:
+    kyomei pull --import-own
+  Or leave it alone and pull into another --config-dir
 ```
 
-(M0 shipped the hint in the form the code allows today -- see §9: `import` refuses the host's
-own folder, and a `forget` is needed between `import` and `pull`. The text above is M3's target.)
+`pull --import-own` does both steps in one. Nothing is ever overwritten without the import having
+succeeded first.
 
-`pull --import-own` does both steps in one, after a confirmation on a terminal. Nothing is ever
-overwritten without the import having succeeded first.
+**Implemented 2026-12-09**, unreleased. What the code settled:
+
+- **The flag is the confirmation.** There is no second prompt on a terminal: `pull --watch` runs
+  under systemd with nobody to answer, and a flag typed on purpose already says yes. The refusal
+  without it prints the exact command.
+- It is one step, not `import` then `pull`: the login is stored and the badge written under the
+  folder's locks in one go, so there is no moment in which the folder holds the member's own badge
+  and their redelivery timer could claim it. No delivery is recorded for the folder.
+- **The host's own `~/.claude` is allowed**, which `import` still refuses. What protected the host
+  there is applied here instead: a folder with a Claude Code session running on it is refused
+  (exit 3) -- the session holds the same single-use refresh token in memory.
+- The login is matched to a vault slot by `accountUuid`, or by its refresh token when the folder
+  has no identity; one already in the vault and newer there is left as it is.
 
 ## 5. M4 — many folders, one member service
 
@@ -241,10 +252,9 @@ what the code settled differently from the first draft of this section is marked
     2026-12-09: polkit allows the block lock to a user's own inactive session. Not measured: that a
     desktop's idle suspend honours it.
 - **The import hint** in the own-login refusal (§4's first half), shipped on its own.
-  - *Settled in code:* three commands, not one -- `import`, then `forget` (or the member's own
-    redelivery timer would write the folder back), then `pull`. And `import` refuses the host's own
-    `~/.claude` by design, so for that folder the hint is a folder of its own; taking the host's
-    login in is M3's `--import-own`, which has to lift that refusal deliberately.
+  - *Settled in code:* superseded the same day by M3 -- the refusal names `pull --import-own`
+    (§4), which replaced a three-command hint (`import`, `forget`, `pull`) that could not cover
+    the host's own `~/.claude`.
 - **A mandatory minimum protocol version.** Every request and answer carries `Kyomei-Protocol`;
   the coordinator refuses a member below its minimum with "upgrade kyomei to X" (HTTP 426), and a
   member refuses a coordinator below its own. A security fix can then retire every older peer at

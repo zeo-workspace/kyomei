@@ -15,8 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The first three steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0",
-§2 "M1" and §3 "M2"). **The coordinator and every member move to this release together**: it raises the wire's minimum
+The first four steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0",
+§2 "M1", §3 "M2" and §4 "M3"). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -80,11 +80,15 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
 
 ### Changed
 
-- **`pull` into a folder holding a login of its own says how to keep it.** The refusal used to
-  end in "log it out", the one step that loses the login. It now names the three commands that
-  move it into the member's own keyring and hand the folder to the team (`import`, `forget`,
-  `pull`), and for the host's own Claude Code -- which `import` leaves alone -- a folder of its
-  own. Found by the first real member on 2026-12-09.
+- **`pull` into a folder holding a login of its own keeps it instead of losing it** (proposal
+  M3). The refusal used to end in "log it out", the one step that loses the login. It now names
+  `kyomei pull --import-own`, which stores that login in the member's own vault -- kyomei renews
+  it from then on, `kyomei list` shows it -- and only then writes the team's badge. It works on
+  the host's own `~/.claude`, which `import` leaves alone, under the rule that protects it
+  there: a folder with a Claude Code running on it is refused (exit 3), since its refresh token
+  would end up in two places. Nothing is written unless the vault kept the login first, and no
+  delivery is recorded for the folder, so the member's own timer does not write it back. Found
+  by the first real member on 2026-12-09.
 
 ### Zeo
 

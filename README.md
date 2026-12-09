@@ -161,7 +161,8 @@ approved at once with the invite's accounts (`--confirm` keeps `team approve`). 
 joined this way also checks every answer against the coordinator's key the invite carried.
 
 `pull` writes the host's Claude Code (or `--config-dir DIR`) and refuses a directory that holds a
-login of its own. `--watch` holds a long-poll open and rewrites the badge within seconds of each
+login of its own; `pull --import-own` keeps that login in the member's own vault first (close
+Claude Code on the folder before running it). `--watch` holds a long-poll open and rewrites the badge within seconds of each
 renewal on the coordinator -- a renewal revokes every earlier access token, so this is what keeps
 members working through it. A member refuses a coordinator answering with an older epoch than it
 has seen. Revoked or never approved: exit 3.

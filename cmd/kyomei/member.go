@@ -103,6 +103,7 @@ func (a *app) pull(ctx context.Context, args []string) error {
 	flags := newFlags("pull")
 	accountRef := flags.String("account", "", "which of this member's accounts to write (number or e-mail)")
 	dir := flags.String("config-dir", "", "write into this Claude Code configuration directory instead of the host's")
+	importOwn := flags.Bool("import-own", false, "when the folder holds a login of its own, first keep it in this machine's own keyring")
 	watch := flags.Bool("watch", false, "keep running: rewrite the badge whenever the coordinator renews it")
 	asJSON := flags.Bool("json", false, "print the versioned JSON contract")
 	if err := parse(flags, args, 0); err != nil {
@@ -131,7 +132,7 @@ func (a *app) pull(ctx context.Context, args []string) error {
 	}
 
 	if !*watch {
-		_, view, err := a.pullOnce(ctx, client, &state, *accountRef, target)
+		_, view, err := a.pullOnce(ctx, client, &state, *accountRef, target, *importOwn)
 		if err != nil {
 			return err
 		}
@@ -143,12 +144,12 @@ func (a *app) pull(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	return a.pullWatch(ctx, client, &state, *accountRef, target)
+	return a.pullWatch(ctx, client, &state, *accountRef, target, *importOwn)
 }
 
 // pullOnce fetches, fences, opens, picks and writes one badge, and answers
 // the version the coordinator reported.
-func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget) (string, pullView, error) {
+func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget, importOwn bool) (string, pullView, error) {
 	resp, err := client.Badges(ctx)
 	if err != nil {
 		return "", pullView{}, err
@@ -175,8 +176,8 @@ func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberSt
 	if err != nil {
 		return resp.Version, pullView{}, err
 	}
-	if err := a.keyring.WriteMemberBadge(ctx, target, chosen.OAuth, chosen.Identity); err != nil {
-		return resp.Version, pullView{}, a.explainOwnLogin(err, target)
+	if err := a.writeBadge(ctx, target, chosen, importOwn); err != nil {
+		return resp.Version, pullView{}, err
 	}
 
 	changed := resp.Epoch > state.HighestEpoch || state.Account != chosen.Account
@@ -194,31 +195,38 @@ func (a *app) pullOnce(ctx context.Context, client *mesh.Client, state *memberSt
 	}, nil
 }
 
-// explainOwnLogin adds, to the refusal of a folder holding a login kyomei did
-// not write, the commands that keep that login. The first real member
-// (2026-12-09) was told to "log it out", the one step that loses it.
-func (a *app) explainOwnLogin(err error, target platform.ClaudeTarget) error {
-	if !errors.Is(err, coordinator.ErrNotDelivered) {
+// writeBadge writes the chosen badge into target. A folder holding a login
+// of its own is refused with the flag that keeps it, or -- under that flag --
+// has the login stored in this machine's own vault first.
+func (a *app) writeBadge(ctx context.Context, target platform.ClaudeTarget, chosen mesh.BadgePayload, importOwn bool) error {
+	if !importOwn {
+		err := a.keyring.WriteMemberBadge(ctx, target, chosen.OAuth, chosen.Identity)
+		if errors.Is(err, coordinator.ErrNotDelivered) {
+			// The first real member (2026-12-09) was told to "log it out",
+			// the one step that loses the login.
+			again := "kyomei pull --import-own"
+			if host, hostErr := platform.ResolveTarget("", a.getenv, a.home); hostErr != nil || host.ConfigDir != target.ConfigDir {
+				again += " --config-dir " + target.ConfigDir
+			}
+
+			return fmt.Errorf("%w\n"+
+				"  To keep that login -- in your own keyring, where kyomei renews it from then on --\n"+
+				"  and hand this folder to the team, close any Claude Code running on it and run:\n"+
+				"    %s\n"+
+				"  Or leave it alone and pull into another --config-dir", err, again)
+		}
+
 		return err
 	}
-	dir := target.ConfigDir
-	if host, hostErr := platform.ResolveTarget("", a.getenv, a.home); hostErr == nil && host.ConfigDir == dir {
-		// refuseHostConfig keeps `import` away from this folder, so naming
-		// it here would send the member into a second refusal.
-		return fmt.Errorf("%w\n"+
-			"  That is this machine's own Claude Code, and its login stays as it is.\n"+
-			"  Pull the team's badge into a folder of its own and start Claude Code on it:\n"+
-			"    kyomei pull --config-dir DIR\n"+
-			"    CLAUDE_CONFIG_DIR=DIR claude", err)
+	adopted, err := a.keyring.ImportOwnThenWriteMemberBadge(ctx, target, chosen.OAuth, chosen.Identity)
+	if err != nil {
+		return err
+	}
+	if adopted != nil {
+		fmt.Fprintf(a.stderr, "kyomei: the login %s held is now account %d in your own keyring (`kyomei list`); the folder holds the team's badge\n", target.ConfigDir, *adopted)
 	}
 
-	return fmt.Errorf("%w\n"+
-		"  To keep that login, move it into your keyring (kyomei renews it from then on),\n"+
-		"  release the folder, and pull again:\n"+
-		"    kyomei import --config-dir %[2]s\n"+
-		"    kyomei forget --config-dir %[2]s\n"+
-		"    kyomei pull --config-dir %[2]s\n"+
-		"  Or leave it alone and pull into another --config-dir", err, dir)
+	return nil
 }
 
 // pickBadge chooses the badge to write: the one ref names, else the one saved
@@ -274,12 +282,12 @@ func pickBadge(badges []mesh.BadgePayload, unavailable []mesh.Unavailable, ref s
 // pullWatch keeps the badge current: pull, then hold a /v1/wait until the
 // coordinator's version moves, then pull again. Failures back off from 5 s to
 // a minute and never end the loop, except the answers finalForAWatch names.
-func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget) error {
+func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberState, ref string, target platform.ClaudeTarget, importOwn bool) error {
 	backoff := 5 * time.Second
 	version := ""
 	for ctx.Err() == nil {
 		if version == "" {
-			v, view, err := a.pullOnce(ctx, client, state, ref, target)
+			v, view, err := a.pullOnce(ctx, client, state, ref, target, importOwn)
 			if finalForAWatch(err) {
 				return err
 			}
