@@ -207,13 +207,33 @@ but *writing* it drops the fields it does not know — `epoch`, `members`, `expo
 must not share its vault with a 0.3.0 that writes (the redelivery timer, or Zeo's `deliver`): the
 first such write forgets every member. Upgrade every writer together.
 
-**Still unmeasured:** Access in front (needs a domain on the account).
+## 8.2 Access in front, measured — `kyomei.zeoeditor.dev` (2026-12-09)
+
+A named tunnel (`kyomei`, ingress `kyomei.zeoeditor.dev` → `127.0.0.1:7650`), the Access
+application `kyomei coordinator` (self-hosted, `service_auth_401_redirect` on) with one
+`non_identity` policy naming one service token, and `kyomeid serve --public-url
+https://kyomei.zeoeditor.dev` (0.7.0) on the real vault. The member ran on the same machine with its
+own `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/`XDG_STATE_HOME`; cloudflared 2026.11.0.
+
+| Step | Result |
+|---|---|
+| `kyomeid` start | coordinator role taken, epoch advanced to 2 |
+| `GET /healthz` without a service token | **401** from Access — the request never reaches `kyomeid` |
+| `GET /healthz` and `/readyz` with the service token | 200 |
+| `join … --access-id --access-secret-file` | `POST /v1/join` → 201; the same code on the member and in `team pending` |
+| `team approve CODE --accounts 2`, then `pull` | badge written, `accessToken` present, `refreshToken` absent, epoch 2 |
+| `team revoke` (no `--rotate`), then `pull` | exit 3, *the coordinator does not know this member* |
+| policy and service token deleted, the same request | **302** to the Access login — cut at the edge; the app is left with no policy, which denies everyone |
+
+Two things the drill taught: the health endpoints are `/healthz` and `/readyz`, not under `/v1/`;
+and an API token for Access with a *Client IP Address Filtering* rule that does not match the
+caller answers `10000 Authentication error`, exactly like a token with no permission at all.
 
 ## 9. Operator answers (2026-12-02)
 
 | Question | Answer | Consequence |
 |---|---|---|
-| Hostname | **open** — a new domain will be bought for it | P0–P2 run over loopback; the hostname is needed from P3 |
+| Hostname | **open** — a new domain will be bought for it. **Decided 2026-12-09: `kyomei.zeoeditor.dev`**, no purchase; a path (`zeoeditor.dev/kyomei/`) was rejected because the site's Worker owns that hostname and the routes and signatures assume the root | P0–P2 run over loopback; the hostname is needed from P3 |
 | Access policy | **one service token per member** | the pull sends `CF-Access-Client-Id`/`-Secret`; the member stores them 0600 beside `member.key`; deleting a token cuts that member at the edge |
 | Assignment | **a fixed set per member**, given at `team approve --accounts` | no dependency on Stage 2's strategy work; `team assign NAME REFS` changes it later |
 | Where `kyomeid` runs | **this desktop** | renewal stops while it is off or suspended; members keep working on delivered badges for what is left of their 5–8 h. The `kyomeid` unit should start with the session and the health endpoint should say when the last renewal ran |
