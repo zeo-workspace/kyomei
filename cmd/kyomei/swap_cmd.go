@@ -101,6 +101,25 @@ func (a *app) policy(ctx context.Context, args []string) error {
 			return usageError{err.Error()}
 		}
 	}
+	// A team folder moves among the team's accounts, by the coordinator's
+	// readings (team_swap.go); a local one among the vault's.
+	if isTeam, team := a.teamFolder(*dir); isTeam {
+		if p.Pool, err = teamPool(*pool, team); err != nil {
+			return err
+		}
+		if len(team) < 2 {
+			fmt.Fprintln(a.stderr, "kyomei: this member receives one team account: there is nothing to swap to until the operator assigns another")
+		}
+		target, err := a.pullTarget(*dir)
+		if err != nil {
+			return err
+		}
+
+		return a.keyring.SetPolicy(ctx, target.ConfigDir, p)
+	}
+	if *pool == "team" {
+		return fmt.Errorf("%s is not a team folder; `kyomei pull --config-dir` makes it one", *dir)
+	}
 	if p.Pool, err = a.resolvePool(*pool); err != nil {
 		return err
 	}

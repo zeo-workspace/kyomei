@@ -18,6 +18,7 @@ import (
 
 	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
@@ -96,6 +97,9 @@ type memberRig struct {
 	memberFile string
 	jail       string
 	secrets    *InMemorySecrets
+	// coordinatorQuota is the coordinator's usage cache, apart from the
+	// member's own (the rig runs both sides in one environment).
+	coordinatorQuota *quota.Store
 }
 
 func newMemberRig(t *testing.T) *memberRig {
@@ -104,14 +108,21 @@ func newMemberRig(t *testing.T) *memberRig {
 	store := useVault(t, filepath.Join(root, "coordinator"))
 	r := &memberRig{store: store, memberFile: filepath.Join(root, "member", "member.json"), jail: filepath.Join(root, "jail"), secrets: &InMemorySecrets{}}
 	t.Setenv("KYOMEI_MEMBER", r.memberFile)
+	r.coordinatorQuota = &quota.Store{Path: filepath.Join(root, "coordinator-quota.json")}
 	_ = store.Update(context.Background(), func(st *vault.State) error {
 		st.Upsert(vault.Account{AccountUUID: "a", Email: "a@example.invalid", OAuth: cliOAuth("a")})
 
 		return nil
 	})
 	server := &coordinator.Server{
-		Keyring: &coordinator.Keyring{Store: store, Renewal: &refresh.Renewal{Store: store, Renewer: refuseRenewal{}, Now: time.Now}},
-		Now:     time.Now, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		Keyring: &coordinator.Keyring{
+			Store: store, Renewal: &refresh.Renewal{Store: store, Renewer: refuseRenewal{}, Now: time.Now},
+			QuotaStore: r.coordinatorQuota,
+		},
+		Now: time.Now, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		// A watch runs its swap pass each time a wait ends: 200 ms here, not
+		// the production 90 s.
+		WaitFor: 200 * time.Millisecond,
 		// A held /v1/wait notices a renewal within this, so a watch test
 		// does not wait the production two seconds.
 		WaitPoll: 20 * time.Millisecond,

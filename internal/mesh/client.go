@@ -119,6 +119,14 @@ func (c *Client) Wait(ctx context.Context, version string) (WaitResponse, error)
 	return out, err
 }
 
+// Quota reads the usage of this member's accounts from the coordinator.
+func (c *Client) Quota(ctx context.Context) (QuotaResponse, error) {
+	var out QuotaResponse
+	_, err := c.do(ctx, http.MethodGet, PathQuota, nil, true, &out)
+
+	return out, err
+}
+
 // Ready reads /readyz; the startup guard uses it to ask whether another
 // coordinator already answers at this address.
 func (c *Client) Ready(ctx context.Context) (Ready, error) {

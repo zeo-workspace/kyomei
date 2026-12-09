@@ -32,6 +32,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/platform"
+	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
@@ -191,9 +192,15 @@ func build(stderr io.Writer, level slog.Level, log *slog.Logger) (*coordinator.S
 	renewal := &refresh.Renewal{Store: store, Renewer: renewer, Events: events, Now: time.Now}
 
 	return &coordinator.Server{
-		Keyring: &coordinator.Keyring{Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home},
-		Now:     time.Now,
-		Log:     log,
+		Keyring: &coordinator.Keyring{
+			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
+			// The members' swaps are decided on this machine's usage
+			// readings (/v1/quota), so the daemon keeps them fresh itself.
+			Quota: quota.NewHTTPReader(), QuotaStore: &quota.Store{Path: paths.QuotaFile},
+			Sessions: func() []platform.ClaudeSession { return platform.RunningClaudeSessions("/proc") },
+		},
+		Now: time.Now,
+		Log: log,
 		// Off until `kyomei backup setup` writes paths.BackupFile.
 		Backup: &coordinator.Backup{
 			Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile},

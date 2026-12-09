@@ -50,8 +50,12 @@ type Server struct {
 	sleepNote string
 	// backupNote is backUp's last logged failure, under the same rule.
 	backupNote string
-	joins      joinLimiter
-	epoch      atomic.Uint64
+	// betweenSealAndVersion is a test's way into the one moment of a badges
+	// answer -- between reading the version and sealing -- where another
+	// process may renew an account.
+	betweenSealAndVersion func()
+	joins                 joinLimiter
+	epoch                 atomic.Uint64
 	// signKey signs every answer (mesh.SignAnswer); set by TakeRole.
 	signKey   atomic.Pointer[ed25519.PrivateKey]
 	lastCheck atomic.Pointer[time.Time]
@@ -92,6 +96,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+mesh.PathJoin, s.join)
 	mux.HandleFunc("GET "+mesh.PathBadges, s.badges)
 	mux.HandleFunc("GET "+mesh.PathWait, s.wait)
+	mux.HandleFunc("GET "+mesh.PathQuota, s.quota)
 	mux.HandleFunc("GET "+mesh.PathHealthz, func(w http.ResponseWriter, _ *http.Request) {
 		writeWire(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -107,6 +112,24 @@ func (s *Server) badges(w http.ResponseWriter, r *http.Request) {
 	}
 	epoch := s.epoch.Load()
 	resp := mesh.BadgesResponse{Epoch: epoch, Badges: []mesh.SealedBadge{}, Unavailable: []mesh.Unavailable{}}
+
+	// The version is taken BEFORE the badges are sealed. Another process may
+	// renew an account at any moment; read in this order, a badge can only be
+	// as new as its version or newer, and a newer one costs the member one
+	// extra fetch at its next wait. The other order sends the old badge under
+	// the new version: the member then waits on a version that is already
+	// current, holding a token the renewal revoked.
+	state, err := s.Keyring.Store.Read()
+	if err != nil {
+		s.internal(w, r, err)
+
+		return
+	}
+	resp.Version = badgeVersion(state, member.Accounts, epoch)
+	if s.betweenSealAndVersion != nil {
+		s.betweenSealAndVersion()
+	}
+
 	for _, number := range member.Accounts {
 		sealed, code := s.sealOne(r.Context(), member, number, epoch)
 		if code != "" {
@@ -120,13 +143,6 @@ func (s *Server) badges(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := s.Now().UTC()
-	state, err := s.Keyring.Store.Read()
-	if err != nil {
-		s.internal(w, r, err)
-
-		return
-	}
-	resp.Version = badgeVersion(state, member.Accounts, epoch)
 	// LastSeenAt is a convenience for `team list`; a failure to record it
 	// must not cost the member its badges.
 	_ = s.Keyring.Store.Update(r.Context(), func(st *vault.State) error {
@@ -350,6 +366,7 @@ func (s *Server) CheckOnce(ctx context.Context) {
 		return
 	}
 	s.guardSleep(ctx, state)
+	s.readUsage(ctx, state)
 	for _, number := range state.AssignedAccounts() {
 		ref := fmt.Sprint(number)
 		prior := s.Keyring.accessTokenOf(ref)

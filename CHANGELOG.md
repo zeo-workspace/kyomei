@@ -15,8 +15,7 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
-The first five steps of the member-side proposal (`docs/TEAM-MEMBER-PROPOSAL.md`: §9 "M0",
-§2 "M1", §3 "M2", §4 "M3" and §5 "M4"). **The coordinator and every member move to this release together**: it raises the wire's minimum
+The member-side proposal, M0 to M5 (`docs/TEAM-MEMBER-PROPOSAL.md` §9, §2, §3, §4, §5, §6). **The coordinator and every member move to this release together**: it raises the wire's minimum
 protocol, so a 0.7.0 peer on either side is refused with the sentence telling it to upgrade.
 
 ### Added
@@ -82,6 +81,17 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   `number`, `source: "team"`, `email`, `expiresAt`, `folders` -- read from the member file with no
   network call, and the plain listing a row each. `deliver t4 --config-dir DIR [--json]` is
   `pull`'s registration under the name a surface that already calls `deliver` uses.
+- **A team folder swaps among the team's accounts** (proposal M5). `kyomei policy --config-dir
+  DIR --five-hour N --weekly N [--pool team]` on a team folder makes `pull --watch` move it to
+  another account the operator assigned this member when its account's usage crosses the
+  threshold -- the same decision a local folder gets (freshness, cooldown, margin, same plan),
+  on the coordinator's numbers: the new `GET /v1/quota` answers a member the cached usage of the
+  accounts it is assigned and of no other. A member never calls the provider's usage endpoint
+  for a team account. `kyomeid` now reads usage itself on its renewal check, and counts an
+  account some member receives as in use, so its reading is at most a few minutes old. One
+  request per wait (90 s at most), none when no team folder has a policy. A member with one
+  assigned account is told there is nothing to swap to; `--pool team,own` -- mixing in the
+  member's own accounts -- is refused for now rather than read as `team`.
 - **A member's secrets live in the desktop keyring** (proposal M1). `join` puts the machine's two
   private keys and its Cloudflare Access secret in one Secret Service item (`service=kyomei
   kind=member member=<id>`; gnome-keyring, KWallet's ksecretd and oo7 answer the same API), reads
@@ -93,6 +103,16 @@ protocol, so a 0.7.0 peer on either side is refused with the sentence telling it
   before contacting the coordinator unless `--store-file` is given, which keeps the 0600 file and
   says so on every run; a 0.7.0 file on such a machine keeps working and says why.
   New dependency: `github.com/godbus/dbus/v5` (the standard library has no D-Bus).
+
+### Fixed
+
+- **A member could be left holding a revoked badge until the next renewal.** In a `/v1/badges`
+  answer the badges were sealed from one read of the vault and the version computed from a
+  later one. A renewal by another process between the two -- `kyomei renew`, the timer -- sent
+  the old badge under the new version: the member then waited on a version that was already
+  current, with a token the renewal had revoked. The version is now read first, so a badge is
+  never older than the version it is sent under; the worst case is one extra fetch. Present
+  since 0.4.0, found through a watch test that failed once in sixteen runs.
 
 ### Changed
 

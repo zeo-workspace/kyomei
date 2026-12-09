@@ -173,6 +173,11 @@ to one of the member's own accounts, `pull --config-dir DIR` hands a local folde
 and both say so; nothing automatic moves one. `kyomei list` shows the team's accounts as `t1`,
 `t2`…, which `deliver` also takes.
 
+A team folder can have a policy like any other: `kyomei policy --config-dir DIR --five-hour 90`
+makes the watch move it to another of the member's team accounts when the 5-hour window reaches
+90 %. The numbers come from the coordinator (`/v1/quota`), which reads usage for the accounts its
+members receive; a member never asks the provider about a team account.
+
 A member machine keeps its two private keys and its Access secret in the desktop keyring (the
 Secret Service: gnome-keyring, KWallet, oo7), not in `member.json`; a file from 0.7.0 is moved on
 the first run. kyomei never pops an unlock prompt: with the keyring locked a `pull` exits 3 and

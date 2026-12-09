@@ -80,20 +80,24 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 }
 
 // accountsInUse is the accounts delivered to a configuration directory a
-// running Claude Code reads.
+// running Claude Code reads, and the accounts assigned to a team member.
 func (k *Keyring) accountsInUse(state *vault.State) map[int]bool {
 	inUse := map[int]bool{}
-	if k.Sessions == nil {
-		return inUse
-	}
 	running := map[string]bool{}
-	for _, s := range k.Sessions() {
-		running[filepath.Clean(s.ConfigDir)] = true
+	if k.Sessions != nil {
+		for _, s := range k.Sessions() {
+			running[filepath.Clean(s.ConfigDir)] = true
+		}
 	}
 	for _, d := range state.Deliveries {
 		if running[filepath.Clean(d.ConfigDir)] {
 			inUse[d.Account] = true
 		}
+	}
+	// An account a member receives is in use on a machine this one cannot
+	// see, and that member's swap is decided on this machine's reading.
+	for _, number := range state.AssignedAccounts() {
+		inUse[number] = true
 	}
 
 	return inUse

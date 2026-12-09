@@ -212,6 +212,16 @@ func (k *Keyring) choose(ref, dir string) (asked, current int, choice strategy.C
 	return account.Number, current, choice, entry, true
 }
 
+// RecordSwaps is recordSwaps for a member machine, which decides a team
+// folder's swap itself and keeps the same record of it.
+func (k *Keyring) RecordSwaps(ctx context.Context, results []SwapResult) error {
+	if k.Policies == nil || len(results) == 0 {
+		return nil
+	}
+
+	return k.recordSwaps(ctx, results)
+}
+
 // recordSwaps writes what the runs changed: a swap's time and target, and the
 // start or end of an exhausted episode.
 func (k *Keyring) recordSwaps(ctx context.Context, results []SwapResult) error {

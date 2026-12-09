@@ -223,6 +223,25 @@ Two events that are easy to confuse:
   Mixing is opt-in because it spends the member's own quota to cover the team's.
 - A member assigned one account has nothing to swap to; `policy` says so instead of pretending.
 
+**Implemented 2026-12-09**, unreleased -- the team pool. What the code settled, and left out:
+
+- **Left out: `--pool team,own`.** Mixing needs one namespace for two sets of account numbers
+  (the team's 4 and the member's own 4 are different accounts) and a folder whose owner changes
+  with the choice. It is refused with a sentence, never read as `team`.
+- The decision is `strategy.Decide` unchanged -- freshness (15 min), cooldown (5 min), margin
+  (10 points), same plan unless a pool is named -- so a team folder and a local one move by the
+  same rules.
+- The member asks once per wait: at most every 90 s, and on every renewal. No request at all when
+  no team folder has a policy.
+- `kyomeid` reads usage on its own renewal check; before this only `kyomei tick` did, and a
+  coordinator run by the daemon alone had no readings to give. An account a member receives
+  counts as in use, which is what puts it on the faster cadence.
+- A team folder's policy lives in the member's own policy file, keyed by the folder; the team's
+  account numbers in `--pool` are written `t1,t2` or `1,2`.
+- **Not measured: a real swap.** The suite swaps on readings written into the coordinator's
+  cache; whether Anthropic's numbers move a real folder at the right moment needs two real
+  accounts and a session burning one of them.
+
 ## 7. Smaller changes
 
 - `team revoke NAME` rotates by default (ends the badges the member holds); `--keep-badges` for the

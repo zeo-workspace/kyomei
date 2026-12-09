@@ -81,11 +81,18 @@ func TestOneWatchKeepsEveryRegisteredFolderCurrent(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	var journal string
 	go func() {
 		defer close(done)
-		r.cli(ctx, "pull", "--watch")
+		_, _, journal = r.cli(ctx, "pull", "--watch")
 	}()
-	defer func() { cancel(); <-done }()
+	defer func() {
+		cancel()
+		<-done
+		if t.Failed() {
+			t.Logf("the watch's journal:\n%s", journal)
+		}
+	}()
 
 	fresh := r.renewOnCoordinator(t, "n")
 	waitFor(t, "both folders to hold the renewed badge", func() bool { return holds(a, fresh) && holds(b, fresh) })

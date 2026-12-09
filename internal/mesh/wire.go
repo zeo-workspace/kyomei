@@ -14,6 +14,7 @@ const (
 	PathJoin    = "/v1/join"
 	PathBadges  = "/v1/badges"
 	PathWait    = "/v1/wait"
+	PathQuota   = "/v1/quota"
 	PathHealthz = "/healthz"
 	PathReadyz  = "/readyz"
 
@@ -84,6 +85,28 @@ type BadgePayload struct {
 	Identity  json.RawMessage `json:"identity,omitempty"`
 	ExpiresAt time.Time       `json:"expiresAt"`
 	Epoch     uint64          `json:"epoch"`
+}
+
+// QuotaResponse is the usage of the accounts a member is assigned, as the
+// coordinator last read it. A member never asks the provider itself: many
+// members polling one busy account is how a 429 starts.
+type QuotaResponse struct {
+	Accounts []AccountQuota `json:"accounts"`
+}
+
+// AccountQuota is one assigned account as a swap decision needs it.
+type AccountQuota struct {
+	Account int `json:"account"`
+	// Eligible is false for an account that cannot be handed out now:
+	// quarantined or exported.
+	Eligible bool `json:"eligible"`
+	// Plan is the subscription and tier as one string, "" when unknown; a
+	// folder is only moved between accounts on the same plan.
+	Plan string `json:"plan,omitempty"`
+	// Reading is the coordinator's quota.Reading as JSON, absent when the
+	// account was never read. Opaque here: this package knows the wire, not
+	// what a usage window is.
+	Reading json.RawMessage `json:"reading,omitempty"`
 }
 
 // WaitResponse answers a long-poll: whether the member's badges changed.
