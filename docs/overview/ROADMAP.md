@@ -48,6 +48,7 @@ below. The [Epic Story Index](#epic-story-index) and the stage sections carry th
 | **Retired: measured by practice or replaced** | S4, S5 | S4: story 003 ran the switch live. S5: replaced by the coordinator proposal's P0 probes ([02 §5](02-arquitetura.md#5-a-malha)) |
 | **Adopt, not build** | 2.8 | The `redeliver` timer and `kyomeid.service` exist; the story adopts them and closes the gate |
 | **Deferred indefinitely** | 6.1 | Triage of the 40 unallocated features — most are other providers and CLIs |
+| **Changed (recorded 2026-12-12): automatic swap adopted in 0.5.0** | 2.5 | `policy` + `tick` move a folder whose account reached a threshold, in place, with hysteresis (≥ 10 points better, ≥ 5 min apart) and a pool per folder. The "never execute" rule predated two measurements: a swap in place reaches the next request with no restart (`inplace-swap-probe/`, `midturn-swap-probe/`), and kyōmei became the one quota reader per account. What stays from the old rule: renewal never decides an account, a swap typed by hand is a human decision, and the ban axis is people per account (4.2), not swapping itself. Written down only on 2026-12-12, when the [competitor survey](../research/competitors-2026-12-12.md) found §2.5 still forbidding what shipped |
 
 ---
 
@@ -172,6 +173,7 @@ sizing signal.
 | 1.6.2 | `SessionEnd` matcher `logout` → alarm | Simple | ✅ Yes | ❌ No | Integration | **I-6** | `logout` revokes the whole token family | 1.6.1, S2 |
 | 1.6.3 | Merge into the user's `hooks` key, never overwrite | Medium | ❌ No | ❌ No | Unit | I-1 | Same discipline as `mcpOAuth` | 1.6.2 |
 | 1.7 | `renew [<n>\|--idle]` | Simple | ❌ No | ❌ No | Unit | — | — | 1.3 |
+| 1.8 | Warn before an account's login expires | Simple | ❌ No | ❌ No | Unit | — | Lifetime measured in briefing R8 (~30 days); added 2026-12-12 from ccauth | 1.3 |
 | **2** | **Decide with information** | | | | | | | |
 | S4 | **SPIKE** — switch latency budget | Medium | ❌ No | ⚠️ Conditional | Integration | — | ⚠️ unquantified; "catches a live session" is qualitative | 0.8 |
 | 2.1 | Quota reading with a measured polling budget | High | ✅ Yes | ⚠️ Conditional | Unit/Integration | **I-15** | 429 after ~12 reads in minutes, measured | Stage 1 |
@@ -185,7 +187,7 @@ sizing signal.
 | 2.4.1 | Single strategy table | Medium | ❌ No | ❌ No | Unit | — | One table, every call site | 2.2 |
 | 2.4.2 | Exhaustiveness test that fails CI | Medium | ❌ No | ❌ No | Unit | — | New strategy untreated must go red locally | 2.4.1 |
 | 2.4.3 | Selection by headroom and nearest reset | Medium | ❌ No | ⚠️ Conditional | Unit | — | Two policies, one table | 2.4.1 |
-| 2.5 | `suggest` — propose, never execute | Medium | ❌ No | ❌ No | Unit | — | Autonomous switching is the one pattern in every bad outcome | 2.4 |
+| 2.5 | Automatic swap by policy (`policy`, `tick`) — shipped 0.5.0 | Medium | ❌ No | ❌ No | Unit | — | Superseded "propose, never execute" (plan review, recorded 2026-12-12) | 2.4 |
 | 2.6 | `disable` / `enable` | Simple | ❌ No | ❌ No | Unit | — | `poolStatus`, not `usageStatus` | 2.4 |
 | 2.7 | `watch` — NDJSON event stream | Simple | ❌ No | ❌ No | Unit | I-17 | Never a secret, not even redacted | B.5.3 |
 | 2.8 | systemd `--user` unit | Medium | ✅ Yes | ❌ No | Integration | — | Three settings that silently killed rotation for 36 h | 0.11.1, 1.7 |
@@ -193,6 +195,10 @@ sizing signal.
 | 2.8.2 | `OnCalendar=`, never `OnBootSec=` | Simple | ✅ Yes | ❌ No | Integration | — | `OnBootSec` in a `--user` manager never fires | 2.8.1 |
 | 2.8.3 | `loginctl enable-linger` for 24/7 | Trivial | ✅ Yes | ❌ No | ❌ None | — | Without it, logout stops the timer | 2.8.2 |
 | 2.9 | `doctor` — basic diagnosis | Medium | ❌ No | ❌ No | Unit | — | Full version deferred to Stage 6 | 2.8 |
+| 2.10 | `hold` — freeze automatic swaps of a folder, with an expiry | Simple | ❌ No | ❌ No | Unit | — | claudectl's hold never clears when its owner dies; added 2026-12-12 | 2.4 |
+| 2.11 | Exclude accounts that may bill extra usage from selection | Simple | ❌ No | ❌ No | Unit | — | Missing data must count as billed (claudectl); added 2026-12-12 | 2.1, 2.4 |
+| 2.12 | Snapshot before every swap, one-command undo | Simple | ❌ No | ❌ No | Unit | I-5 | Undo goes through the same atomic sequence; added 2026-12-12 from ccauth | 0.8 |
+| 2.13 | Selection score: room ÷ time to reset, weighed by live sessions | Medium | ❌ No | ⚠️ Conditional | Unit | — | Live sessions per account is also the ban axis (4.2); added 2026-12-12 | 2.4.3, 3.11 |
 | **3** | **Coordination — the pivot** | | | | | | | |
 | S5 | **SPIKE** — Tailscale mesh | High | ✅ Yes | ✅ Yes | Distributed | — | ⚠️ nothing probed: NAT traversal and latency both unmeasured | Stage 2 |
 | S6 | **SPIKE** — backup frequency and retention | Simple | ❌ No | ⚠️ Conditional | ❌ None | **I-19** | ⚠️ undecided; the 8 h window is fixed, the cadence is not | Stage 2 |
@@ -226,6 +232,7 @@ sizing signal.
 | 3.12.3 | Installer **refuses** on missing/bad signature | High | ❌ No | ❌ No | Integration | **I-16** | Test the negative case, not the positive one | 3.12.2 |
 | 3.13 | `setup-token` escape hatch, with its warning | Simple | ✅ Yes | ❌ No | Unit | — | Kills revocation (3.8); document at the call site | 3.8 |
 | 3.14 | `serve`, `join`, `team ...` | Medium | ❌ No | ❌ No | Integration | — | CLI surface for everything above | 3.8, 3.9 |
+| 3.15 | Revoke one machine, not the whole member | Medium | ❌ No | ❌ No | Distributed | — | Badges already issued to it must end too, unlike claudectl; added 2026-12-12 | 3.8 |
 | **4** | **Operate as a team** | | | | | | | |
 | 4.1 | Ban detection with auto-pause | High | ✅ Yes | ⚠️ Conditional | Unit/Integration | — | 403 is indeterminate; only 401 is conclusive | Stage 3 |
 | 4.1.1 | `StopFailure` matchers → `kyomei-hook` | Medium | ✅ Yes | ❌ No | Integration | — | Output and exit code are ignored by the platform | Stage 3, 1.6 |
@@ -687,6 +694,16 @@ irreversible operation.
 - **DO NOT**: Return `1` for "nothing to renew". That is `2`, and getting it wrong here teaches the
   operator to ignore red later
 
+**8. Login expiry warning** *(added 2026-12-12, from ccauth — [competitors 12-12](../research/competitors-2026-12-12.md))*
+
+8.1 **Warn before the login dies, not after**
+- **TODO**: Track each account's login age and warn (event + `list --json` field) days before the
+  measured lifetime ends
+- **WHY**: Today kyōmei reports `needsLogin` only after a failure. A warning a few days early turns an
+  interrupted session into a planned re-login
+- **DO NOT**: Hard-code the lifetime. It is a measurement (briefing R8) and may change; read it from one
+  constant with its source next to it
+
 **Success Criteria (Stage 1)**:
 - An account left parked for **7 days is still alive**
 - **20 concurrent renewals produce exactly 1 rotation**, with the other 19 exiting through a named
@@ -768,13 +785,18 @@ this is where you stop — and the project will have been worth it.**
   cache; with affinity the same proxy cost +16 %. *("Rotation" is an overloaded word in this project —
   the refresh token rotates automatically; accounts are **switched**, and never without a human.)*
 
-**5. `suggest` — propose, never execute**
+**5. Automatic swap by policy** *(shipped 0.5.0; this section rewritten 2026-12-12 — it said "`suggest` — propose, never execute")*
 
-5.1 **Recommend the switch and stop there**
-- **TODO**: Output the recommended account and the reasoning; take no action
-- **WHY**: Autonomous account switching is the one pattern present in **every** documented bad outcome.
-  Note the exact cut: *renewing* is automatic and 24/7; *deciding to switch accounts* needs a human
-- **DO NOT**: Add a `--yes` flag that turns this into automatic account switching
+5.1 **`policy` thresholds, `tick` moves the folder**
+- **DONE**: `kyomei policy --config-dir DIR [--five-hour N] [--weekly N] [--model NAME=N] [--pool REF,...]`;
+  `tick` (every minute, from the timer) moves a folder whose account reached a threshold to the pool
+  account with the most room, in place under Claude Code's locks. No room → the folder stays and its
+  policy is marked exhausted once per episode (`quota-exhausted`); each swap is a `quota-swap` event
+- **WHY**: The old rule assumed a swap costs the session. Measured otherwise: the next request uses the
+  new account, mid-turn included, with no restart
+- **DO NOT**: Drop the hysteresis (≥ 10 points better, ≥ 5 min apart) or swap per request — round-robin
+  cost +71 % latency by destroying prompt cache (4.3). Do not let renewal pick an account. Refinements
+  are 2.10–2.13; the ban axis is people per account (4.2), which no selection rule fixes
 
 **6–7. `disable`/`enable` and `watch`**
 
@@ -814,11 +836,45 @@ this is where you stop — and the project will have been worth it.**
 - **WHY**: These are the states that already cost 36 h of silent broken rotation once
 - **DO NOT**: Repair automatically without saying what it repaired
 
+**10–13. Refinements of the automatic swap** *(added 2026-12-12 — [competitors 12-12](../research/competitors-2026-12-12.md) §7)*
+
+10.1 **`hold` — freeze a folder's automatic swaps**
+- **TODO**: `kyomei hold --config-dir DIR [--for DURATION]` / `hold end`: `tick` leaves the folder on its
+  account while held; renewal continues. A hold that blocks a swap the policy wanted emits an event
+- **WHY**: A long task in flight should not change account under it by policy. claudectl has the same
+  command per supervised run
+- **DO NOT**: Make a hold without an expiry or owner. claudectl's hold whose owner died stays as a
+  `StaleHold` forever
+
+11.1 **Never pick an account that may bill extra usage**
+- **TODO**: Skip, in automatic selection, any account whose last reading shows extra usage enabled — and
+  treat a missing or stale reading as *enabled*
+- **WHY**: The point of the pool is to stay inside the subscription. claudectl does exactly this
+  (`extra_usage.is_enabled != Some(false)`); kyōmei already reads the field (0.5.0) and ignores it
+- **DO NOT**: Apply it to a swap typed by hand. A human choosing a billed account is a decision
+
+12.1 **Snapshot before every swap, one command to undo**
+- **TODO**: Record the folder's previous account before each swap; `kyomei undo --config-dir DIR` swaps
+  back through the same atomic sequence
+- **WHY**: A wrong swap, by hand or by policy, is otherwise undone by remembering which account it was
+- **DO NOT**: Restore a stored credential file. Undo is a swap to the previous *account*, renewed as any
+  other swap — a stored copy holds a refresh token that may already have rotated
+
+13.1 **One score for the selection rule**
+- **TODO**: Rank candidates by remaining room ÷ time to its reset, and penalise accounts with live
+  sessions on other folders or machines
+- **WHY**: The shipped rule (most room, ≥ 10 points better) ignores that room about to reset is cheap to
+  spend (maxpool, dario "expiring-first", ccdaddy "hover"). Live sessions per account matter twice: two
+  sessions share one 5 h window, and people per account is the ban axis (4.2)
+- **DO NOT**: Drop the 10-point margin and 5-minute spacing. They are the hysteresis; the score replaces
+  the ranking, not the anti-flap
+
 **Success Criteria (Stage 2)**:
 - **One hour of continuous polling with zero 429s**
 - The exhaustiveness test goes red when a strategy is added untreated
 - The systemd unit shows green on "nothing to do" and **red on blocked**
-- `suggest` produces a recommendation and demonstrably changes nothing
+- ~~`suggest` produces a recommendation and demonstrably changes nothing~~ — superseded by the automatic
+  swap (5.1); its proof is a `quota-swap` event and a session that keeps working across it
 - S4 answered, with a written latency ceiling
 
 ---
@@ -1034,6 +1090,14 @@ sub-gates rather than one gate at the end.
   other surfaces will each reinvent it
 - **DO NOT**: Let `serve` start without running the startup guard (2.4) first. Starting the coordinator
   and *then* checking the mesh is the ordering that burns a refresh token
+
+**15. Revoke one machine** *(added 2026-12-12, from claudectl — [competitors 12-12](../research/competitors-2026-12-12.md))*
+
+15.1 **`team revoke NAME --machine ID`**
+- **TODO**: Revoke one of a member's machines; the others keep working. List machines per member
+- **WHY**: A lost laptop should not cost the member every other machine. claudectl has it
+- **DO NOT**: Let badges already on that machine run to expiry. claudectl's revocation stops new tokens
+  only; kyōmei's `team revoke` already renews the accounts so issued badges end — keep that property
 
 **Success Criteria (Stage 3)**:
 > **Three machines, one week, zero `invalid_grant`.**

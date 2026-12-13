@@ -1,5 +1,8 @@
 # Competitors — feature survey and what kyōmei can import
 
+> **Superseded on 2026-12-12 by [`competitors-2026-12-12.md`](competitors-2026-12-12.md)** — kyōmei
+> 0.8.0, claudectl read in code, a ban-risk column and twelve newer projects. Kept as the dated record.
+
 > **Date:** 2026-12-03 · **Sources:** the 13-project survey in
 > [`../briefing/03-matriz-de-recursos.md`](../briefing/03-matriz-de-recursos.md) and
 > [`../briefing/12-fichas-tecnicas-e-catalogo.md`](../briefing/12-fichas-tecnicas-e-catalogo.md)
