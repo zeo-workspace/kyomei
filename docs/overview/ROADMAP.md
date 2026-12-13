@@ -1267,6 +1267,8 @@ code, writes what is owed, and closes the gate like any other.
 the operator's decision, with the reason in that table. A `✗` row is not work owed; reopening one is a
 new decision, recorded there.
 
+*Rows brought up to 0.8.0 on 2026-12-13 from the CHANGELOG and `git log`: what shipped between 0.5.0 and 0.8.0 without a story reads `◐`, with its commit; none became `✅`, because no story gate ran for it.*
+
 | Task | Story slug | Status |
 |---|---|---|
 | B.1–B.5 | `bootstrap-foundation` | ✅ **Done** |
@@ -1278,7 +1280,7 @@ new decision, recorded there.
 | 0.5, 0.6 | `credential-archive-identity-only` | ◐ 0.5, 0.6 used by `import` · owed: their place inside 0.8's sequence |
 | 0.7 | `vault-local-encrypted-slots` | ◐ 0.7.1, 0.7.2 · owed: a migration policy (S3) |
 | 0.8 | `switch-atomic-sequence` | ✅ **Done** · story 003 validated and archived 2026-12-06 at `9d7a573` (`make check` green, live probe `3159d82`); the shared-refresh-token risk closed without a story at the operator's request (2026-12-06, `fcfb199`: the first switch refuses to adopt a login a running session holds, exit 3) |
-| 0.9, 0.10 | `account-import-and-switch` | ◐ 0.9 (`import --config-dir`, `add`) · owed: 0.10 `switch` |
+| 0.9, 0.10 | `account-import-and-switch` | ◐ 0.9 (`import --config-dir`, `add`), 0.10 `switch` by number, e-mail or alias (story 003's sequence; refuses a held host login, `fcfb199`, 0.6.0) · owed: the story's own gate |
 | 0.11–0.13 | `cli-contract-and-listing` | ◐ 0.11, `list`, 0.13 `alias` · owed: `which` |
 | S2 | `spike-sessionstart-ordering` | — |
 | S3 | `spike-vault-migration-policy` | — · **raised** (review 2026-12-02) |
@@ -1287,20 +1289,20 @@ new decision, recorded there.
 | 1.5 | `active-account-detection` | — |
 | 1.6, 1.7 | `hook-logout-alarm` | ◐ 1.7 as `renew REF` · owed: 1.6, `--idle` |
 | S4 | `spike-switch-latency-budget` | ✗ retired — story 003 ran the switch live |
-| 2.1 | `quota-polling-budget` | — · **changed**: kyōmei is the one quota reader per account per machine (review 2026-12-02) |
-| 2.2, 2.3 | `quota-projection-and-scoping` | — |
-| 2.4 | `strategy-table-exhaustive` | — |
-| 2.5, 2.6 | `suggest-and-pool-control` | — |
+| 2.1 | `quota-polling-budget` | ◐ 0.5.0/0.5.1 (`c4c26f7`, `3e41889`): one reader per account per machine, cache in `quota.json`, 5 min / 2 min past 70 % / 3 min for an account in use, 429 → 30 min, `usageAgeSeconds`-style staleness · owed: the story's gate (one hour of polling, zero 429s), 2.1.2 AIMD as written |
+| 2.2, 2.3 | `quota-projection-and-scoping` | ◐ 0.5.0 (`c4c26f7`, `8c0c132`): `pacePoints`, `projectedFullAt`, per-model weekly limits, extra usage, the terminal view · owed: a weak-projection label early in a window (2.2), the story's gate |
+| 2.4 | `strategy-table-exhaustive` | ◐ 2.4.3 headroom selection only, in the automatic swap (`3537e80`, 0.5.0) · owed: the strategy table and its exhaustiveness test (2.4.1/2.4.2), nearest-reset policy (folds into 2.13) |
+| 2.5, 2.6 | `suggest-and-pool-control` | ◐ 2.5 rewritten as automatic swap by policy, shipped 0.5.0 (`3537e80`; team folders and mixed pools `f75458d`, `6090c07`, 0.8.0) — slug kept as recorded · owed: 2.6 `disable`/`enable`, the story's gate |
 | 2.7 | `event-stream-watch` | — |
-| 2.8, 2.9 | `systemd-unit-and-doctor` | — · 2.8: adopt the existing `redeliver` timer and `kyomeid.service` |
-| S5 | `spike-tailscale-mesh` | ✗ replaced by the proposal's P0 probes (tunnel round trip, long-poll under Cloudflare's 100 s, Claude Code across a revoked badge) — not run yet |
-| S6 | `spike-backup-cadence` | — |
+| 2.8, 2.9 | `systemd-unit-and-doctor` | ◐ 2.8: the `kyomei-redeliver` timer runs `tick` every minute (0.5.0) and `kyomeid.service` exists; `kyomeid` warns when linger is off (0.8.0) · owed: adopting both under the story's gate (exit-status checks 2.8.1/2.8.2), 2.9 `doctor` |
+| S5 | `spike-tailscale-mesh` | ✗ replaced by the proposal's P0 probes — one run on 2026-12-02 (`3df9112`: a session crossed a real renewal on a member's badge, new badge 0.5 s after it); Access in front of the coordinator measured (`118512f`) · still owed: long-poll under Cloudflare's 100 s |
+| S6 | `spike-backup-cadence` | ◐ cadence settled by 0.8.0's design, not by a spike: a backup is taken whenever the vault holds what the last one does not — after every renewal — and the last N are kept (`b0d8f67`) |
 | 3.1 | `mesh-transport-metadata-only` | ◐ transport-agnostic HTTP on loopback with signed requests and HPKE badges, published through a tunnel (2026-12-02, `docs/TEAM-COORDINATOR-PROPOSAL.md`) · owed: session metadata (3.1.2), the live probes of the proposal's P0 |
-| 3.2 | `coordinator-epoch-and-fencing` | ◐ epoch in the vault, bumped on each `kyomeid` start after it binds, carried by every badge, lower epochs refused by members; startup guard via `--public-url` (2026-12-02) · owed: a distributed test across two machines |
-| 3.3, 3.4 | `vault-backup-and-failover-drill` | ◐ a manual, passphrase-encrypted `export`/`restore` (full = move, `--access-only` = badges) and `reactivate` (2026-12-02, without a story, at the operator's request) · owed: 3.3's automatic dated off-machine backup with retention (after S6), and 3.4's rehearsed restore on a clean machine with its date in `doctor` |
+| 3.2 | `coordinator-epoch-and-fencing` | ◐ epoch in the vault, bumped on each `kyomeid` start after it binds, carried by every badge, lower epochs refused by members; startup guard via `--public-url` (2026-12-02); mandatory minimum protocol (`f0c3e50`) and the renewal baton, one renewer by lease (A1, `1018a5d`, 0.8.0) · owed: a distributed test across two machines, A2–A4 (S-A on paper only, `2c3b44e`) |
+| 3.3, 3.4 | `vault-backup-and-failover-drill` | ◐ 3.3.1–3.3.3 in 0.8.0 (`b0d8f67`): `backup setup` to any rclone remote, encrypted, read back, last N kept, `backup drill` restores into a scratch vault and dates it; a backup restores a coordinator with its epoch and members; earlier the manual `export`/`restore`/`reactivate` (0.4.0) · owed: a real off-machine remote measured (R2 or cloud), 3.4's restore on a clean machine with its date in `doctor` |
 | 3.5, 3.6 | `badge-issuance-and-reissuance` | ◐ 3.5.1, 3.5.2, 3.6.1 locally (no coordinator, no epoch) · owed: 3.2 first, 3.6.2 through 0.8 |
-| 3.7–3.9 | `team-invitation-and-revocation` | ◐ `join` with an operator-compared pairing code, `team approve/assign/revoke [--rotate]` (2026-12-02) · owed: the revocation drill on real accounts |
-| 3.10, 3.11 | `badge-distribution-and-session-visibility` | ◐ 3.10: badges sealed per member, `pull --watch` long-poll (2026-12-02) · owed: 3.11 who uses what |
+| 3.7–3.9 | `team-invitation-and-revocation` | ◐ `join` with a pairing code (0.4.0); one-line invite with a spoken code and the Access token made by `team invite` (`fa7b7f8`, `48ae5c4`); members pin the coordinator; `team revoke` ends the member's badges by default (`c0231ee`, 0.8.0) · owed: the revocation drill on real accounts, 3.15 per-machine revocation |
+| 3.10, 3.11 | `badge-distribution-and-session-visibility` | ◐ 3.10: badges sealed per member, `pull --watch` long-poll (0.4.0); member secrets in the desktop keyring (`54859bd`), many folders per member with one owner each (`7ac97f8`, `410494b`), `kyomei status` (0.8.0) · owed: 3.11 who uses what |
 | 3.12 | `signed-release-fail-closed` | — |
 | 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ✅ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · 3.13 as `add --setup-token` (2026-12-07): a long-lived account, never renewed, usage unread, warned in its last month |
 | 4.1, 4.2 | `ban-detection-and-session-warning` | — |
@@ -1312,6 +1314,7 @@ new decision, recorded there.
 | 5.6–5.9 | `profile-binding-and-env-delivery` | — · 5.8, 5.9 only; 5.6, 5.7 ✗ (Zeo's `claude_home` binds the account) |
 | 5.10 | `wails-desktop` | ✗ dropped — Zeo is the interface |
 | 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer; a `deliver` that renews rewrites the account's other directories, and `deliver --json` answers `needs-login` (2026-12-02) · owed: its story — consumed by Zeo `0218`/`0219` |
+| 1.8, 2.10–2.13, 3.15 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — · 6.1 deferred indefinitely; 6.3, 6.4 fold into 2.1 |
 
 ---
