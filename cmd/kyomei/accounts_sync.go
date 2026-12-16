@@ -270,6 +270,9 @@ func (a *app) bind(ctx context.Context, args []string) error {
 	if *dir == "" || chosen != 1 {
 		return usageError{"bind needs --config-dir and exactly one of REF, --active, --own-login"}
 	}
+	if err := refuseZeoProjectRoot(*dir); err != nil {
+		return err
+	}
 	if err := a.refuseHostConfig(*dir); err != nil {
 		return err
 	}

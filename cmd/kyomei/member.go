@@ -109,6 +109,9 @@ func (a *app) pull(ctx context.Context, args []string) error {
 	if err := parse(flags, args, 0); err != nil {
 		return err
 	}
+	if err := refuseZeoProjectRoot(*dir); err != nil {
+		return err
+	}
 	state, err := a.loadMember(ctx)
 	// A service starts before its user has unlocked anything: a watch waits
 	// for the keyring instead of ending red on a state that passes by itself.

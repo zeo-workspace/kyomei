@@ -79,6 +79,9 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	if *dir == "" {
 		return usageError{"policy needs --config-dir DIR, or --list"}
 	}
+	if err := refuseZeoProjectRoot(*dir); err != nil {
+		return err
+	}
 	if *off {
 		return a.keyring.ClearPolicy(ctx, *dir)
 	}

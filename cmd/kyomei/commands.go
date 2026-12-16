@@ -327,6 +327,9 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 	if *dir == "" {
 		return usageError{"deliver needs --config-dir"}
 	}
+	if err := refuseZeoProjectRoot(*dir); err != nil {
+		return err
+	}
 	// No REF: the folder gets what kyomei holds for it (accounts_sync.go).
 	if ref == "" {
 		return a.deliverBound(ctx, *dir, *asJSON)
