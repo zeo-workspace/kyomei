@@ -15,6 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-16
+
 What went wrong for the first team member on 2026-12-16 (docs/ACTIVE-AUTO-SWAP-PROPOSAL.md, C1,
 C7, C8): the watch was off, one folder had been expired for three hours while `status` exited 0,
 and two Zeo projects were registered one level above their Claude Code folder. Nothing here changes
