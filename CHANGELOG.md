@@ -15,6 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-16
+
 Accounts sync (hub `docs/ACCOUNTS-SYNC-PROPOSAL.md`): kyomei holds which account each folder
 uses, the active account and the disabled ones, so a frontend keeps no account reference a CLI
 change could leave pointing at nothing -- on 2026-12-15 a member removed his own account 4 with
