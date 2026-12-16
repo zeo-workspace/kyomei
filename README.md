@@ -63,7 +63,13 @@ kyomei policy --config-dir DIR --five-hour 90 --weekly 90
                                         # DIR moves to the account with the most room at 90 %
 kyomei tick                             # the timer's run: redeliver, read due usage, swap
 kyomei forget --config-dir DIR          # stop serving DIR, e.g. a scratch dir you deleted (exit 2: not listed)
-kyomei switch work                      # the host's own Claude Code now uses work (exit 2: already)
+kyomei switch work                      # the host's own Claude Code now uses work -- the active
+                                        # account (exit 2: already); tN takes a team account
+kyomei bind --config-dir DIR work       # DIR uses work (--active: follows the active account,
+                                        # --own-login: kyomei writes nothing there)
+kyomei deliver --config-dir DIR         # DIR gets what it is bound to; unbound, the active account
+kyomei disable work                     # out of the automatic swap and picks; still renewed, still
+kyomei enable work                      # an explicit choice
 kyomei export work --out F              # move work to an encrypted file; it stops renewing here
 kyomei export --access-only --out F     # copy every account's badge; nothing changes here
 kyomei restore F                        # merge an export into this vault (exit 2: nothing newer)
@@ -89,6 +95,19 @@ and cached in `$XDG_STATE_HOME/kyomei/quota.json`; policies live in
 lowest use across the watched windows, at least 10 points under the current one, never within
 5 min of the last swap; with no such account the folder stays and the policy is marked exhausted
 (`policy --list`, event `quota-exhausted`).
+
+**Which account a folder uses** is kyomei's to say, not a frontend's (0.9.0, hub
+`docs/ACCOUNTS-SYNC-PROPOSAL.md`). A folder is bound to an account, to the *active* one -- the
+account the host's Claude Code holds, set with `switch` -- or to its own login. A `deliver` that
+names an account binds the folder to it; one that names none writes what the folder is bound to,
+and an unbound folder follows the active account from then on, so a later `switch` moves it too.
+Bindings and disabled accounts live in `$XDG_DATA_HOME/kyomei/placement.json`, outside the vault, so
+an older kyomei writing the vault cannot drop them. A binding remembers the account's identity: when
+its account leaves -- removed, or the slot now holds another login -- the folder is not moved behind
+your back; `list` names it, `list --json` carries it in `orphanedBindings` with the accounts of the
+same e-mail as `candidates`, and `deliver` refuses it with the `bind` that fixes it. `list --json`
+also answers `activeAccount` (`"2"`, or `"t4"` for a team account), `disabled` per account,
+`folders` (binding and what each holds) and `watchPaths`, the files a frontend watches to re-read.
 
 When a renewal fails, the account says so: `kyomei list --json` carries `needsLogin` and the
 failure's code, `kyomei deliver --json` prints `{"error":{"code":"needs-login","account":N}}`

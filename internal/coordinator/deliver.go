@@ -52,6 +52,9 @@ type Keyring struct {
 	QuotaStore *quota.Store
 	// Policies are the automatic swap's policies per config dir (AutoSwap).
 	Policies *strategy.PolicyStore
+	// Placement holds the disabled accounts (`kyomei disable`), which no
+	// automatic swap moves a directory to. Nil holds nothing out.
+	Placement *strategy.PlacementStore
 	// Sessions lists the running Claude Code processes, so PollQuota reads an
 	// account in use more often. Nil means none are known: every account
 	// keeps its base cadence.

@@ -28,6 +28,11 @@ type Paths struct {
 	QuotaFile  string
 	PolicyFile string
 
+	// PlacementFile is where accounts go: each config directory's binding
+	// and the accounts held out of the automatic choices. Outside the vault
+	// for the policy file's reason.
+	PlacementFile string
+
 	// BackupFile is where the vault backup's configuration and last results
 	// are kept (`kyomei backup`). Outside the vault for the policy file's
 	// reason.
@@ -67,14 +72,15 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 
 	paths := Paths{
-		VaultFile:    filepath.Join(dataHome, "kyomei", "vault.json"),
-		KeyFile:      filepath.Join(configHome, "kyomei", "vault.key"),
-		MemberFile:   filepath.Join(configHome, "kyomei", "member.json"),
-		QuotaFile:    filepath.Join(stateHome, "kyomei", "quota.json"),
-		PolicyFile:   filepath.Join(dataHome, "kyomei", "policy.json"),
-		BackupFile:   filepath.Join(dataHome, "kyomei", "backup.json"),
-		InstanceFile: filepath.Join(stateHome, "kyomei", "instance"),
-		AccessFile:   filepath.Join(dataHome, "kyomei", "access.json"),
+		VaultFile:     filepath.Join(dataHome, "kyomei", "vault.json"),
+		KeyFile:       filepath.Join(configHome, "kyomei", "vault.key"),
+		MemberFile:    filepath.Join(configHome, "kyomei", "member.json"),
+		QuotaFile:     filepath.Join(stateHome, "kyomei", "quota.json"),
+		PolicyFile:    filepath.Join(dataHome, "kyomei", "policy.json"),
+		PlacementFile: filepath.Join(dataHome, "kyomei", "placement.json"),
+		BackupFile:    filepath.Join(dataHome, "kyomei", "backup.json"),
+		InstanceFile:  filepath.Join(stateHome, "kyomei", "instance"),
+		AccessFile:    filepath.Join(dataHome, "kyomei", "access.json"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v
@@ -90,6 +96,9 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 	if v := getenv("KYOMEI_POLICY"); v != "" {
 		paths.PolicyFile = v
+	}
+	if v := getenv("KYOMEI_PLACEMENT"); v != "" {
+		paths.PlacementFile = v
 	}
 	if v := getenv("KYOMEI_BACKUP"); v != "" {
 		paths.BackupFile = v

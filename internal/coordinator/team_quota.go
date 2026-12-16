@@ -35,7 +35,7 @@ func (s *Server) quota(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := mesh.QuotaResponse{Accounts: []mesh.AccountQuota{}}
-	for _, c := range candidatesOf(state, cache) {
+	for _, c := range candidatesOf(state, cache, s.Keyring.disabled(state)) {
 		// Only what this member receives: another member's account, or one
 		// nobody was assigned, is none of its business.
 		if !slices.Contains(member.Accounts, c.Account) {

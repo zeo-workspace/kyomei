@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +59,8 @@ type accountView struct {
 	// LongLived (0.7.0) marks a slot added from a `claude setup-token`: access only, never
 	// renewed, usage never read, expiresAt counted from the day it was added.
 	LongLived bool `json:"longLived"`
+	// Disabled (0.9.0): held out of the automatic swap and picks.
+	Disabled bool `json:"disabled"`
 
 	// Plan and Usage (0.5.0) come from the credential and kyomei's quota
 	// cache; both optional, so a surface written for 0.4.0 still parses.
@@ -75,6 +78,14 @@ type listView struct {
 	// TeamAccounts are what a coordinator offers this machine as a member
 	// (member_folders.go); empty on a machine that joined none.
 	TeamAccounts []teamAccountView `json:"teamAccounts"`
+
+	// Accounts sync (0.9.0, accounts_sync.go). ActiveAccount is the active
+	// account as a reference -- "2", or "t4" for the team's -- null when the
+	// host holds none; activeAccountNumber keeps meaning an own slot only.
+	ActiveAccount    *string      `json:"activeAccount"`
+	Folders          []folderView `json:"folders"`
+	OrphanedBindings []orphanView `json:"orphanedBindings"`
+	WatchPaths       []string     `json:"watchPaths"`
 }
 
 // activeAccount answers which account the host holds. Listing must not fail
@@ -117,6 +128,7 @@ func (a *app) list(args []string) error {
 		described.Plan, described.Usage = describePlan(acct), describeUsage(usage, ok, now)
 		view.Accounts = append(view.Accounts, described)
 	}
+	a.syncView(state, &view)
 
 	if *asJSON {
 		return writeJSON(a.stdout, view)
@@ -137,12 +149,14 @@ func (a *app) list(args []string) error {
 		case v.AccessOnly:
 			status += " (access only)"
 		}
+		status += syncMarks(view.ActiveAccount, strconv.Itoa(v.Number), v.Disabled)
 		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), status, len(v.Deliveries))
 	}
 	// The team's accounts after the member's own: tN is what `deliver` takes.
 	for _, t := range view.TeamAccounts {
-		fmt.Fprintf(a.stdout, "%s\t-\t%s\tteam\t%d dir(s)\n", t.Slot, orDash(t.Email), len(t.Folders))
+		fmt.Fprintf(a.stdout, "%s\t-\t%s\tteam%s\t%d dir(s)\n", t.Slot, orDash(t.Email), syncMarks(view.ActiveAccount, t.Slot, t.Disabled), len(t.Folders))
 	}
+	printOrphans(a.stderr, view.OrphanedBindings)
 
 	return nil
 }
@@ -310,21 +324,35 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 	if err := parse(fs, rest, 0); err != nil {
 		return err
 	}
-	if ref == "" || *dir == "" {
-		return usageError{"deliver needs REF and --config-dir"}
+	if *dir == "" {
+		return usageError{"deliver needs --config-dir"}
 	}
+	// No REF: the folder gets what kyomei holds for it (accounts_sync.go).
+	if ref == "" {
+		return a.deliverBound(ctx, *dir, *asJSON)
+	}
+	if err := a.deliverRef(ctx, ref, *dir, *asJSON); err != nil {
+		return err
+	}
+	a.recordExplicit(ctx, ref, *dir)
+
+	return nil
+}
+
+// deliverRef writes REF's badge into dir and prints the answer.
+func (a *app) deliverRef(ctx context.Context, ref, dir string, asJSON bool) error {
 	if number, ok := teamSlot(ref); ok {
-		return a.deliverTeam(ctx, number, *dir, *asJSON)
+		return a.deliverTeam(ctx, number, dir, asJSON, false)
 	}
-	if err := a.refuseHostConfig(*dir); err != nil {
+	if err := a.refuseHostConfig(dir); err != nil {
 		return err
 	}
 
 	// DeliverChoice: an agent start asks for the settings' account every
 	// time, and the directory's policy may know better (strategy.Choose).
-	delivered, err := a.keyring.DeliverChoice(ctx, ref, *dir)
+	delivered, err := a.keyring.DeliverChoice(ctx, ref, dir)
 	if err != nil {
-		if *asJSON {
+		if asJSON {
 			a.printNeedsLogin(err)
 		}
 
@@ -332,7 +360,7 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 	}
 	// One of the member's own accounts, asked for by name: the folder is
 	// theirs now, and the team's watch stops writing it.
-	a.releaseFromTeam(ctx, *dir, "kyomei: %s was a team folder; it holds one of your own accounts now, and the team's `pull --watch` stops writing it\n")
+	a.releaseFromTeam(ctx, dir, "kyomei: %s was a team folder; it holds one of your own accounts now, and the team's `pull --watch` stops writing it\n")
 	if r := delivered.Redirect; r != nil {
 		fmt.Fprintf(a.stderr, "kyomei: account %d is at %.0f %% of its %s window, this folder's limit: %s account %d\n",
 			delivered.Requested, r.Percent, r.Window, redirectVerb(r.Reason), delivered.Account)
@@ -343,7 +371,7 @@ func (a *app) deliver(ctx context.Context, args []string) error {
 		fmt.Fprintln(a.stderr, "kyomei: redelivering to the account's other directories:", delivered.Siblings)
 	}
 
-	if *asJSON {
+	if asJSON {
 		return writeJSON(a.stdout, struct {
 			SchemaVersion int `json:"schemaVersion"`
 			Delivered     any `json:"delivered"`
@@ -457,6 +485,7 @@ func (a *app) remove(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	a.dropDisabled(ctx, strconv.Itoa(removed))
 	fmt.Fprintf(a.stderr, "kyomei: removed account %d; directories it was delivered to keep their badge until it expires\n", removed)
 
 	return nil

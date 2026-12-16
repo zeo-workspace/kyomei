@@ -15,6 +15,43 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+Accounts sync (hub `docs/ACCOUNTS-SYNC-PROPOSAL.md`): kyomei holds which account each folder
+uses, the active account and the disabled ones, so a frontend keeps no account reference a CLI
+change could leave pointing at nothing -- on 2026-12-15 a member removed his own account 4 with
+the CLI, kept the team's t4, and Zeo still asked for 4. **Zeo:** `list --json` gains fields and
+`deliver` without REF, `bind`, `disable`/`enable` and `switch tN` are new; nothing Zeo reads
+today changed meaning.
+
+### Added
+
+- `kyomei bind --config-dir DIR REF|--active|--own-login [--json]`: which account DIR uses. A DIR
+  that already holds a badge gets the new choice's at once.
+- `kyomei deliver --config-dir DIR` with no REF writes what DIR is bound to; an unbound DIR gets
+  the active account and follows it from then on (exit 2: DIR keeps its own login; exit 1 with no
+  active account, or when DIR's account left).
+- `kyomei switch tN` logs the host's Claude Code in as a team account (a member machine), keeping
+  a login of its own in this machine's keyring first, as `pull --import-own` does.
+- A `switch` moves every folder bound to `--active` that holds a badge onto the new account.
+- `kyomei disable REF` / `kyomei enable REF`: held out of the automatic swap -- own and, on a
+  member, the team's accounts -- and of every automatic pick; renewed as before, still an explicit
+  choice (claude-swap's `disable`/`enable`).
+- `list --json`: `activeAccount` (`"2"` or `"t4"`, null when the host holds none of them),
+  `disabled` per own and team account, `folders` (`configDir`, `binding`, `holds`),
+  `orphanedBindings` (`configDir`, `was`, `email`, `candidates`: the accounts with the same
+  identity, never re-bound on kyomei's own) and `watchPaths`. `list` marks `active`/`disabled` in
+  the status column and names orphaned bindings on stderr with the command that fixes each.
+
+### Changed
+
+- `deliver REF --config-dir DIR` binds DIR to REF, the way a deliver typed by hand already moved a
+  folder between a member's own accounts and the team's.
+- A `switch` to an own account takes the host out of the team's folders, so the member's watch does
+  not write the team's badge back over it.
+- `remove` forgets the removed account's disabled entry; a binding to it stays, as an orphan.
+
+Bindings and disabled accounts live in `$XDG_DATA_HOME/kyomei/placement.json` (`KYOMEI_PLACEMENT`),
+outside the vault: an older kyomei writing the vault does not drop them.
+
 ## [0.8.0] — 2026-12-09
 
 The member-side proposal, M0 to M5 and its smaller changes, and the first step of availability,

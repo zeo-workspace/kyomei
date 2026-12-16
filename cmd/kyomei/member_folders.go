@@ -40,6 +40,8 @@ type teamAccountView struct {
 	Email     string    `json:"email,omitempty"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Folders   []string  `json:"folders"`
+	// Disabled (0.9.0): this member holds it out of its own automatic swap.
+	Disabled bool `json:"disabled"`
 }
 
 // teamSlot reads a team account's slot: "t4" is 4.
@@ -178,7 +180,7 @@ func (a *app) releaseFromTeam(ctx context.Context, dir, said string) bool {
 
 // deliverTeam is `deliver tN --config-dir DIR`: pull's registration under the
 // name a surface that already calls `deliver` uses.
-func (a *app) deliverTeam(ctx context.Context, number int, dir string, asJSON bool) error {
+func (a *app) deliverTeam(ctx context.Context, number int, dir string, asJSON, importOwn bool) error {
 	state, err := a.loadMember(ctx)
 	if err != nil {
 		return err
@@ -191,7 +193,7 @@ func (a *app) deliverTeam(ctx context.Context, number int, dir string, asJSON bo
 	if err != nil {
 		return err
 	}
-	_, view, err := a.pullOnce(ctx, client, &state, strconv.Itoa(number), target, false)
+	_, view, err := a.pullOnce(ctx, client, &state, strconv.Itoa(number), target, importOwn)
 	if err != nil {
 		return err
 	}

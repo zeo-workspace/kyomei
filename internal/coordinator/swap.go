@@ -56,7 +56,7 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	}
 	now := k.Renewal.Now()
 
-	candidates := candidatesOf(state, cache)
+	candidates := candidatesOf(state, cache, k.disabled(state))
 	deliveredTo := map[string]int{}
 	for _, d := range state.Deliveries {
 		deliveredTo[d.ConfigDir] = d.Account
@@ -128,14 +128,36 @@ func (k *Keyring) Candidates() ([]strategy.Candidate, error) {
 		}
 	}
 
-	return candidatesOf(state, cache), nil
+	return candidatesOf(state, cache, k.disabled(state)), nil
+}
+
+// disabled is the slots held out of the automatic choices, each checked
+// against the identity it was disabled with: a slot a later login took is not.
+// An unreadable placement file holds nothing out -- a swap is not stopped by
+// it; `kyomei list` is where it is reported, on stderr.
+func (k *Keyring) disabled(state *vault.State) map[int]bool {
+	out := map[int]bool{}
+	if k.Placement == nil {
+		return out
+	}
+	placement, err := k.Placement.Read()
+	if err != nil {
+		return out
+	}
+	for _, a := range state.Accounts {
+		if entry, ok := placement.DisabledEntry(strconv.Itoa(a.Number)); ok && entry.Identifies(a.AccountUUID, a.Email) {
+			out[a.Number] = true
+		}
+	}
+
+	return out
 }
 
 // candidatesOf is every vault account as the strategy sees it.
-func candidatesOf(state *vault.State, cache *quota.Cache) []strategy.Candidate {
+func candidatesOf(state *vault.State, cache *quota.Cache, disabled map[int]bool) []strategy.Candidate {
 	candidates := make([]strategy.Candidate, 0, len(state.Accounts))
 	for _, a := range state.Accounts {
-		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil}
+		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil && !disabled[a.Number]}
 		if plan := credential.ReadPlan(a.OAuth); plan != (credential.Plan{}) {
 			c.Plan = plan.Subscription + "/" + plan.Tier
 		}
@@ -225,7 +247,7 @@ func (k *Keyring) choose(ref, dir string) (asked, current int, choice strategy.C
 			current = d.Account
 		}
 	}
-	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache), k.Renewal.Now())
+	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache, k.disabled(state)), k.Renewal.Now())
 
 	return account.Number, current, choice, entry, true
 }

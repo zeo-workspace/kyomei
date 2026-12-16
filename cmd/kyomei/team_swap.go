@@ -50,9 +50,15 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 
 		return
 	}
+	// A team account this member disabled is no target here; the coordinator
+	// and the other members are not told (docs/ACCOUNTS-SYNC-PROPOSAL.md).
+	held := map[int]bool{}
+	if placement, err := a.placement().Read(); err == nil {
+		held = teamDisabled(placement, state.Team)
+	}
 	candidates := make([]strategy.Candidate, 0, len(usage.Accounts))
 	for _, account := range usage.Accounts {
-		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible, Plan: account.Plan}
+		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible && !held[account.Account], Plan: account.Plan}
 		if len(account.Reading) > 0 {
 			var reading quota.Reading
 			if err := json.Unmarshal(account.Reading, &reading); err == nil {

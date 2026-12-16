@@ -66,8 +66,10 @@ const usage = `usage: kyomei <command> [flags]
                                              store a one-year token from claude setup-token
                                              (never renewed, usage unread; read from F, - or the terminal)
   import --config-dir DIR [--alias NAME]     move DIR's login into the vault, leave a badge
-  deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed); tN is the
-                                             team's account N on a member machine (list shows them)
+  deliver REF --config-dir DIR [--json]      write REF's badge into DIR (renewing if needed) and bind DIR
+                                             to REF; tN is the team's account N on a member machine
+  deliver --config-dir DIR [--json]          write what DIR is bound to; unbound, the active account,
+                                             which DIR then follows (exit 2: DIR keeps its own login)
                                              under DIR's policy, an account at its limit is not written:
                                              DIR keeps its account or moves to the one with most room
   redeliver                                  rewrite every badge with under an hour left
@@ -76,7 +78,12 @@ const usage = `usage: kyomei <command> [flags]
   renew REF                                  renew REF's access token now
   remove REF                                 drop REF from the vault (no logout)
   alias REF NAME                             name REF (an empty NAME clears it)
-  switch REF [--json]                        log the host's Claude Code in as REF (a badge; exit 2: already)
+  bind --config-dir DIR REF|--active|--own-login [--json]
+                                             which account DIR uses; a DIR holding a badge gets it now
+  disable REF | enable REF                   hold REF out of the automatic swap and picks, or put it back
+                                             (it keeps its login and stays an explicit choice; exit 2: already)
+  switch REF [--json]                        log the host's Claude Code in as REF, the active account (a
+                                             badge; exit 2: already); folders bound to --active follow it
   export [REF...] --out FILE [--access-only] [--passphrase-file F] [--json]
                                              encrypt accounts to FILE (all when no REF); a full export
                                              moves them: they stop renewing here
@@ -286,7 +293,8 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		keyring: &coordinator.Keyring{
 			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
 			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile}, Sessions: d.sessions,
-			Policies: &strategy.PolicyStore{Path: paths.PolicyFile},
+			Policies:  &strategy.PolicyStore{Path: paths.PolicyFile},
+			Placement: &strategy.PlacementStore{Path: paths.PlacementFile},
 		},
 		notifier: d.notifier,
 		now:      d.now,
@@ -329,6 +337,12 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.remove(ctx, rest)
 	case "alias":
 		return a.alias(ctx, rest)
+	case "bind":
+		return a.bind(ctx, rest)
+	case "disable":
+		return a.setDisabled(ctx, rest, true)
+	case "enable":
+		return a.setDisabled(ctx, rest, false)
 	case "switch":
 		return a.switchHost(ctx, rest)
 	case "export":

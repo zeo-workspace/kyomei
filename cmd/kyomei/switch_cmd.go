@@ -32,6 +32,22 @@ func (a *app) switchHost(ctx context.Context, args []string) error {
 	if ref == "" {
 		return usageError{"switch needs REF"}
 	}
+	// A team account (0.9.0): the host takes the team's badge the way a pull
+	// with no --config-dir writes it, keeping a login of its own in this
+	// machine's keyring first, and the member's watch keeps it current.
+	if number, ok := teamSlot(ref); ok {
+		if a.activeRef() == ref {
+			fmt.Fprintf(a.stderr, "kyomei: the host already holds %s\n", ref)
+
+			return errNothingToDo
+		}
+		if err := a.deliverTeam(ctx, number, "", *asJSON, true); err != nil {
+			return err
+		}
+		a.redeliverFollowers(ctx)
+
+		return nil
+	}
 	host, err := platform.ResolveTarget("", a.getenv, a.home)
 	if err != nil {
 		return err
@@ -65,6 +81,9 @@ func (a *app) switchHost(ctx context.Context, args []string) error {
 
 		return errNothingToDo
 	}
+	// The host was a team folder: the team's watch would write it back.
+	a.releaseFromTeam(ctx, host.ConfigDir, "")
+	a.redeliverFollowers(ctx)
 
 	return nil
 }
