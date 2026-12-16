@@ -162,7 +162,7 @@ kyomei team revoke ana                           # remove a member; its accounts
 kyomei join https://kyomei.example.com --name ana \
   --access-id ID --access-secret-file secret     # the Access pair only if Access is in front
 kyomei pull --watch                              # contrib/systemd/kyomei-pull.service
-kyomei status                                    # coordinator reachable? how long does each folder's badge have?
+kyomei status                                    # coordinator reachable? badges left? watch running? (exit 1: needs you)
 ```
 
 The shorter way in is an invite: one line to send and a code to say.

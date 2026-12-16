@@ -15,6 +15,29 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+What went wrong for the first team member on 2026-12-16 (docs/ACTIVE-AUTO-SWAP-PROPOSAL.md, C1,
+C7, C8): the watch was off, one folder had been expired for three hours while `status` exited 0,
+and two Zeo projects were registered one level above their Claude Code folder. Nothing here changes
+the protocol, so a member and the coordinator need not upgrade together. **Zeo:** `status --json`
+gains fields; nothing Zeo reads changed meaning.
+
+### Fixed
+
+- An automatic swap that moves the host's Claude Code -- `tick`'s, or a member watch's team swap --
+  now moves every folder following the active account with it, as `switch` does. In 0.9.0 the host
+  moved alone and its followers stayed on the account that had filled.
+
+### Added
+
+- `kyomei status` exits **1** when something needs the member: a team folder's badge has expired,
+  or no `kyomei pull --watch` has run in ten minutes. Each problem names its fix (`kyomei pull
+  --config-dir DIR`, `systemctl --user enable --now kyomei-pull`). `status --json` gains
+  `watch: {running, lastPassAt}` and `problems`. A watch leaves its mark on every pass, in
+  `pull-watch.alive` beside the usage cache.
+- `deliver`, `bind`, `pull` and `policy` refuse a Zeo project's directory
+  (`…/zeo/projects/<name>/`) that has a `claude/` folder inside, and name that folder: Zeo's agent
+  reads `claude/`, so a badge written one level up reaches nobody.
+
 ## [0.9.0] — 2026-12-16
 
 Accounts sync (hub `docs/ACCOUNTS-SYNC-PROPOSAL.md`): kyomei holds which account each folder
