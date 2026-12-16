@@ -123,6 +123,7 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 	if err := a.keyring.RecordSwaps(ctx, results); err != nil {
 		a.log.WarnContext(ctx, "team swap: recording the swaps", slog.String("error", err.Error()))
 	}
+	a.followHostSwap(ctx, results)
 }
 
 // moveFolder carries out one swap. Between two team accounts it is a badge

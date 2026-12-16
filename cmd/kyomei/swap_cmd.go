@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/strategy"
 )
 
@@ -229,6 +230,7 @@ func (a *app) tick(ctx context.Context, args []string) error {
 		return err
 	}
 	result, err := a.keyring.Tick(ctx)
+	a.followHostSwap(ctx, result.Swaps)
 	a.noticeExpiringSetupTokens(ctx)
 	a.backupAfterTick(ctx)
 	if *asJSON {
@@ -259,4 +261,23 @@ func (a *app) tick(ctx context.Context, args []string) error {
 	}
 
 	return nil
+}
+
+// followHostSwap moves the folders following the active account when an
+// automatic swap moved the host. The host's account is the active one, so its
+// followers go with it, as they do after a `switch`
+// (docs/ACTIVE-AUTO-SWAP-PROPOSAL.md C1). In 0.9.0 the swap moved the host
+// alone, and the followers stayed on the account that had filled.
+func (a *app) followHostSwap(ctx context.Context, swaps []coordinator.SwapResult) {
+	host, err := a.pullTarget("")
+	if err != nil {
+		return
+	}
+	for _, s := range swaps {
+		if s.Swapped && s.ConfigDir == host.ConfigDir {
+			a.redeliverFollowers(ctx)
+
+			return
+		}
+	}
 }
