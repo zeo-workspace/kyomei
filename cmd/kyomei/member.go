@@ -367,6 +367,7 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 			version, backoff = v, 5*time.Second
 		}
 		// Once per wait -- at most every 90 s, and on every renewal.
+		a.markWatchAlive()
 		a.teamSwapPass(ctx, client, state)
 		w, err := client.Wait(ctx, version)
 		switch {

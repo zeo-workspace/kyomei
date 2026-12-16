@@ -126,8 +126,9 @@ team -- on a member machine:
                                              folder between your own accounts and the team's
                                              --import-own: a folder with a login of its own has it kept in
                                              this machine's own keyring first (close Claude Code on it)
-  status [--json]                            this member: is the coordinator reachable, and how long each
-                                             team folder's badge has left (exit 2: this machine joined none)
+  status [--json]                            this member: is the coordinator reachable, how long each
+                                             team folder's badge has left, is a watch running (exit 1: a
+                                             badge expired or no watch; exit 2: this machine joined none)
   version
 
 REF is a slot number, an alias or an e-mail.

@@ -102,6 +102,9 @@ func TestStatusAnswersWhatAMemberAsksWhenTheCoordinatorIsQuiet(t *testing.T) {
 	}
 	r.joinApproved(t)
 	r.cli(context.Background(), "pull", "--config-dir", r.jail)
+	// A watch is running: what is tested here is the report, and C7's exit
+	// for a missing watch has its own test (status_watch_test.go).
+	markWatchPass(t, time.Now())
 
 	code, stdout, stderr := r.cli(context.Background(), "status", "--json")
 	if code != exitActed {

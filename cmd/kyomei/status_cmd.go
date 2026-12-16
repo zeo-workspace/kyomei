@@ -26,6 +26,11 @@ type statusView struct {
 	Pinned      bool              `json:"pinned"`
 	Coordinator coordinatorStatus `json:"coordinator"`
 	Folders     []folderStatus    `json:"folders"`
+	// Watch is whether a `pull --watch` is keeping the folders current.
+	Watch watchStatus `json:"watch"`
+	// Problems are what makes the command exit 1: each says what is wrong
+	// and the command that fixes it. Empty when nothing needs the member.
+	Problems []string `json:"problems"`
 }
 
 type coordinatorStatus struct {
@@ -87,8 +92,15 @@ func (a *app) status(ctx context.Context, args []string) error {
 		view.Folders = append(view.Folders, folder)
 	}
 
+	view.Watch = a.watchStatus()
+	view.Problems = statusProblems(view)
+
 	if *asJSON {
-		return writeJSON(a.stdout, view)
+		if err := writeJSON(a.stdout, view); err != nil {
+			return err
+		}
+
+		return problemsError(view.Problems)
 	}
 	reach := "reachable (epoch " + strconv.FormatUint(view.Coordinator.Epoch, 10) + ")"
 	if !view.Coordinator.Reachable {
@@ -117,8 +129,9 @@ func (a *app) status(ctx context.Context, args []string) error {
 		}
 		fmt.Fprintf(a.stdout, "folder      %s  %s  %s\n", f.ConfigDir, slot, left)
 	}
+	fmt.Fprintf(a.stdout, "watch       %s\n", view.Watch.line(a.now()))
 
-	return nil
+	return problemsError(view.Problems)
 }
 
 // coordinatorStatus asks the coordinator's /readyz, through Access when this
