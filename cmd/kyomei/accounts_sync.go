@@ -302,6 +302,11 @@ func (a *app) bind(ctx context.Context, args []string) error {
 	}); err != nil {
 		return err
 	}
+	if binding.Ref == strategy.RefActive {
+		if err := a.dropFollowerPolicy(ctx, configDir); err != nil {
+			return err
+		}
+	}
 
 	if a.folderHolds(state, configDir) {
 		a.applyBinding(ctx, configDir, binding)

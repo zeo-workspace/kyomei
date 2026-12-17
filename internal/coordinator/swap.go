@@ -68,9 +68,18 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	}
 	slices.Sort(dirs)
 
+	followers := k.followers()
 	results := make([]SwapResult, 0, len(dirs))
 	for _, dir := range dirs {
 		entry := policies.Dirs[dir]
+		// A folder following the active account moves when the host's does
+		// (the CLI's followHostSwap); a policy of its own fought that binding
+		// on 2026-12-17, swapping the folder away and back within the hour.
+		if followers[dir] {
+			results = append(results, SwapResult{ConfigDir: dir, Reason: "follows-active"})
+
+			continue
+		}
 		current, ok := deliveredTo[dir]
 		if !ok {
 			results = append(results, SwapResult{ConfigDir: dir, Reason: "not-delivered"})
@@ -147,6 +156,25 @@ func (k *Keyring) disabled(state *vault.State) map[int]bool {
 	for _, a := range state.Accounts {
 		if entry, ok := placement.DisabledEntry(strconv.Itoa(a.Number)); ok && entry.Identifies(a.AccountUUID, a.Email) {
 			out[a.Number] = true
+		}
+	}
+
+	return out
+}
+
+// followers are the folders bound to follow the active account.
+func (k *Keyring) followers() map[string]bool {
+	out := map[string]bool{}
+	if k.Placement == nil {
+		return out
+	}
+	placement, err := k.Placement.Read()
+	if err != nil {
+		return out
+	}
+	for dir, b := range placement.Bindings {
+		if b.Ref == strategy.RefActive {
+			out[dir] = true
 		}
 	}
 

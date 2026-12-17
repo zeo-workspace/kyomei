@@ -34,9 +34,12 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 
 		return
 	}
+	// A folder following the active account moves with it (followHostSwap),
+	// never on a policy of its own.
+	followers := a.followers()
 	var dirs []string
 	for dir := range state.Folders {
-		if _, ok := policies.Dirs[dir]; ok {
+		if _, ok := policies.Dirs[dir]; ok && !followers[dir] {
 			dirs = append(dirs, dir)
 		}
 	}

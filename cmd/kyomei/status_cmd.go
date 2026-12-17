@@ -31,6 +31,9 @@ type statusView struct {
 	// Problems are what makes the command exit 1: each says what is wrong
 	// and the command that fixes it. Empty when nothing needs the member.
 	Problems []string `json:"problems"`
+	// Notices are what keeps a swap policy from acting (policy_health.go):
+	// each with its command, none a failure.
+	Notices []string `json:"notices"`
 }
 
 type coordinatorStatus struct {
@@ -94,6 +97,10 @@ func (a *app) status(ctx context.Context, args []string) error {
 
 	view.Watch = a.watchStatus()
 	view.Problems = statusProblems(view)
+	view.Notices = []string{}
+	if h, err := a.readPolicyHealth(); err == nil {
+		view.Notices = append(view.Notices, a.policyNotices(h)...)
+	}
 
 	if *asJSON {
 		if err := writeJSON(a.stdout, view); err != nil {
@@ -130,6 +137,9 @@ func (a *app) status(ctx context.Context, args []string) error {
 		fmt.Fprintf(a.stdout, "folder      %s  %s  %s\n", f.ConfigDir, slot, left)
 	}
 	fmt.Fprintf(a.stdout, "watch       %s\n", view.Watch.line(a.now()))
+	for _, n := range view.Notices {
+		fmt.Fprintf(a.stdout, "notice      %s\n", n)
+	}
 
 	return problemsError(view.Problems)
 }

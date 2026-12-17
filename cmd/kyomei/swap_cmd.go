@@ -43,13 +43,18 @@ func parsePercent(raw string) (float64, error) {
 }
 
 type policyDirView struct {
-	ConfigDir       string          `json:"configDir"`
-	Policy          strategy.Policy `json:"policy"`
-	Account         int             `json:"account,omitempty"`
-	LastSwapAt      *time.Time      `json:"lastSwapAt,omitempty"`
-	LastSwapTo      int             `json:"lastSwapTo,omitempty"`
-	ExhaustedAt     *time.Time      `json:"exhaustedAt,omitempty"`
-	ExhaustedWindow string          `json:"exhaustedWindow,omitempty"`
+	ConfigDir string          `json:"configDir"`
+	Policy    strategy.Policy `json:"policy"`
+	Account   int             `json:"account,omitempty"`
+	// Slot is the account the folder holds as a reference: "t4" for a team
+	// folder, "4" for an own one, "-" when kyomei delivers nothing there.
+	Slot string `json:"slot"`
+	// Notes say what keeps the policy from acting (policy_health.go).
+	Notes           []string   `json:"notes,omitempty"`
+	LastSwapAt      *time.Time `json:"lastSwapAt,omitempty"`
+	LastSwapTo      int        `json:"lastSwapTo,omitempty"`
+	ExhaustedAt     *time.Time `json:"exhaustedAt,omitempty"`
+	ExhaustedWindow string     `json:"exhaustedWindow,omitempty"`
 }
 
 type policyListView struct {
@@ -89,6 +94,9 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	setting := *fiveHour != "" || *weekly != "" || *pool != "" || len(models) > 0
 	if !setting {
 		return a.listPolicies(*asJSON, *dir)
+	}
+	if err := a.refusePolicyOnFollower(*dir); err != nil {
+		return err
 	}
 	p := strategy.Policy{Models: map[string]float64(models)}
 	if len(p.Models) == 0 {
@@ -163,25 +171,22 @@ func (a *app) resolvePool(raw string) ([]int, error) {
 }
 
 func (a *app) listPolicies(asJSON bool, only ...string) error {
-	file, err := a.keyring.Policies.Read()
-	if err != nil {
-		return err
-	}
-	state, err := a.store.Read()
+	h, err := a.readPolicyHealth()
 	if err != nil {
 		return err
 	}
 	deliveredTo := map[string]int{}
-	for _, d := range state.Deliveries {
+	for _, d := range h.state.Deliveries {
 		deliveredTo[d.ConfigDir] = d.Account
 	}
 	view := policyListView{SchemaVersion: schemaVersion, Dirs: []policyDirView{}}
-	for dir, entry := range file.Dirs {
+	for dir, entry := range h.policies.Dirs {
 		if len(only) > 0 && !slices.Contains(only, dir) {
 			continue
 		}
 		view.Dirs = append(view.Dirs, policyDirView{
 			ConfigDir: dir, Policy: entry.Policy, Account: deliveredTo[dir],
+			Slot: h.slot(dir), Notes: h.notes(dir, entry.Policy),
 			LastSwapAt: timePtr(entry.LastSwapAt), LastSwapTo: entry.LastSwapTo,
 			ExhaustedAt: timePtr(entry.ExhaustedAt), ExhaustedWindow: entry.ExhaustedWindow,
 		})
@@ -195,7 +200,11 @@ func (a *app) listPolicies(asJSON bool, only ...string) error {
 		return errNothingToDo
 	}
 	for _, d := range view.Dirs {
-		fmt.Fprintf(a.stdout, "%s\taccount %d\t%s\n", d.ConfigDir, d.Account, policyLine(d))
+		line := fmt.Sprintf("%s\t%s\t%s", d.ConfigDir, d.Slot, policyLine(d))
+		if len(d.Notes) > 0 {
+			line += "\t(" + strings.Join(d.Notes, "; ") + ")"
+		}
+		fmt.Fprintln(a.stdout, line)
 	}
 
 	return nil

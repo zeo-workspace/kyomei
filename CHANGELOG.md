@@ -15,6 +15,33 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+What kept the team swap from working on the first team member's machine on 2026-12-17: the host
+had no policy, so the active account never swapped; the folders following it had policies of their
+own -- written by Zeo's `claude_accounts.swap` default at each project start (patch `0255`) -- so a
+policy moved a folder away and its binding moved it back, twice within an hour; ten policies sat on
+folders kyomei delivers nothing to, their pools naming accounts removed days before.
+
+### Fixed
+
+- A folder bound to follow the active account no longer swaps on a policy of its own: `tick` and
+  `pull --watch` leave it to its binding (reason `follows-active`), and it moves when the host does.
+- `policy --config-dir DIR` with thresholds refuses a folder that follows the active account (exit
+  1), naming the host's policy as the one that moves it. **Zeo:** patch `0255` hands every project
+  folder its swap policy at start; for such a folder that call now fails, which Zeo logs as
+  `swap_policy_unset` at info level and the start goes on.
+- `bind --config-dir DIR --active` drops the folder's own policy, and says so on stderr.
+- `policy --list` names the account a folder holds as a slot (`t4` for a team folder, `4` for an
+  own one, `-` for none) instead of `account 0` for every team folder; the JSON gains `slot`.
+
+### Added
+
+- `policy --list` notes what keeps a policy from acting: ignored (follows the active account), does
+  nothing (no account delivered there), a pool naming gone accounts; the JSON gains `notes`.
+- `status` prints notices, each with the command that settles it, without exiting 1: the active
+  account is a team folder with no policy (so it never swaps), a follower with a policy of its own,
+  a policy on a folder kyomei delivers nothing to, a pool naming gone accounts, a folder bound to
+  an account that is gone. The JSON gains `notices`.
+
 ## [0.9.1] — 2026-12-16
 
 What went wrong for the first team member on 2026-12-16 (docs/ACTIVE-AUTO-SWAP-PROPOSAL.md, C1,
