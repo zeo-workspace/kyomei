@@ -15,6 +15,8 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.9.2] — 2026-12-17
+
 What kept the team swap from working on the first team member's machine on 2026-12-17: the host
 had no policy, so the active account never swapped; the folders following it had policies of their
 own -- written by Zeo's `claude_accounts.swap` default at each project start (patch `0255`) -- so a
