@@ -20,7 +20,7 @@ import (
 // The shapes under test
 // ---------------------------------------------------------------------------
 
-// wantMarker is the redaction marker docs/overview/03-tecnologia.md section 7
+// wantMarker is the redaction marker docs/overview/03-technology.md section 7
 // specifies, written as an escape on purpose.
 //
 // The separator there is U+2026 HORIZONTAL ELLIPSIS -- one rune, e2 80 a6 --
@@ -311,7 +311,7 @@ func TestRedact(t *testing.T) {
 		got := rec.value(t, "credential").String()
 
 		if !strings.Contains(got, "\u2026") {
-			t.Errorf("%q holds no U+2026; section 7 of 03-tecnologia.md specifies that rune", got)
+			t.Errorf("%q holds no U+2026; section 7 of 03-technology.md specifies that rune", got)
 		}
 		if strings.Contains(got, "...") {
 			t.Errorf("%q holds three ASCII dots; the marker is one U+2026, not an approximation", got)

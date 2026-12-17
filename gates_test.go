@@ -599,7 +599,7 @@ func TestGatesHookActivationIsOneDocumentedCommand(t *testing.T) {
 // R4.4 is a claim about.
 
 // gateStageNames are the six stages the runner announces, in the order it runs
-// them (docs/overview/03-tecnologia.md section 8).
+// them (docs/overview/03-technology.md section 8).
 //
 // The assertions below read these rather than any tool's output on purpose. The
 // stage list is this repository's contract; the sentences gitleaks and opengrep

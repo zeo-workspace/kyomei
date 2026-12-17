@@ -16,7 +16,7 @@ import (
 
 // ErrAnotherCoordinator reports that something already answers as a kyomei
 // coordinator at the address this one would serve: the zombie case of
-// 02-arquitetura §4.2 step 4. The daemon exits 3 on it.
+// 02-architecture §4.2 step 4. The daemon exits 3 on it.
 var ErrAnotherCoordinator = errors.New("coordinator: another coordinator already answers at this address; disable it before starting this one")
 
 // GuardStartup asks the public address whether a coordinator already

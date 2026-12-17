@@ -1,106 +1,110 @@
-# Índice dos relatórios — o briefing
+# Index of the reports — the briefing
 
-> **Isto é a investigação, não a direção.** O que decidimos construir está em
-> [`../overview/`](../overview/README.md), destilado destes relatórios. Quando os dois divergirem,
-> **este é o fato** e o overview tem um erro a corrigir.
+> **This is the investigation, not the direction.** What we decided to build is in
+> [`../overview/`](../overview/README.md), distilled from these reports. When the two diverge,
+> **this one is the fact** and the overview has an error to fix.
 >
-> **[rev.7]** Em 07/08 esta pasta virou `docs/briefing/`, e `research/` e `scripts/` vieram junto —
-> por isso os links para eles são relativos a este diretório, não mais a `../`.
+> **[rev.7]** On 2026-08-07 this folder became `docs/briefing/`, and `research/` and `scripts/` came along —
+> which is why the links to them are relative to this directory, no longer to `../`.
+>
+> **Translated from Portuguese on 2026-12-17,** file names included. Quotes from English sources
+> that the reports had rendered in Portuguese were translated back, so their wording may differ from
+> the source; the linked issue, PR or page holds the exact text.
 
-Investigação sobre usar várias contas Claude Code sem parar para logar, e o brief do projeto próprio
-que saiu dela. Tudo produzido em **2026-08-04**, em duas sessões.
+An investigation into using several Claude Code accounts without stopping to log in, and the brief for
+our own project that came out of it. All produced on **2026-08-04**, in two sessions.
 
-## Por onde começar
+## Where to start
 
-**Chegando agora?** Leia [06](06-handoff-e-brief-do-projeto.md) → [08](08-anatomia-da-credencial-e-arquiteturas.md) → [07](07-catalogo-de-recursos-e-cronograma.md).
-São, nessa ordem: o resumo e as regras operacionais, como a credencial funciona, e o que construir.
+**Just arriving?** Read [06](06-handoff-and-project-brief.md) → [08](08-credential-anatomy-and-architectures.md) → [07](07-feature-catalogue-and-schedule.md).
+They are, in that order: the summary and the operating rules, how the credential works, and what to build.
 
-**Vai escrever código?** ~~Comece pela seção 6 do [08](08-anatomia-da-credencial-e-arquiteturas.md) — é o
-experimento de duas horas que pode derrubar a arquitetura antes de você investir semanas nela.~~
-~~**[rev.4]** O experimento foi feito e passou — leia o [09](09-experimento-da-credencial-sem-refresh-token.md)
-(a arquitetura sobrevive, e há uma regra contraintuitiva sobre `refreshToken`) e o
-[10](10-decisao-de-linguagem.md) (a linguagem é Go). Depois, a fase 0 do
-[07 §4](07-catalogo-de-recursos-e-cronograma.md).~~
+**Going to write code?** ~~Start with section 6 of [08](08-credential-anatomy-and-architectures.md) — it is the
+two-hour experiment that can bring the architecture down before you invest weeks in it.~~
+~~**[rev.4]** The experiment was run and passed — read [09](09-credential-without-refresh-token-experiment.md)
+(the architecture survives, and there is a counter-intuitive rule about `refreshToken`) and
+[10](10-language-decision.md) (the language is Go). Then, phase 0 of
+[07 §4](07-feature-catalogue-and-schedule.md).~~
 
-~~**[rev.6] Vai escrever código? Não comece ainda.** Leia [14](14-superficies-nativas-do-claude-code.md)
-primeiro — **três das nossas lacunas já são recursos nativos**, e há duas portas de autenticação que
-podem eliminar metade da fase 0. Depois **rode os testes A, B e C** (§9 de lá, ~1 h 40 min). Só então o
-[07 §4](07-catalogo-de-recursos-e-cronograma.md), com o escopo já reduzido.~~
+~~**[rev.6] Going to write code? Do not start yet.** Read [14](14-claude-code-native-surfaces.md)
+first — **three of our gaps are already native features**, and there are two authentication doors that
+may eliminate half of phase 0. Then **run tests A, B and C** (§9 there, ~1 h 40 min). Only then
+[07 §4](07-feature-catalogue-and-schedule.md), with the scope already reduced.~~
 
-**[rev.7] Vai escrever código? Agora pode.** Os testes A, B e C foram executados em 07/08 —
-[R15](15-as-tres-portas-medidas.md). O escopo **não** encolheu: as duas portas de autenticação não
-servem ao editor, então a fase 0 continua inteira. O que mudou é que o **chaveiro está medido** e a
-fase 3 tem uma justificativa precisa. Leia [15 §1](15-as-tres-portas-medidas.md) e vá para a
-[fase 0 do 07 §4](07-catalogo-de-recursos-e-cronograma.md).
+**[rev.7] Going to write code? Now you can.** Tests A, B and C were run on 2026-08-07 —
+[R15](15-the-three-doors-measured.md). The scope did **not** shrink: the two authentication doors do not
+serve the editor, so phase 0 stays whole. What changed is that the **keyring is measured** and
+phase 3 has a precise justification. Read [15 §1](15-the-three-doors-measured.md) and go to
+[phase 0 of 07 §4](07-feature-catalogue-and-schedule.md).
 
-**Vai desenhar o servidor?** Leia [13 §3](13-achados-da-comunidade.md) inteira antes — em especial a
-**§3.3** (o clauth perdeu três contas e como resolveu) e a **§3.5** (a objeção do caam #66 a um
-coordenador central).
+**Going to design the server?** Read all of [13 §3](13-community-findings.md) first — especially
+**§3.3** (clauth lost three accounts and how it solved it) and **§3.5** (caam #66's objection to a
+central coordinator).
 
-**Vai decidir se o projeto deve existir?** [13 §1](13-achados-da-comunidade.md) — 19 casos de banimento,
-com a topologia de cada um.
+**Going to decide whether the project should exist?** [13 §1](13-community-findings.md) — 19 ban cases,
+with the topology of each one.
 
-## Os relatórios
+## The reports
 
-| # | Documento | O que responde |
+| # | Document | What it answers |
 |---|---|---|
-| 1 | [Comparativo inicial](01-comparativo-inicial.md) | Que ferramentas existem? |
-| 2 | [Dossiê aprofundado](02-dossie-aprofundado.md) | Issues, PRs, risco de banimento, ecossistema VSCode. **A seção 1 é a análise de risco.** |
-| 3 | [Matriz de recursos](03-matriz-de-recursos.md) | 10 projetos × 22 dimensões, e o que cada um tem de único |
-| 4 | [Viabilidade no VSCode](04-viabilidade-vscode.md) | A troca pega em sessão viva? (sim) · o incidente e suas correções |
-| 5 | [Testes empíricos](05-testes-empiricos.md) | 10 testes com execução real: latências, `mcpOAuth`, busca de ferramentas |
-| 6 | [Handoff e brief](06-handoff-e-brief-do-projeto.md) | Decisões, os 10 anti-padrões, estado da máquina |
-| 7 | [Catálogo e cronograma](07-catalogo-de-recursos-e-cronograma.md) | 98 recursos catalogados e o plano em 6 fases |
-| 8 | [Anatomia e arquiteturas](08-anatomia-da-credencial-e-arquiteturas.md) | Como a credencial funciona · porteiro vs chaveiro |
-| 9 | [Experimento da credencial sem refresh token](09-experimento-da-credencial-sem-refresh-token.md) | O chaveiro é viável? (sim) · e a regra contraintuitiva que saiu dele |
-| 10 | [Decisão de linguagem](10-decisao-de-linguagem.md) | Go ou Rust, derivado dos 98 recursos |
-| 11 | [Sessão longa e a margem](11-sessao-longa-e-a-margem-de-renovacao.md) | Não há timer de fundo · a margem são **5 minutos** |
-| 12 | [Fichas técnicas e catálogo](12-fichas-tecnicas-e-catalogo.md) | **Consulta.** Ficha dos 13 projetos + os 98 recursos com a fase de cada um · e os **40 não alocados** |
-| 13 | [Achados da comunidade](13-achados-da-comunidade.md) | **Consulta, o maior.** Issues, PRs e código dos 13 projetos: 19 casos de banimento · fingerprint medido · o padrão correto de coalescência · locks · Windows · armadilhas |
-| 14 | [Superfícies nativas do Claude Code](14-superficies-nativas-do-claude-code.md) | **Consulta.** 31 hooks · precedência de autenticação · `setup-token` e `apiKeyHelper` · onde mora a credencial por plataforma · managed settings |
-| 15 | [As três portas, medidas](15-as-tres-portas-medidas.md) | Testes A, B e C executados · por que `apiKeyHelper` falha e `ANTHROPIC_AUTH_TOKEN` passa · **o chaveiro é viável** · e o F-4 que mata o `setup-token` como caminho principal |
+| 1 | [Initial comparison](01-initial-comparison.md) | What tools exist? |
+| 2 | [In-depth dossier](02-in-depth-dossier.md) | Issues, PRs, ban risk, VSCode ecosystem. **Section 1 is the risk analysis.** |
+| 3 | [Feature matrix](03-feature-matrix.md) | 10 projects × 22 dimensions, and what each one has that is unique |
+| 4 | [Feasibility in VSCode](04-vscode-feasibility.md) | Does the swap take in a live session? (yes) · the incident and its fixes |
+| 5 | [Empirical tests](05-empirical-tests.md) | 10 tests with real execution: latencies, `mcpOAuth`, tool search |
+| 6 | [Handoff and brief](06-handoff-and-project-brief.md) | Decisions, the 10 anti-patterns, state of the machine |
+| 7 | [Catalogue and schedule](07-feature-catalogue-and-schedule.md) | 98 catalogued features and the 6-phase plan |
+| 8 | [Anatomy and architectures](08-credential-anatomy-and-architectures.md) | How the credential works · relay vs keyring |
+| 9 | [Experiment with the credential without a refresh token](09-credential-without-refresh-token-experiment.md) | Is the keyring viable? (yes) · and the counter-intuitive rule that came out of it |
+| 10 | [Language decision](10-language-decision.md) | Go or Rust, derived from the 98 features |
+| 11 | [Long session and the margin](11-long-session-and-renewal-margin.md) | There is no background timer · the margin is **5 minutes** |
+| 12 | [Technical sheets and catalogue](12-technical-sheets-and-catalogue.md) | **Reference.** Sheet for the 13 projects + the 98 features with the phase of each · and the **40 unallocated** |
+| 13 | [Community findings](13-community-findings.md) | **Reference, the largest.** Issues, PRs and code of the 13 projects: 19 ban cases · measured fingerprint · the correct coalescing pattern · locks · Windows · pitfalls |
+| 14 | [Native surfaces of Claude Code](14-claude-code-native-surfaces.md) | **Reference.** 31 hooks · authentication precedence · `setup-token` and `apiKeyHelper` · where the credential lives per platform · managed settings |
+| 15 | [The three doors, measured](15-the-three-doors-measured.md) | Tests A, B and C run · why `apiKeyHelper` fails and `ANTHROPIC_AUTH_TOKEN` passes · **the keyring is viable** · and the F-4 that kills `setup-token` as the main path |
 
-## Decisões em vigor
+## Decisions in force
 
-| Decisão | Onde |
+| Decision | Where |
 |---|---|
-| Núcleo de troca de credencial, **não** proxy — para uso individual | [6 §3.1](06-handoff-e-brief-do-projeto.md) |
-| Uso em equipe **força** uma arquitetura central | [7 §1](07-catalogo-de-recursos-e-cronograma.md) |
-| Entre as duas centrais, o **chaveiro** — agora com experimento a favor | [8 §8](08-anatomia-da-credencial-e-arquiteturas.md), [9](09-experimento-da-credencial-sem-refresh-token.md) |
-| **Linguagem: Go** | [10 §6](10-decisao-de-linguagem.md) |
-| **Omitir `refreshToken`; nunca escrever valor de fachada** | [9 §3](09-experimento-da-credencial-sem-refresh-token.md) |
-| **Entregar crachá com mais de 5 min de vida** — abaixo disso o cliente tenta renovar sozinho | [11 §3](11-sessao-longa-e-a-margem-de-renovacao.md) |
-| Nunca `claude auth logout` com contas gerenciadas | [6 §3.3](06-handoff-e-brief-do-projeto.md), anti-padrão 2 |
-| O invariante é a **lista de chaves** de `mcpOAuth`, não o hash — **e valores não vazios** | [6 §3.3](06-handoff-e-brief-do-projeto.md) anti-padrão 1, [9 §3](09-experimento-da-credencial-sem-refresh-token.md) |
-| **Chaveiro medido**: uma credencial serve duas origens simultâneas | [15 §4](15-as-tres-portas-medidas.md) |
-| **Crachá de assinatura como caminho principal; `setup-token` só como escotilha** — porque F-4 (revogar uma pessoa) é impossível com token de um ano | [15 §3.4](15-as-tres-portas-medidas.md) |
-| **Entrega por variável de ambiente serve CLI/CI, não o editor** — a fase 0 sobrevive inteira | [15 §2.3](15-as-tres-portas-medidas.md) |
-| **Eleição de líder: lease + época com fencing**, não quórum | [15 §3.4](15-as-tres-portas-medidas.md) |
+| A credential-swap core, **not** a proxy — for individual use | [6 §3.1](06-handoff-and-project-brief.md) |
+| Team use **forces** a central architecture | [7 §1](07-feature-catalogue-and-schedule.md) |
+| Between the two central ones, the **keyring** — now with an experiment in its favour | [8 §8](08-credential-anatomy-and-architectures.md), [9](09-credential-without-refresh-token-experiment.md) |
+| **Language: Go** | [10 §6](10-language-decision.md) |
+| **Omit `refreshToken`; never write a placeholder value** | [9 §3](09-credential-without-refresh-token-experiment.md) |
+| **Deliver a badge with more than 5 min of life** — below that the client tries to renew on its own | [11 §3](11-long-session-and-renewal-margin.md) |
+| Never `claude auth logout` with managed accounts | [6 §3.3](06-handoff-and-project-brief.md), anti-pattern 2 |
+| The invariant is the **list of keys** of `mcpOAuth`, not the hash — **and non-empty values** | [6 §3.3](06-handoff-and-project-brief.md) anti-pattern 1, [9 §3](09-credential-without-refresh-token-experiment.md) |
+| **Keyring measured**: one credential serves two simultaneous origins | [15 §4](15-the-three-doors-measured.md) |
+| **Subscription badge as the main path; `setup-token` only as an escape hatch** — because F-4 (revoking one person) is impossible with a one-year token | [15 §3.4](15-the-three-doors-measured.md) |
+| **Delivery by environment variable serves CLI/CI, not the editor** — phase 0 survives whole | [15 §2.3](15-the-three-doors-measured.md) |
+| **Leader election: lease + epoch with fencing**, not quorum | [15 §3.4](15-the-three-doors-measured.md) |
 
-## Onde paramos — fim da sessão 2 (2026-08-05)
+## Where we stopped — end of session 2 (2026-08-05)
 
-### O requisito mudou no meio do caminho
+### The requirement changed halfway
 
-A investigação inteira (relatórios 1 a 6) partiu de **uma pessoa, várias contas**. Na sessão 2 o
-requisito passou a ser **várias pessoas compartilhando as mesmas contas**, cada uma no seu computador.
+The whole investigation (reports 1 to 6) started from **one person, several accounts**. In session 2 the
+requirement became **several people sharing the same accounts**, each on their own computer.
 
-Isso invalidou a decisão central do [6 §3.1](06-handoff-e-brief-do-projeto.md) — "sem proxy" — por um
-motivo técnico, não jurídico: o refresh token é de uso único, então duas cópias em máquinas diferentes
-se destroem em dias ([7 §1](07-catalogo-de-recursos-e-cronograma.md)). O risco de ToS desse modelo está
-registrado em [7 §1.3](07-catalogo-de-recursos-e-cronograma.md); a escolha foi tomada com ele à vista.
+That invalidated the central decision of [6 §3.1](06-handoff-and-project-brief.md) — "no proxy" — for a
+technical reason, not a legal one: the refresh token is single-use, so two copies on different machines
+destroy each other within days ([7 §1](07-feature-catalogue-and-schedule.md)). The ToS risk of this model is
+recorded in [7 §1.3](07-feature-catalogue-and-schedule.md); the choice was made with it in view.
 
-### O que foi construído
+### What was built
 
-| Item | Estado |
+| Item | State |
 |---|---|
-| Rotação automática (`cswap-auto.timer`) | ✅ **validada em produção** — ver abaixo |
-| Apelidos das contas | ✅ corrigidos (slot 1 = `proton`, slot 2 = `gmail`) |
-| Material do scratchpad | ✅ 1,3 MB resgatados em `research/` |
-| Relatórios 7 e 8, e este índice | ✅ escritos |
-| Correções [rev.2] e [rev.3] nos relatórios 5 e 6 | ✅ aplicadas |
-| **Código do projeto** | ⬜ **zero linhas** |
+| Automatic rotation (`cswap-auto.timer`) | ✅ **validated in production** — see below |
+| Account aliases | ✅ fixed (slot 1 = `proton`, slot 2 = `gmail`) |
+| Scratchpad material | ✅ 1.3 MB rescued into `research/` |
+| Reports 7 and 8, and this index | ✅ written |
+| [rev.2] and [rev.3] corrections in reports 5 and 6 | ✅ applied |
+| **Project code** | ⬜ **zero lines** |
 
-### A rotação automática funcionou sozinha
+### The automatic rotation worked on its own
 
 ```json
 {"event":"switch","ts":"2026-08-05T01:32:28Z","trigger":"proactive",
@@ -108,191 +112,191 @@ registrado em [7 §1.3](07-catalogo-de-recursos-e-cronograma.md); a escolha foi 
  "to":{"number":2,"email":"account-b@example.invalid"},"dryRun":false}
 ```
 
-O poll imediatamente anterior mostrava a conta 1 em **90,0%** do limite semanal — exatamente o limiar.
-Em 164 execuções houve 1 troca e 163 "nada a fazer". O mecanismo está aferido.
+The poll immediately before showed account 1 at **90.0%** of the weekly limit — exactly the threshold.
+In 164 runs there was 1 swap and 163 "nothing to do". The mechanism is calibrated.
 
-Note que **não há cron nesta máquina**: isso roda como systemd user timer
-([6 §4.5](06-handoff-e-brief-do-projeto.md)).
+Note that **there is no cron on this machine**: this runs as a systemd user timer
+([6 §4.5](06-handoff-and-project-brief.md)).
 
-### Estado da máquina
+### State of the machine
 
 | | |
 |---|---|
-| Conta ativa | `account-b@example.invalid` (slot 2, alias `gmail`) |
-| Slot 1 (`proton`) | 91% do semanal — reset em **06/08 04:59** |
-| Slot 2 (`gmail`) | 8% do semanal — reset em 09/08 10:59 |
-| Servidores MCP | 7, presentes |
-| Backup pré-incidente | `~/.claude/.credentials.json.bak-2026-08-04` — **não apague** |
+| Active account | `account-b@example.invalid` (slot 2, alias `gmail`) |
+| Slot 1 (`proton`) | 91% of the weekly — reset at **2026-08-06 04:59** |
+| Slot 2 (`gmail`) | 8% of the weekly — reset at 2026-08-09 10:59 |
+| MCP servers | 7, present |
+| Pre-incident backup | `~/.claude/.credentials.json.bak-2026-08-04` — **do not delete** |
 
-### ~~O primeiro passo da próxima sessão~~ · ✅ feito em 06/08
+### ~~The first step of the next session~~ · ✅ done on 2026-08-06
 
-**O experimento de duas horas do [8 §6](08-anatomia-da-credencial-e-arquiteturas.md).** Ele responde se
-o Claude Code aceita uma credencial com access token e **sem** refresh token.
-→ **Resultado: sim.** [R9](09-experimento-da-credencial-sem-refresh-token.md), em ~1 h.
+**The two-hour experiment of [8 §6](08-credential-anatomy-and-architectures.md).** It answers whether
+Claude Code accepts a credential with an access token and **without** a refresh token.
+→ **Result: yes.** [R9](09-credential-without-refresh-token-experiment.md), in ~1 h.
 
-É a pergunta que decide entre as duas arquiteturas, e a resposta custa uma tarde. Descobri-la agora vale
-mais do que qualquer código escrito antes dela.
+It is the question that decides between the two architectures, and the answer costs an afternoon. Finding it out now is worth
+more than any code written before it.
 
-## Onde paramos — fim da sessão 3 (2026-08-06)
+## Where we stopped — end of session 3 (2026-08-06)
 
-| Item | Estado |
+| Item | State |
 |---|---|
-| Experimento do 8 §6 | ✅ **feito e passou** — [R9](09-experimento-da-credencial-sem-refresh-token.md) |
-| Decisão de linguagem | ✅ **Go** — [R10](10-decisao-de-linguagem.md) |
-| Tamanho da equipe | ✅ **3 hoje, <10** — reescopo em [7 §7](07-catalogo-de-recursos-e-cronograma.md), total caiu para ~12 semanas |
-| Timer de rotação | ✅ **consertado** — estava parado há 36 h; ver abaixo |
-| Concessões OAuth | ⚠️ **sem UI de revogação** — caducam sozinhas ~03/09 |
-| **Código do projeto** | ⬜ **zero linhas** — mas as três decisões que o travavam caíram |
+| Experiment of 8 §6 | ✅ **run and passed** — [R9](09-credential-without-refresh-token-experiment.md) |
+| Language decision | ✅ **Go** — [R10](10-language-decision.md) |
+| Team size | ✅ **3 today, <10** — rescoped in [7 §7](07-feature-catalogue-and-schedule.md), total dropped to ~12 weeks |
+| Rotation timer | ✅ **fixed** — it had been stopped for 36 h; see below |
+| OAuth grants | ⚠️ **no revocation UI** — they expire on their own ~2026-09-03 |
+| **Project code** | ⬜ **zero lines** — but the three decisions that were blocking it have fallen |
 
-### O timer estava morto e ninguém sabia
+### The timer was dead and nobody knew
 
-A rotação validada na sessão 2 **parou em 05/08 10:51** e ficou 36 h sem medir nada. Três defeitos na
-unit, todos corrigidos:
+The rotation validated in session 2 **stopped on 2026-08-05 at 10:51** and went 36 h without measuring anything. Three defects in the
+unit, all fixed:
 
-| Defeito | Efeito |
+| Defect | Effect |
 |---|---|
-| `OnBootSec=` num manager `--user` | âncora no boot do sistema; o manager reinicia no login, o timer vira `elapsed` com `Trigger: n/a` e nunca mais dispara |
-| `Persistent=true` com timer monotônico | **inerte** — `systemd.timer(5)` diz que só vale com `OnCalendar=` |
-| `Linger=no` | tudo morre no logout, justamente quando R-19 (renovar conta ociosa) importa |
+| `OnBootSec=` in a `--user` manager | anchored to system boot; the manager restarts at login, the timer becomes `elapsed` with `Trigger: n/a` and never fires again |
+| `Persistent=true` with a monotonic timer | **inert** — `systemd.timer(5)` says it only applies with `OnCalendar=` |
+| `Linger=no` | everything dies at logout, precisely when R-19 (renew an idle account) matters |
 
-O terceiro foi resolvido em 06/08 com `loginctl enable-linger otaku` — sem root e sem senha, porque o
-polkit desta máquina concede `set-self-linger` com `allow_active=yes`. A rotação agora sobrevive ao
-logout e sobe no boot.
+The third was solved on 2026-08-06 with `loginctl enable-linger otaku` — without root and without a password, because
+this machine's polkit grants `set-self-linger` with `allow_active=yes`. The rotation now survives
+logout and starts at boot.
 
-Corrigido para `OnCalendar=*:0/5`, o que também faz `Persistent=` passar a valer — a execução de
-recuperação disparou sozinha e mediu: conta 1 **resetou** (91% → 4%), conta 2 em 62%.
+Changed to `OnCalendar=*:0/5`, which also makes `Persistent=` take effect — the
+catch-up run fired on its own and measured: account 1 **reset** (91% → 4%), account 2 at 62%.
 
-**Linger habilitado** em 06/08 — a rotação agora roda 24/7.
+**Linger enabled** on 2026-08-06 — the rotation now runs 24/7.
 
-## Onde paramos — fim da sessão 4 (2026-08-07)
+## Where we stopped — end of session 4 (2026-08-07)
 
-Sessão de **debate de escopo**, sem código. Seis agentes de pesquisa varreram os 13 projetos; a
-documentação oficial do Claude Code foi levantada em paralelo.
+A **scope debate** session, with no code. Six research agents swept the 13 projects; the
+official Claude Code documentation was surveyed in parallel.
 
-| Item | Estado |
+| Item | State |
 |---|---|
-| Nome do projeto | ✅ **kyōmei** — identificador técnico `kyomei` (module paths do Go são ASCII) |
-| Alvo de plataforma | ✅ **Windows 11 nativo** (VSCode e PowerShell), **não** WSL2 |
-| Levantamento de campo | ✅ [R13](13-achados-da-comunidade.md) — 6 agentes, ~900 mil tokens de pesquisa |
-| Superfícies nativas | ✅ [R14](14-superficies-nativas-do-claude-code.md) |
-| Correções aos relatórios | ✅ **oito**, marcadas `[rev.6]` — índice em [R13 §10](13-achados-da-comunidade.md) |
-| **Código do projeto** | ⬜ **zero linhas** |
+| Project name | ✅ **kyōmei** — technical identifier `kyomei` (Go module paths are ASCII) |
+| Platform target | ✅ **native Windows 11** (VSCode and PowerShell), **not** WSL2 |
+| Field survey | ✅ [R13](13-community-findings.md) — 6 agents, ~900 thousand tokens of research |
+| Native surfaces | ✅ [R14](14-claude-code-native-surfaces.md) |
+| Corrections to the reports | ✅ **eight**, marked `[rev.6]` — index in [R13 §10](13-community-findings.md) |
+| **Project code** | ⬜ **zero lines** |
 
-### As cinco coisas que esta sessão mudou
+### The five things this session changed
 
-1. **O risco de enforcement deixou de ser "não medido".** 19 casos no CRS, e o eixo que separa quem caiu
-   de quem sobreviveu **não é infraestrutura nem fingerprint** — é **quantas pessoas por conta**. O caso
-   #1147 tinha as quatro defesas ligadas, conta própria, banda larga residencial, **< US$ 10 de
-   consumo**, e caiu no dia em que a segunda pessoa entrou. **Recuperação documentada: uma apelação,
-   negada.** [R13 §1](13-achados-da-comunidade.md)
-2. **Três lacunas nossas viraram recursos nativos** — detecção de erro (`StopFailure`), uniformidade de
-   versão (managed settings), e quem-está-usando-o-quê (`~/.claude/sessions/`).
-   [R14 §9](14-superficies-nativas-do-claude-code.md)
-3. **Existem duas portas de autenticação que nenhum dos 13 projetos usa**, e uma delas — o token de
-   **um ano** do `claude setup-token` — **já é usada em produção pelo clauth**, exatamente para resolver
-   o problema de dois escritores sobre uma cadeia de uso único. Se valer aqui, **F-1 e F-2 deixam de ser
-   obrigatórios**. [R14 §2](14-superficies-nativas-do-claude-code.md), [R13 §3.3](13-achados-da-comunidade.md)
-4. **`singleflight` não resolve R-20** — o argumento nº 1 que decidiu a linguagem estava incompleto. O
-   padrão correto exige **compare-and-swap sob a trava**, e quatro projetos convergiram para ele. A
-   decisão por Go não se inverte. [R13 §4](13-achados-da-comunidade.md), [R10 §3 rev.6](10-decisao-de-linguagem.md)
-5. **Windows nativo é viável e mapeado** — credencial é arquivo no mesmo formato, `CLAUDE_CONFIG_DIR`
-   funciona, e há **13 armadilhas específicas** já catalogadas. [R13 §6](13-achados-da-comunidade.md)
+1. **The enforcement risk stopped being "unmeasured".** 19 cases in the CRS, and the axis that separates those who fell
+   from those who survived **is neither infrastructure nor fingerprint** — it is **how many people per account**. Case
+   #1147 had all four defences on, its own account, residential broadband, **< US$ 10 of
+   usage**, and fell on the day the second person joined. **Documented recovery: one appeal,
+   denied.** [R13 §1](13-community-findings.md)
+2. **Three of our gaps became native features** — error detection (`StopFailure`), version
+   uniformity (managed settings), and who-is-using-what (`~/.claude/sessions/`).
+   [R14 §9](14-claude-code-native-surfaces.md)
+3. **There are two authentication doors that none of the 13 projects uses**, and one of them — the
+   **one-year** token from `claude setup-token` — **is already used in production by clauth**, precisely to solve
+   the problem of two writers on a single-use chain. If it holds here, **F-1 and F-2 stop being
+   mandatory**. [R14 §2](14-claude-code-native-surfaces.md), [R13 §3.3](13-community-findings.md)
+4. **`singleflight` does not solve R-20** — argument no. 1 that decided the language was incomplete. The
+   correct pattern requires **compare-and-swap under the lock**, and four projects converged on it. The
+   decision for Go is not reversed. [R13 §4](13-community-findings.md), [R10 §3 rev.6](10-language-decision.md)
+5. **Native Windows is viable and mapped** — the credential is a file in the same format, `CLAUDE_CONFIG_DIR`
+   works, and there are **13 specific pitfalls** already catalogued. [R13 §6](13-community-findings.md)
 
-### Decisões de desenho tomadas nesta sessão
+### Design decisions taken in this session
 
-| Decisão | Motivo |
+| Decision | Reason |
 |---|---|
-| **Escrever em `~/.claude/.credentials.json` no caminho padrão**, sem `CLAUDE_CONFIG_DIR` | a issue #30538 do Claude Code é real e confirmada em Windows 11: a extensão do VSCode **lê a variável**, mas o extension host não a recebe — session picker, MCP, plugins e history leem `~/.claude` |
-| **Descentralização: coordenador designado + mesh, não Raft** | consenso mal resolvido sobre refresh token de uso único **mata a conta permanentemente**; com 3 nós o quorum dá *menos* disponibilidade; e o problema dura no máximo 5–8 h. Época monotônica no estado desde o dia 1, para que a promoção manual seja um acréscimo |
-| **Auditoria propaga metadados, nunca conteúdo** | preserva a razão nº 1 de ter escolhido o chaveiro; o antimodelo é o ccflare, com histórico completo de prompts em SQLite sem autenticação |
-| **UI: TUI → web local servida pelo daemon → Wails** | Tauri implicaria backend em Rust; a web local não tem toolchain de desktop e funciona igual nos três sistemas |
-| **Mesh: Tailscale, não Headscale** | Headscale **exige um servidor com IP público** — não elimina a nuvem, só troca quem a opera |
+| **Write to `~/.claude/.credentials.json` at the default path**, without `CLAUDE_CONFIG_DIR` | Claude Code issue #30538 is real and confirmed on Windows 11: the VSCode extension **reads the variable**, but the extension host does not receive it — session picker, MCP, plugins and history read `~/.claude` |
+| **Decentralisation: designated coordinator + mesh, not Raft** | badly resolved consensus over a single-use refresh token **kills the account permanently**; with 3 nodes a quorum gives *less* availability; and the problem lasts at most 5–8 h. A monotonic epoch in the state from day 1, so that manual promotion is an addition |
+| **Audit propagates metadata, never content** | preserves reason no. 1 for having chosen the keyring; the anti-model is ccflare, with a full prompt history in SQLite without authentication |
+| **UI: TUI → local web served by the daemon → Wails** | Tauri would imply a Rust backend; the local web has no desktop toolchain and works the same on all three systems |
+| **Mesh: Tailscale, not Headscale** | Headscale **requires a server with a public IP** — it does not eliminate the cloud, it only changes who operates it |
 
-### ⚠️ O primeiro passo da próxima sessão
+### ⚠️ The first step of the next session
 
-**Rodar os testes A, B e C — ~1 h 40 min no total, e podem cortar semanas de escopo.** A tabela completa
-dos oito testes está em [R14 §9](14-superficies-nativas-do-claude-code.md).
+**Run tests A, B and C — ~1 h 40 min in total, and they may cut weeks of scope.** The full table
+of the eight tests is in [R14 §9](14-claude-code-native-surfaces.md).
 
-| # | Teste | O que decide |
+| # | Test | What it decides |
 |---|---|---|
-| **A** | `apiKeyHelper` aceita access token de assinatura? | **elimina R-10, R-11, R-12** e a margem de 5 min |
-| **B** | `claude setup-token` — token de 1 ano funciona? Escopos? Billing vem da assinatura? | **elimina F-1 e F-2** |
-| **C** | O mesmo token serve **duas origens simultâneas**? | **se o chaveiro é viável** — continua sendo o fundamental |
+| **A** | Does `apiKeyHelper` accept a subscription access token? | **eliminates R-10, R-11, R-12** and the 5-min margin |
+| **B** | `claude setup-token` — does the 1-year token work? Scopes? Does billing come from the subscription? | **eliminates F-1 and F-2** |
+| **C** | Does the same token serve **two simultaneous origins**? | **whether the keyring is viable** — it remains the fundamental one |
 
-O aparato do teste C está desenhado (dois `CLAUDE_CONFIG_DIR` com `machineID` distintos, ordem
-C0→C1→C2→C3, `refreshToken` omitido) e nunca foi executado.
+The apparatus for test C is designed (two `CLAUDE_CONFIG_DIR` with distinct `machineID`, order
+C0→C1→C2→C3, `refreshToken` omitted) and was never run.
 
-### A pergunta que o dono das assinaturas precisa responder antes do código
+### The question the subscription owner needs to answer before the code
 
-Os dados do [R13 §1](13-achados-da-comunidade.md) apontam que **a configuração de menor risco para três
-pessoas é três assinaturas, uma por pessoa** — e o conselho de quem se queimou é literalmente *"compre
-x5 para uma pessoa em vez de x20 para várias"*. Nesse mundo o kyōmei continua tendo valor: vira a
-ferramenta que cada pessoa usa para rotacionar entre as **próprias** contas — o caso individual do
-[R6](06-handoff-e-brief-do-projeto.md), **sem F-1, F-2 nem F-4**, com risco baixo.
+The data in [R13 §1](13-community-findings.md) point out that **the lowest-risk configuration for three
+people is three subscriptions, one per person** — and the advice of those who got burned is literally *"buy
+x5 for one person instead of x20 for several"*. In that world kyōmei still has value: it becomes the
+tool each person uses to rotate between their **own** accounts — the individual case of
+[R6](06-handoff-and-project-brief.md), **without F-1, F-2 or F-4**, with low risk.
 
-A decisão é do dono das assinaturas, como o [R7 §1.3](07-catalogo-de-recursos-e-cronograma.md) já
-registrava. O que mudou é que agora há dado.
+The decision belongs to the subscription owner, as [R7 §1.3](07-feature-catalogue-and-schedule.md) already
+recorded. What changed is that now there is data.
 
-## Onde paramos — fim da sessão 5 (2026-08-07)
+## Where we stopped — end of session 5 (2026-08-07)
 
-Primeira sessão com **execução, não levantamento**: os três testes bloqueadores foram rodados em ~1 h.
+First session with **execution, not survey**: the three blocking tests were run in ~1 h.
 
-| Item | Estado |
+| Item | State |
 |---|---|
-| Testes A, B e C | ✅ **executados** — [R15](15-as-tres-portas-medidas.md) |
-| Aparato | ✅ [`scripts/auth-doors-probe/`](scripts/auth-doors-probe/), `shellcheck` limpo |
-| Chaveiro | ✅ **viável, medido** — 22 disparos, 2 origens, 0 falhas |
-| Ordem das superfícies | ✅ CLI → TUI → Web → Wails, confirmada; Wails no fim |
-| Eleição de líder | ✅ **lease + época com fencing** (não quórum) |
-| Credencial da máquina | ✅ intacta — invariante verificado 3× |
-| **Código do projeto** | ⬜ **zero linhas** — mas nenhuma decisão trava mais |
+| Tests A, B and C | ✅ **run** — [R15](15-the-three-doors-measured.md) |
+| Apparatus | ✅ [`scripts/auth-doors-probe/`](scripts/auth-doors-probe/), `shellcheck` clean |
+| Keyring | ✅ **viable, measured** — 22 shots, 2 origins, 0 failures |
+| Order of the surfaces | ✅ CLI → TUI → Web → Wails, confirmed; Wails at the end |
+| Leader election | ✅ **lease + epoch with fencing** (not quorum) |
+| The machine's credential | ✅ intact — invariant checked 3× |
+| **Project code** | ⬜ **zero lines** — but no decision blocks it any more |
 
-### As três coisas que esta sessão mudou
+### The three things this session changed
 
-1. **A fase 0 não encolheu, e agora sabemos por quê.** `apiKeyHelper` **não** aceita crachá de
-   assinatura — o `X-Api-Key` que ele adiciona faz o servidor julgar o token como chave de API. As
-   portas que mandam só `Bearer` aceitam o mesmo token sem alteração, mas são variáveis de ambiente, e
-   o ambiente do extension host do VSCode é fixado no arranque. Trocar de conta em sessão viva
-   continua exigindo escrever no arquivo. [R15 §2](15-as-tres-portas-medidas.md)
-2. **O `setup-token` funciona — e é por isso que não deve ser o caminho principal.** Ele elimina F-1 e
-   F-2, como o R14 previa. Mas um token de **um ano sem UI de revogação** torna **F-4 impossível**:
-   quem sai da equipe leva o acesso junto. O trade-off estava escondido.
-   [R15 §3.4](15-as-tres-portas-medidas.md)
-3. **O chaveiro deixou de ser aposta.** Duas origens com `machineID` distintos, sobreposição temporal
-   medida de 3,2 s e 5,2 s, 22 disparos sem uma falha. [R15 §4](15-as-tres-portas-medidas.md)
+1. **Phase 0 did not shrink, and now we know why.** `apiKeyHelper` does **not** accept a subscription
+   badge — the `X-Api-Key` it adds makes the server judge the token as an API key. The
+   doors that send only `Bearer` accept the same token unchanged, but they are environment variables, and
+   the environment of the VSCode extension host is fixed at startup. Swapping accounts in a live session
+   still requires writing to the file. [R15 §2](15-the-three-doors-measured.md)
+2. **`setup-token` works — and that is why it must not be the main path.** It eliminates F-1 and
+   F-2, as R14 predicted. But a **one-year token without a revocation UI** makes **F-4 impossible**:
+   whoever leaves the team takes the access with them. The trade-off was hidden.
+   [R15 §3.4](15-the-three-doors-measured.md)
+3. **The keyring stopped being a bet.** Two origins with distinct `machineID`, temporal overlap
+   measured at 3.2 s and 5.2 s, 22 shots without a single failure. [R15 §4](15-the-three-doors-measured.md)
 
-### ⚠️ O primeiro passo da próxima sessão
+### ⚠️ The first step of the next session
 
-**Escrever a fase 0** — [07 §4](07-catalogo-de-recursos-e-cronograma.md), com o teste de invariância do
-`mcpOAuth` como primeiro caso. Não há mais teste bloqueando.
+**Write phase 0** — [07 §4](07-feature-catalogue-and-schedule.md), with the `mcpOAuth` invariance
+test as the first case. There is no test blocking any more.
 
-## Em aberto
+## Open
 
-0. ⚠️ **O token de um ano vazou para o transcript desta sessão** ([15 §7.1](15-as-tres-portas-medidas.md)).
-   Concessão criada em 07/08 na conta `proton`, válida até ~08/2027, **sem UI de revogação**.
-   A única mitigação é *"Log out of all devices"*, que exige `/login` nas duas contas.
-   **Decisão pendente do dono das assinaturas.**
-1. **Revogar as 3 concessões OAuth extras** ([6 §5](06-handoff-e-brief-do-projeto.md), item 6).
-   Verificado em 06/08 no navegador: `claude.ai/settings/account` lista 10 sessões, **todas de navegador
-   ou Claude Desktop** — não há UI de revogação por concessão. A única ação global é *"Log out of all
-   devices"*, que derrubaria a credencial que funciona. **Caducam sozinhas por volta de 2026-09-03**,
-   pelos ~30 dias de `refreshTokenExpiresAt` medidos no [R8 §2](08-anatomia-da-credencial-e-arquiteturas.md).
-2. ~~**Sessão longa**~~ ✅ **feito em 07/08** — [R11](11-sessao-longa-e-a-margem-de-renovacao.md). Não
-   existe timer de fundo; a margem são 5 minutos.
-3. **`downloads.claude.ai` ignora as duas variáveis** que deveriam desligar tráfego não essencial
-   ([R11 §6](11-sessao-longa-e-a-margem-de-renovacao.md)) — relevante para o F-6.
+0. ⚠️ **The one-year token leaked into this session's transcript** ([15 §7.1](15-the-three-doors-measured.md)).
+   Grant created on 2026-08-07 on the `proton` account, valid until ~08/2027, **without a revocation UI**.
+   The only mitigation is *"Log out of all devices"*, which requires `/login` on both accounts.
+   **Decision pending from the subscription owner.**
+1. **Revoke the 3 extra OAuth grants** ([6 §5](06-handoff-and-project-brief.md), item 6).
+   Checked on 2026-08-06 in the browser: `claude.ai/settings/account` lists 10 sessions, **all from a browser
+   or Claude Desktop** — there is no per-grant revocation UI. The only global action is *"Log out of all
+   devices"*, which would bring down the credential that works. **They expire on their own around 2026-09-03**,
+   by the ~30 days of `refreshTokenExpiresAt` measured in [R8 §2](08-credential-anatomy-and-architectures.md).
+2. ~~**Long session**~~ ✅ **done on 2026-08-07** — [R11](11-long-session-and-renewal-margin.md). There
+   is no background timer; the margin is 5 minutes.
+3. **`downloads.claude.ai` ignores both variables** that should turn off non-essential traffic
+   ([R11 §6](11-long-session-and-renewal-margin.md)) — relevant to F-6.
 
-## Fora de `docs/`
+## Outside `docs/`
 
-| Caminho | Conteúdo |
+| Path | Contents |
 |---|---|
-| [`scripts/watch-claude-account.sh`](scripts/watch-claude-account.sh) | Observador de credencial, sem imprimir segredos |
-| [`scripts/tool-search-test/`](scripts/tool-search-test/) | Reproduz o Teste 10 — **congelado**, o captor dele sempre responde 400 |
-| [`scripts/credential-probe/`](scripts/credential-probe/) | Aparato do [R9](09-experimento-da-credencial-sem-refresh-token.md) — 10 cenários, evidência bruta em `summary.2026-08-06.ndjson` |
-| [`research/`](research/) | Material bruto resgatado do scratchpad — ver o README de lá |
+| [`scripts/watch-claude-account.sh`](scripts/watch-claude-account.sh) | Credential watcher, without printing secrets |
+| [`scripts/tool-search-test/`](scripts/tool-search-test/) | Reproduces Test 10 — **frozen**, its capturer always answers 400 |
+| [`scripts/credential-probe/`](scripts/credential-probe/) | Apparatus of [R9](09-credential-without-refresh-token-experiment.md) — 10 scenarios, raw evidence in `summary.2026-08-06.ndjson` |
+| [`research/`](research/) | Raw material rescued from the scratchpad — see the README there |
 
-## Convenção
+## Convention
 
-Correções feitas depois da redação original vêm marcadas com **[rev.2]** (revisão do brief) e
-**[rev.3]** (após o Teste 10). O texto original é preservado, riscado quando errado — para que a
-correção continue legível como correção.
+Corrections made after the original writing are marked with **[rev.2]** (revision of the brief) and
+**[rev.3]** (after Test 10). The original text is preserved, struck through when wrong — so that the
+correction remains readable as a correction.

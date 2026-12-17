@@ -10,7 +10,7 @@
 >   the code's evidence.
 > - **A new web sweep** for tools active since 2026-08 added twelve projects. Those are **README only**,
 >   like the seven of 12-03; none was installed or tested.
-> - **A ban-risk column**, from the 19 cases in [briefing 13 §1](../briefing/13-achados-da-comunidade.md).
+> - **A ban-risk column**, from the 19 cases in [briefing 13 §1](../briefing/13-community-findings.md).
 >   It classifies *topology*, not quality — it says how close a tool's intended use is to the pattern
 >   that preceded every documented ban.
 > - "Not in docs" is still established by keyword search over `docs/` and the ROADMAP; a mention under
@@ -162,6 +162,6 @@ added there as TODOs on this date.
 - claudectl source: `Sawmills/claudectl` at `ae617cf04f85c7eb9aca0776da4b31cf69421b5d`
 - New projects: the links in §6; metadata from the GitHub, npm, PyPI and crates.io APIs, 2026-12-12
 - claude-swap 1.6.0: PyPI, 2026-12-11
-- Ban cases: [briefing 13 §1](../briefing/13-achados-da-comunidade.md)
-- Earlier surveys: [12-03](competitors-2026-12-03.md), [briefing 01](../briefing/01-comparativo-inicial.md),
-  [03](../briefing/03-matriz-de-recursos.md), [12](../briefing/12-fichas-tecnicas-e-catalogo.md)
+- Ban cases: [briefing 13 §1](../briefing/13-community-findings.md)
+- Earlier surveys: [12-03](competitors-2026-12-03.md), [briefing 01](../briefing/01-initial-comparison.md),
+  [03](../briefing/03-feature-matrix.md), [12](../briefing/12-technical-sheets-and-catalogue.md)

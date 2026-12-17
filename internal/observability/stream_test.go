@@ -125,7 +125,7 @@ func streamKeyShape(chars int) string {
 // The catalog, as this test pins it
 // ---------------------------------------------------------------------------
 
-// streamCatalogSize is the fifteen of docs/overview/03-tecnologia.md section 7.
+// streamCatalogSize is the fifteen of docs/overview/03-technology.md section 7.
 //
 // The sweep below iterates eventDescriptors and so extends itself to a
 // sixteenth event automatically -- the new event is emitted, parsed, and held to

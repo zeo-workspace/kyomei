@@ -1,399 +1,399 @@
-# Relatório 8 — Anatomia da credencial e as duas arquiteturas de equipe
+# Report 8 — Anatomy of the credential and the two team architectures
 
-> **Data:** 2026-08-04 (segunda sessão) · Complementa o
-> [Relatório 7](07-catalogo-de-recursos-e-cronograma.md), que estabeleceu **que** o requisito de equipe
-> força uma arquitetura central. Este documento explica **como** a credencial funciona e **quais** são
-> as duas arquiteturas possíveis.
+> **Date:** 2026-08-04 (second session) · Complements
+> [Report 7](07-feature-catalogue-and-schedule.md), which established **that** the team requirement
+> forces a central architecture. This document explains **how** the credential works and **which** are
+> the two possible architectures.
 >
-> Escrito para ser lido antes de qualquer linha de código. Se você só tem tempo para uma seção, leia a
-> **6** — é o experimento que pode derrubar a arquitetura escolhida.
+> Written to be read before any line of code. If you only have time for one section, read
+> **6** — it is the experiment that can bring down the chosen architecture.
 
 ---
 
-## 1. Anatomia: existem três papéis, não dois
+## 1. Anatomy: there are three roles, not two
 
-Nenhuma das ferramentas do levantamento guarda a sua senha. **A senha nunca sai da Anthropic.** O login
-no navegador a converte, uma única vez, em credenciais de máquina.
+None of the tools in the survey keeps your password. **The password never leaves Anthropic.** The login
+in the browser converts it, once and only once, into machine credentials.
 
-| Papel | Analogia | Validade | Usado quantas vezes |
+| Role | Analogy | Validity | Used how many times |
 |---|---|---|---|
-| **Authorization code** | senha de retirada | ~10 min | **1** — some em seguida |
-| **Refresh token** | documento de identidade | ~30 dias | ~1× por dia |
-| **Access token** | crachá de visitante | 5–8 h | **toda requisição** |
+| **Authorization code** | pickup code | ~10 min | **1** — gone right after |
+| **Refresh token** | ID document | ~30 days | ~1× per day |
+| **Access token** | visitor badge | 5–8 h | **every request** |
 
-### 1.1 O fluxo do login, passo a passo
+### 1.1 The login flow, step by step
 
 ```
-1. A ferramenta inventa um segredo aleatório (code_verifier), guarda consigo,
-   e calcula o hash dele (code_challenge).
+1. The tool makes up a random secret (code_verifier), keeps it,
+   and computes its hash (code_challenge).
 
-2. Abre o navegador enviando SÓ o hash:
+2. It opens the browser sending ONLY the hash:
    /oauth/authorize?client_id=…&code_challenge=<hash>&state=…
 
-3. Você se autentica NO SITE DA ANTHROPIC e autoriza.
-   ← a senha vai só para lá; a ferramenta nunca a vê
+3. You authenticate ON ANTHROPIC'S SITE and authorise.
+   ← the password goes only there; the tool never sees it
 
-4. A Anthropic devolve um AUTHORIZATION CODE.
-   ← é isto que você copia e cola
+4. Anthropic returns an AUTHORIZATION CODE.
+   ← this is what you copy and paste
 
-5. Nos bastidores, sem navegador, a ferramenta chama a Anthropic:
-   "aqui está o código, e aqui está o segredo original"
+5. Behind the scenes, without a browser, the tool calls Anthropic:
+   "here is the code, and here is the original secret"
 
-6. A Anthropic confere que o segredo bate com o hash do passo 1
-   e só então entrega access token + refresh token.
+6. Anthropic checks that the secret matches the hash from step 1
+   and only then hands over access token + refresh token.
 ```
 
-Esse mecanismo se chama **PKCE**. Ele existe porque o código do passo 4 trafega por lugares inseguros —
-barra de endereço, histórico, às vezes logs. É como **rasgar uma nota ao meio**: quem interceptar o
-código não tem a metade que ficou com a ferramenta.
+This mechanism is called **PKCE**. It exists because the code from step 4 travels through insecure places —
+the address bar, history, sometimes logs. It is like **tearing a banknote in half**: whoever intercepts the
+code does not have the half that stayed with the tool.
 
-**Isso explica um comportamento observado no [R5](05-testes-empiricos.md):** *"a sessão OAuth vive 10
-minutos, e o código queima junto, porque está atrelado ao desafio PKCE daquela sessão."* Quando a sessão
-morre, o `code_verifier` morre com ela — e o código, sozinho, não vale nada. Foi por isso que duas
-tentativas de cadastro falharam.
+**This explains a behaviour observed in [R5](05-empirical-tests.md):** *"the OAuth session lives 10
+minutes, and the code burns along with it, because it is tied to that session's PKCE challenge."* When the session
+dies, the `code_verifier` dies with it — and the code, on its own, is worth nothing. That is why two
+registration attempts failed.
 
-### 1.2 A assimetria que decide toda a arquitetura
+### 1.2 The asymmetry that decides the whole architecture
 
-**O refresh token é de uso único: usá-lo o consome e emite outro. O access token não rotaciona.**
+**The refresh token is single-use: using it consumes it and issues another. The access token does not rotate.**
 
 ```
-manhã:  usa o documento  → ganha crachá novo + documento novo
-                            (o documento antigo morre aqui)
-o dia:  usa o crachá     → entra, entra, entra…
-                            (o crachá não muda nem se desgasta)
+morning:  use the document  → get a new badge + a new document
+                               (the old document dies here)
+all day:  use the badge     → in, in, in…
+                               (the badge neither changes nor wears out)
 ```
 
-Duas cópias do **documento** se destroem mutuamente. Duas cópias do **crachá** convivem sem problema.
+Two copies of the **document** destroy each other. Two copies of the **badge** coexist without a problem.
 
-Toda a diferença entre as duas arquiteturas da seção 4 sai daqui.
+The whole difference between the two architectures of section 4 comes from here.
 
-### 1.3 O que existe no arquivo, medido
+### 1.3 What is in the file, measured
 
-Campos reais de `~/.claude/.credentials.json → claudeAiOauth`, lidos em 2026-08-04:
+Real fields of `~/.claude/.credentials.json → claudeAiOauth`, read on 2026-08-04:
 
-| Campo | Observação |
+| Field | Note |
 |---|---|
-| `accessToken` | prefixo `sk-ant-oat01-`, 108 caracteres |
-| `refreshToken` | prefixo `sk-ant-ort01-`, 108 caracteres |
-| `expiresAt` | epoch em **milissegundos** |
-| `refreshTokenExpiresAt` | epoch em ms — ver seção 2 |
-| `scopes` | 5 (abaixo) |
+| `accessToken` | prefix `sk-ant-oat01-`, 108 characters |
+| `refreshToken` | prefix `sk-ant-ort01-`, 108 characters |
+| `expiresAt` | epoch in **milliseconds** |
+| `refreshTokenExpiresAt` | epoch in ms — see section 2 |
+| `scopes` | 5 (below) |
 | `subscriptionType` | `max` |
-| `rateLimitTier` | 22 caracteres |
+| `rateLimitTier` | 22 characters |
 
-Escopos concedidos: `user:inference` · `user:profile` · `user:sessions:claude_code` ·
+Scopes granted: `user:inference` · `user:profile` · `user:sessions:claude_code` ·
 `user:file_upload` · `user:mcp_servers`.
 
-Chaves-irmãs no mesmo arquivo: `mcpOAuth` (7 servidores) e `organizationUuid`. **A identidade da conta
-não está aqui** — mora em `oauthAccount`, dentro de `~/.claude.json`.
+Sibling keys in the same file: `mcpOAuth` (7 servers) and `organizationUuid`. **The account's identity
+is not here** — it lives in `oauthAccount`, inside `~/.claude.json`.
 
 ---
 
-## 2. Achado: `refreshTokenExpiresAt` explica o apodrecimento de contas ociosas
+## 2. Finding: `refreshTokenExpiresAt` explains the rotting of idle accounts
 
-O problema **mais reportado** de todo o levantamento é "contas paradas perdem o refresh token" —
-issues #189 e #124 do claude-swap. O diagnóstico do mantenedor era uma suposição:
+The **most reported** problem in the whole survey is "idle accounts lose their refresh token" —
+claude-swap issues #189 and #124. The maintainer's diagnosis was a guess:
 
-> *"pode ser simplesmente a Claude **revogando** o refresh token quando não vê atividade daquela conta"*
+> *"it may simply be Claude **revoking** the refresh token when it sees no activity from that account"*
 
-**Existe uma explicação mais simples, e ela está escrita no próprio arquivo.** Medição:
+**There is a simpler explanation, and it is written in the file itself.** Measurement:
 
-| Token | Vence em | Prazo |
+| Token | Expires at | Lifetime |
 |---|---|---|
-| access | 05/08/2026 00:02 | ~8 h |
-| refresh | 03/09/2026 03:15 | **~30 dias** |
+| access | 2026-08-05 00:02 | ~8 h |
+| refresh | 2026-09-03 03:15 | **~30 days** |
 
-O refresh token **tem prazo de validade próprio**, de cerca de 30 dias, e cada renovação emite outro com
-prazo novo. Uma conta parada por 30 dias não está sendo punida — **o documento dela simplesmente
-venceu**.
+The refresh token **has its own expiry date**, of about 30 days, and each renewal issues another with
+a new deadline. An account left idle for 30 days is not being punished — **its document simply
+expired**.
 
-> **Confiança:** alta no dado (campo lido diretamente), média na conclusão. Não foi testado deixando uma
-> conta parar por 30 dias. Mas a hipótese é consistente com todos os relatos e não exige supor nenhum
-> comportamento não documentado do servidor.
+> **Confidence:** high in the data (field read directly), medium in the conclusion. It was not tested by leaving an
+> account idle for 30 days. But the hypothesis is consistent with every report and does not require assuming any
+> undocumented server behaviour.
 
-**Por que isso importa para o projeto:** transforma um comportamento opaco em **um número que dá para
-ler e exibir**. Nenhuma das 13 ferramentas do levantamento faz isso. Custa quase nada e converte
-
-```
-"sua conta morreu misteriosamente"
-```
-
-em
+**Why this matters for the project:** it turns an opaque behaviour into **a number that can be
+read and displayed**. None of the 13 tools in the survey does this. It costs almost nothing and converts
 
 ```
-conta 2 (gmail) · documento vence em 3 dias · use-a ou ela cai
+"your account died mysteriously"
 ```
 
-~~É recurso de **fase 1** do cronograma, e provavelmente o melhor retorno por linha de código de todo o
-projeto.~~
+into
 
-> **[rev.6] · 2026-08-07 — já é nativo.** Desde o Claude Code **v2.1.203**, o cliente avisa no arranque
-> quando o login está a **3 dias** de expirar (`Your login expires in 3 days · run /login to renew`), e
-> desde a **v2.1.210** o `/status` mostra uma linha `Login` lendo `Expired — log in again`. Antes da
-> v2.1.217 o aviso aparecia com cinco dias de antecedência. Ver
-> [R14 §2.4](14-superficies-nativas-do-claude-code.md).
+```
+account 2 (gmail) · document expires in 3 days · use it or it drops
+```
+
+~~It is a **phase 1** feature of the schedule, and probably the best return per line of code in the whole
+project.~~
+
+> **[rev.6] · 2026-08-07 — it is already native.** Since Claude Code **v2.1.203**, the client warns at startup
+> when the login is **3 days** from expiring (`Your login expires in 3 days · run /login to renew`), and
+> since **v2.1.210** `/status` shows a `Login` line reading `Expired — log in again`. Before
+> v2.1.217 the warning appeared five days in advance. See
+> [R14 §2.4](14-claude-code-native-surfaces.md).
 >
-> **O que continua valendo:** o aviso nativo só alcança a conta que alguém abriu. **Agregar as N contas
-> num painel — incluindo as ociosas, que são justamente as que apodrecem — continua sendo nosso.** A
-> medição do prazo de ~30 dias e o diagnóstico do apodrecimento seguem corretos.
+> **What still holds:** the native warning only reaches the account someone has opened. **Aggregating the N accounts
+> in one panel — including the idle ones, which are precisely those that rot — is still ours.** The
+> measurement of the ~30-day lifetime and the diagnosis of the rotting remain correct.
 
 ---
 
-## 3. Por que a equipe força uma arquitetura central
+## 3. Why the team forces a central architecture
 
-Resumo; o desenvolvimento está no [R7 §1](07-catalogo-de-recursos-e-cronograma.md).
+Summary; the full development is in [R7 §1](07-feature-catalogue-and-schedule.md).
 
 ```
-Ana e Bruno compartilham uma conta:
-  t0  ambos com o documento D1
-  t1  Ana renova   → Ana: D2 (viva) · Bruno: D1 (morta)
-  t2  Bruno renova → invalid_grant, a conta dele cai
+Ana and Bruno share an account:
+  t0  both with document D1
+  t1  Ana renews   → Ana: D2 (alive) · Bruno: D1 (dead)
+  t2  Bruno renews → invalid_grant, his account drops
 ```
 
-Não é corrida rara: é o comportamento normal do protocolo, disparando a cada 5–8 h por máquina. O
-**lock de arquivo**, que é a defesa do desenho local, coordena processos no mesmo disco — **não
-atravessa máquinas**.
+It is not a rare race: it is the normal behaviour of the protocol, firing every 5–8 h per machine. The
+**file lock**, which is the defence of the local design, coordinates processes on the same disk — **it does not
+cross machines**.
 
-Só há duas saídas, e ambas concentram o documento num lugar só.
+There are only two ways out, and both concentrate the document in a single place.
 
 ---
 
-## 4. As duas arquiteturas
+## 4. The two architectures
 
-### 4.1 Porteiro (relay)
+### 4.1 Relay
 
-Ninguém da equipe tem chave. Toda vez que alguém quer entrar, pede ao porteiro.
+Nobody on the team has a key. Every time someone wants to get in, they ask the relay.
 
 ```
 Ana ──┐
-Bruno ─┼──> [ PORTEIRO ] ──> api.anthropic.com
-Carla ─┘     tem tudo
+Bruno ─┼──> [ RELAY ] ──> api.anthropic.com
+Carla ─┘    holds all
 ```
 
-O porteiro está no caminho de **toda requisição**. É o que o `claude-relay-service` é.
+The relay is in the path of **every request**. It is what `claude-relay-service` is.
 
-### 4.2 Chaveiro (coordenador de credencial)
+### 4.2 Keyring (credential coordinator)
 
-Cada um tem o próprio crachá e entra sozinho. O chaveiro só entra em cena quando o documento precisa ser
-usado.
+Each person has their own badge and gets in on their own. The keyring only comes into play when the document needs to be
+used.
 
 ```
         ┌──────────────────────────────┐
-        │  CHAVEIRO                    │
-        │  • guarda o documento        │
-        │  • renova com antecedência   │
-        │  • distribui só crachás      │
+        │  KEYRING                     │
+        │  • keeps the document        │
+        │  • renews ahead of time      │
+        │  • hands out badges only     │
         └──────────────────────────────┘
-             │crachá   │crachá   │crachá
+             │badge    │badge    │badge
              ▼         ▼         ▼
            [Ana]    [Bruno]   [Carla]
              │         │         │
              └─────────┴─────────┘
                        ▼
               api.anthropic.com
-         (direto — sem desvio, sem perda)
+         (direct — no detour, no loss)
 ```
 
-**A chave do desenho:** o chaveiro distribui **apenas access tokens**. As máquinas ficam incapazes de se
-destruir mutuamente porque nunca recebem o que rotaciona.
+**The key to the design:** the keyring distributes **only access tokens**. The machines become unable to
+destroy each other because they never receive what rotates.
 
-### 4.3 A conta de tráfego
+### 4.3 The traffic arithmetic
 
-Um `claude -p` gasta **3 requisições** (medido no R5). A 100 prompts por dia, por pessoa:
+A `claude -p` spends **3 requests** (measured in R5). At 100 prompts per day, per person:
 
-| | Vezes que o servidor entra no caminho |
+| | Times the server gets in the path |
 |---|---|
-| Porteiro | ~300 por dia, por pessoa |
-| Chaveiro | ~3 a 5 por dia, por máquina |
+| Relay | ~300 per day, per person |
+| Keyring | ~3 to 5 per day, per machine |
 
-**Cerca de cem vezes menos** — e cada passagem é onde nasce a latência.
+**About a hundred times fewer** — and each pass is where latency is born.
 
-### 4.4 Comparação
+### 4.4 Comparison
 
-| | Porteiro | Chaveiro |
+| | Relay | Keyring |
 |---|---|---|
-| Latência | +1,5% a +71% | **zero** |
-| Busca de ferramentas MCP | preservável com `ENABLE_TOOL_SEARCH=true` ¹ | preservada |
-| **Remote Control** | **perdido, sem volta** (v2.1.196+) | preservado |
-| **Vê o conteúdo das conversas** | **sim — tudo, de todos** | **não, nunca** |
-| Se o serviço cair | ninguém trabalha | todos seguem por horas |
-| Troca de conta | por requisição | por sessão |
-| Cache de prompt | frágil (ver ²) | intacto |
-| Já existe pronto | sim (CRS) | **não, em lugar nenhum** |
+| Latency | +1.5% to +71% | **zero** |
+| MCP tool search | preservable with `ENABLE_TOOL_SEARCH=true` ¹ | preserved |
+| **Remote Control** | **lost, for good** (v2.1.196+) | preserved |
+| **Sees the content of the conversations** | **yes — everything, from everyone** | **no, never** |
+| If the service goes down | nobody works | everyone carries on for hours |
+| Account swap | per request | per session |
+| Prompt cache | fragile (see ²) | intact |
+| Already exists off the shelf | yes (CRS) | **no, nowhere** |
 
-¹ Exige que o relay encaminhe os blocos `tool_reference` **byte a byte**. A referência de protocolo de
-gateway é explícita: um gateway que inspeciona ou reescreve corpos quebra isso do mesmo jeito que
-removê-los. Medido no [R5, Teste 10](05-testes-empiricos.md).
+¹ Requires the relay to forward the `tool_reference` blocks **byte for byte**. The gateway protocol
+reference is explicit: a gateway that inspects or rewrites bodies breaks this the same way as
+removing them. Measured in [R5, Test 10](05-empirical-tests.md).
 
-² O `tcr` com round-robin trocava de conta **dentro do mesmo prompt** — as 3 requisições iam para 3
-contas, cada uma com cache frio. Daí os +71%. Stickiness não é otimização num relay, é requisito.
+² `tcr` with round-robin swapped accounts **within the same prompt** — the 3 requests went to 3
+accounts, each with a cold cache. Hence the +71%. Stickiness is not an optimisation in a relay, it is a requirement.
 
-### 4.5 O argumento que costuma decidir numa equipe
+### 4.5 The argument that usually decides in a team
 
-**O porteiro lê tudo.** Prompts, código, respostas — de todo mundo. Não é hipótese: o `ccflare` guardava
-histórico completo de prompts em SQLite, sem autenticação nenhuma (R2 §4).
+**The relay reads everything.** Prompts, code, answers — from everyone. It is not a hypothesis: `ccflare` kept a
+full prompt history in SQLite, without any authentication (R2 §4).
 
-**O chaveiro trafega apenas tokens.** Nunca vê uma linha de código de ninguém.
+**The keyring carries only tokens.** It never sees a line of anyone's code.
 
-Para um grupo de pessoas, isso costuma pesar mais do que a diferença de latência.
-
----
-
-## 5. O chaveiro, passo a passo
-
-### 5.1 Montagem — uma vez por conta
-
-```
-1. Alguém faz login normalmente no navegador, uma única vez.
-2. Entrega o documento ao servidor.
-3. Apaga a própria cópia.
-```
-
-A partir daqui **existe uma única cópia do documento**, e ela está no servidor.
-
-### 5.2 O ciclo, que se repete sozinho
-
-**Passo 1 — o servidor renova, com antecedência**
-
-```
-"o crachá da conta-1 vence em 1h" → usa o documento
-                                  → recebe crachá novo + documento novo
-                                  → guarda os dois, descarta os antigos
-```
-
-Como o crachá vale 5–8 h, há **horas de folga** antes de ele ser realmente necessário.
-
-**Passo 2 — o servidor distribui só o crachá**
-
-```
-servidor → Ana:   crachá da conta-1, vale até 22h
-servidor → Bruno: crachá da conta-2, vale até 22h
-```
-
-O documento não sai. Nunca.
-
-**Passo 3 — o agente local escreve no arquivo**
-
-```
-recebe o crachá  →  escreve em ~/.claude/.credentials.json
-                    merge por chave, preservando mcpOAuth
-                    temp → fsync → rename (atômico)
-                    sob os 3 locks do Claude Code
-```
-
-É exatamente o núcleo das fases 0–2 do cronograma.
-
-**Passo 4 — o Claude Code trabalha**
-
-```
-lê o arquivo → fala DIRETO com api.anthropic.com
-```
-
-O servidor **não está nesse caminho**. Por isso a latência é zero e a busca de ferramentas MCP fica
-intacta: `ANTHROPIC_BASE_URL` nem é tocada.
-
-### 5.3 Como fica a troca de conta
-
-Trocar de conta é **o servidor mandar outro crachá**:
-
-```
-servidor → Ana: "agora seu crachá é da conta-3"
-agente local reescreve o arquivo
-a sessão do VSCode assume na próxima renovação de token
-```
-
-Comportamento já confirmado empiricamente: a troca pega em sessão viva, sem recarregar a janela
-([R4 §4](04-viabilidade-vscode.md)).
+For a group of people, that usually weighs more than the difference in latency.
 
 ---
 
-## 6. ~~⚠️ O experimento que pode derrubar tudo~~ · ✅ [rev.4] RESOLVIDO
+## 5. The keyring, step by step
 
-> **[rev.4] · 2026-08-06 — o experimento foi feito e o desenho passou.** O Claude Code aceita credencial
-> com access token e **sem** refresh token: envia a requisição normalmente, não pede login, não corrompe
-> o arquivo, e não tenta renovar. Não há margem de antecedência a respeitar.
+### 5.1 Setup — once per account
+
+```
+1. Someone logs in normally in the browser, once and only once.
+2. Hands the document over to the server.
+3. Deletes their own copy.
+```
+
+From here on **there is a single copy of the document**, and it is on the server.
+
+### 5.2 The cycle, which repeats on its own
+
+**Step 1 — the server renews, ahead of time**
+
+```
+"account-1's badge expires in 1h" → uses the document
+                                  → receives a new badge + a new document
+                                  → keeps both, discards the old ones
+```
+
+Since the badge is valid for 5–8 h, there are **hours of slack** before it is really needed.
+
+**Step 2 — the server distributes only the badge**
+
+```
+server → Ana:   account-1's badge, valid until 22h
+server → Bruno: account-2's badge, valid until 22h
+```
+
+The document does not leave. Ever.
+
+**Step 3 — the local agent writes to the file**
+
+```
+receives the badge  →  writes to ~/.claude/.credentials.json
+                       merge by key, preserving mcpOAuth
+                       temp → fsync → rename (atomic)
+                       under Claude Code's 3 locks
+```
+
+It is exactly the core of phases 0–2 of the schedule.
+
+**Step 4 — Claude Code works**
+
+```
+reads the file → talks DIRECTLY to api.anthropic.com
+```
+
+The server **is not in that path**. That is why the latency is zero and MCP tool search stays
+intact: `ANTHROPIC_BASE_URL` is not even touched.
+
+### 5.3 What the account swap looks like
+
+Swapping accounts is **the server sending another badge**:
+
+```
+server → Ana: "your badge is now for account-3"
+the local agent rewrites the file
+the VSCode session picks it up at the next token renewal
+```
+
+Behaviour already confirmed empirically: the swap takes in a live session, without reloading the window
+([R4 §4](04-vscode-feasibility.md)).
+
+---
+
+## 6. ~~⚠️ The experiment that can bring everything down~~ · ✅ [rev.4] RESOLVED
+
+> **[rev.4] · 2026-08-06 — the experiment was run and the design passed.** Claude Code accepts a credential
+> with an access token and **without** a refresh token: it sends the request normally, does not ask for a login, does not corrupt
+> the file, and does not try to renew. There is no advance margin to respect.
 >
-> **Mas há uma regra nova, contraintuitiva:** com um refresh token **falso** no lugar de nenhum, ele
-> tenta renovar, falha, e **apaga o crachá recém-entregue**. O agente local deve **omitir o campo**,
-> nunca escrever um valor de fachada.
+> **But there is a new, counter-intuitive rule:** with a **fake** refresh token instead of none, it
+> tries to renew, fails, and **erases the freshly delivered badge**. The local agent must **omit the field**,
+> never write a placeholder value.
 >
-> Método, dados e ressalvas: [R9](09-experimento-da-credencial-sem-refresh-token.md) ·
-> aparato em [`scripts/credential-probe/`](scripts/credential-probe/).
+> Method, data and caveats: [R9](09-credential-without-refresh-token-experiment.md) ·
+> apparatus in [`scripts/credential-probe/`](scripts/credential-probe/).
 >
-> O texto original da seção é preservado abaixo, como estava quando a pergunta ainda estava aberta.
+> The original text of the section is preserved below, as it was when the question was still open.
 
-**Faça isto antes de escrever o projeto.**
+**Do this before writing the project.**
 
-O Claude Code espera encontrar um **documento** no arquivo, não só um crachá. Quando o crachá se
-aproximar do vencimento, ele vai tentar renovar sozinho. Sem documento, essa tentativa falha — e não
-sabemos como ele reage.
+Claude Code expects to find a **document** in the file, not just a badge. When the badge
+approaches expiry, it will try to renew on its own. Without a document, that attempt fails — and we do not
+know how it reacts.
 
-| Se ele… | Então |
+| If it… | Then |
 |---|---|
-| falhar em silêncio e seguir com o crachá válido | ✅ o desenho funciona como está |
-| pedir login | ⚠️ o agente local precisa trocar o crachá **antes**, com margem |
-| corromper o arquivo | ❌ o desenho precisa mudar |
+| fails silently and carries on with the valid badge | ✅ the design works as it is |
+| asks for a login | ⚠️ the local agent needs to swap the badge **before**, with a margin |
+| corrupts the file | ❌ the design needs to change |
 
-**Como testar, em ~2 horas:** o aparato de
-[`scripts/tool-search-test/`](scripts/tool-search-test/) já faz quase tudo. Basta semear a credencial
-falsa **sem** o campo `refreshToken` e observar o comportamento perto da expiração.
+**How to test, in ~2 hours:** the apparatus in
+[`scripts/tool-search-test/`](scripts/tool-search-test/) already does almost everything. It is enough to seed the fake
+credential **without** the `refreshToken` field and observe the behaviour near expiry.
 
-### 6.1 Um protótipo ainda mais barato
+### 6.1 An even cheaper prototype
 
-Dá para validar o conceito inteiro **em uma tarde**, sem escrever o projeto:
+The whole concept can be validated **in one afternoon**, without writing the project:
 
-1. Numa máquina, o claude-swap continua como está — ele já renova e já guarda tudo.
-2. Um script pega o **access token** recém-renovado e o envia para outra máquina.
-3. Na outra máquina, ~50 linhas escrevem esse token no `.credentials.json`, com merge e `rename()`.
+1. On one machine, claude-swap stays as it is — it already renews and already keeps everything.
+2. A script takes the freshly renewed **access token** and sends it to another machine.
+3. On the other machine, ~50 lines write that token into `.credentials.json`, with a merge and `rename()`.
 
-Não é o produto. É o experimento que responde à pergunta acima **na semana zero** em vez da semana nove.
+It is not the product. It is the experiment that answers the question above **in week zero** instead of week nine.
 
 ---
 
-## 7. Relação com o claude-swap
+## 7. Relationship with claude-swap
 
-O agente local do chaveiro faz o que o claude-swap já faz. A diferença é **onde mora o documento**.
+The keyring's local agent does what claude-swap already does. The difference is **where the document lives**.
 
-| | claude-swap | chaveiro |
+| | claude-swap | keyring |
 |---|---|---|
-| Cofre com refresh tokens | na sua máquina, `~/.local/share/claude-swap/` | **só no servidor** |
-| Quem renova | o seu computador | **só o servidor** |
-| Escopo | 1 pessoa, 1 máquina, N contas | N pessoas, N máquinas, N contas |
+| Vault with refresh tokens | on your machine, `~/.local/share/claude-swap/` | **only on the server** |
+| Who renews | your computer | **only the server** |
+| Scope | 1 person, 1 machine, N accounts | N people, N machines, N accounts |
 
-O cofre do claude-swap guarda documento **e** crachá — verificado no R5, onde se descobriu que os
-arquivos `.enc` são base64 de um JSON com `accessToken` e `refreshToken`. Multiplique por três máquinas
-e você tem três documentos. É aí que se matam.
+claude-swap's vault keeps the document **and** the badge — verified in R5, where it was discovered that the
+`.enc` files are base64 of a JSON with `accessToken` and `refreshToken`. Multiply by three machines
+and you have three documents. That is where they kill each other.
 
-**O que surpreende:** o pedaço que roda na máquina de cada um é **mais simples** que o claude-swap, não
-mais complexo.
+**What is surprising:** the piece that runs on each person's machine is **simpler** than claude-swap, not
+more complex.
 
 ```
-claude-swap local          agente do chaveiro
-─────────────────          ──────────────────
-guarda refresh tokens  →   ✗ não guarda
-renova tokens          →   ✗ não renova
-decide qual conta usar →   ✗ não decide
-lida com invalid_grant →   ✗ não lida
-escreve a credencial   →   ✓ escreve
-respeita os locks      →   ✓ respeita
+local claude-swap          keyring agent
+─────────────────          ─────────────
+keeps refresh tokens   →   ✗ does not keep
+renews tokens          →   ✗ does not renew
+decides which account  →   ✗ does not decide
+handles invalid_grant  →   ✗ does not handle
+writes the credential  →   ✓ writes
+respects the locks     →   ✓ respects
 ```
 
-A complexidade não sumiu — **migrou para o servidor**, onde existe uma vez em vez de N. Para
-comparação: o claude-swap tem ~20 mil linhas e ~1.930 testes.
+The complexity did not vanish — **it migrated to the server**, where it exists once instead of N times. For
+comparison: claude-swap has ~20 thousand lines and ~1,930 tests.
 
 ---
 
-## 8. Recomendação
+## 8. Recommendation
 
-**O chaveiro**, por três motivos em ordem de peso:
+**The keyring**, for three reasons in order of weight:
 
-1. **Privacidade** — o servidor nunca vê o código de ninguém (§4.5).
-2. **Tolerância a falha** — se ele cair, todos seguem por horas (§4.4).
-3. **Latência zero** e Remote Control preservado.
+1. **Privacy** — the server never sees anyone's code (§4.5).
+2. **Fault tolerance** — if it goes down, everyone carries on for hours (§4.4).
+3. **Zero latency** and Remote Control preserved.
 
-O preço: **ninguém construiu isso ainda.** Não há de quem copiar, e o experimento da seção 6 continua
-em aberto.
+The price: **nobody has built this yet.** There is nobody to copy from, and the experiment in section 6 remains
+open.
 
-Se o experimento falhar, o porteiro é o plano B — e aí o `better-ccflare` é a base de referência, por
-ser o mais leve medido (+1,5%) e ter o modo remoto em que a credencial fica no servidor e o cliente só
-carrega uma chave curta.
+If the experiment fails, the relay is plan B — and then `better-ccflare` is the reference base, for
+being the lightest measured (+1.5%) and having the remote mode in which the credential stays on the server and the client only
+carries a short key.

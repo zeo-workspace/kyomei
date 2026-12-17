@@ -4,8 +4,8 @@
 > 0.8.0, claudectl read in code, a ban-risk column and twelve newer projects. Kept as the dated record.
 
 > **Date:** 2026-12-03 · **Sources:** the 13-project survey in
-> [`../briefing/03-matriz-de-recursos.md`](../briefing/03-matriz-de-recursos.md) and
-> [`../briefing/12-fichas-tecnicas-e-catalogo.md`](../briefing/12-fichas-tecnicas-e-catalogo.md)
+> [`../briefing/03-feature-matrix.md`](../briefing/03-feature-matrix.md) and
+> [`../briefing/12-technical-sheets-and-catalogue.md`](../briefing/12-technical-sheets-and-catalogue.md)
 > (2026-08-04/07, README + code + tests on this machine), plus seven projects found on 2026-12-02 and
 > read **from their README only** (claude-rotate from its author's article). None of the seven was
 > installed or tested.

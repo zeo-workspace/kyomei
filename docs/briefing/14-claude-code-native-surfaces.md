@@ -1,76 +1,76 @@
-# Relatório 14 — Superfícies nativas do Claude Code: o que a plataforma já oferece
+# Report 14 — Claude Code's native surfaces: what the platform already offers
 
-> **Data:** 2026-08-07 · Levantado da documentação oficial (`code.claude.com/docs`), do CHANGELOG do
-> repositório `anthropics/claude-code`, e por inspeção direta de `~/.claude` nesta máquina.
+> **Date:** 2026-08-07 · Surveyed from the official documentation (`code.claude.com/docs`), the CHANGELOG of the
+> `anthropics/claude-code` repository, and by direct inspection of `~/.claude` on this machine.
 >
-> **Por que existe:** três lacunas que o [R7 §3](07-catalogo-de-recursos-e-cronograma.md) declarava sem
-> solução — detecção de erro sem proxy, uniformidade de versão de cliente, e visão de quem está usando o
-> quê — **já são recursos nativos**. E há duas portas de autenticação que **nenhum dos 13 projetos do
-> levantamento usa**.
+> **Why it exists:** three gaps that [R7 §3](07-feature-catalogue-and-schedule.md) declared to have no
+> solution — error detection without a proxy, client version uniformity, and a view of who is using
+> what — **are already native features**. And there are two authentication doors that **none of the 13 projects in the
+> survey uses**.
 >
-> Complementa o [R13](13-achados-da-comunidade.md), que é o que a comunidade descobriu na marra.
+> Complements [R13](13-community-findings.md), which is what the community found out the hard way.
 
 ---
 
-## Índice
+## Index
 
-| § | Tema |
+| § | Topic |
 |---|---|
-| 1 | [Hooks: 31 eventos, e um deles é o sensor de erro](#1) |
-| 2 | [Autenticação: precedência, e duas portas inexploradas](#2) |
-| 3 | [Onde mora a credencial, por plataforma](#3) |
-| 4 | [Managed settings e version pinning — o F-6 sem código](#4) |
-| 5 | [Superfícies locais observáveis](#5) |
-| 6 | [Windows nativo, oficialmente](#6) |
-| 7 | [Integridade de binário e assinatura](#7) |
-| 8 | [Extrato do CHANGELOG relevante](#8) |
-| 9 | [O que isso substitui no nosso catálogo](#9) |
+| 1 | [Hooks: 31 events, and one of them is the error sensor](#1) |
+| 2 | [Authentication: precedence, and two unexplored doors](#2) |
+| 3 | [Where the credential lives, per platform](#3) |
+| 4 | [Managed settings and version pinning — F-6 without code](#4) |
+| 5 | [Observable local surfaces](#5) |
+| 6 | [Native Windows, officially](#6) |
+| 7 | [Binary integrity and signing](#7) |
+| 8 | [Relevant CHANGELOG extract](#8) |
+| 9 | [What this replaces in our catalogue](#9) |
 
 ---
 
 <a id="1"></a>
-## 1. Hooks: 31 eventos, e um deles é o sensor de erro
+## 1. Hooks: 31 events, and one of them is the error sensor
 
-Fonte: [code.claude.com/docs/en/hooks](https://code.claude.com/docs/en/hooks). Configurados na chave
-`hooks` de `settings.json`.
+Source: [code.claude.com/docs/en/hooks](https://code.claude.com/docs/en/hooks). Configured under the
+`hooks` key of `settings.json`.
 
-### 1.1 A lista completa
+### 1.1 The complete list
 
-| # | Evento | Quando dispara |
+| # | Event | When it fires |
 |---|---|---|
-| 1 | `SessionStart` | uma sessão começa ou é retomada |
-| 2 | `Setup` | Claude Code inicia com `--init-only`, ou `--init`/`--maintenance` em modo `-p` |
-| 3 | `UserPromptSubmit` | você envia um prompt, antes de o Claude processar |
-| 4 | `UserPromptExpansion` | um comando digitado expande para um prompt |
-| 5 | `PreToolUse` | antes de uma chamada de ferramenta executar |
-| 6 | `PermissionRequest` | uma chamada de ferramenta precisa de decisão de permissão |
-| 7 | `PermissionDenied` | uma chamada é negada pelo classificador de modo automático |
-| 8 | `PostToolUse` | depois de uma chamada de ferramenta ter sucesso |
-| 9 | `PostToolUseFailure` | depois de uma chamada de ferramenta falhar |
-| 10 | `PostToolBatch` | depois de um lote inteiro de chamadas paralelas resolver |
-| 11 | `Notification` | o Claude Code envia uma notificação |
-| 12 | `MessageDisplay` | enquanto texto de mensagem do assistente é exibido |
-| 13 | `SubagentStart` | um subagente é criado |
-| 14 | `SubagentStop` | um subagente termina |
-| 15 | `TaskCreated` | uma tarefa está sendo criada |
-| 16 | `TaskCompleted` | uma tarefa está sendo marcada como concluída |
-| 17 | `Stop` | o Claude termina de responder |
-| 18 | **`StopFailure`** | **o turno termina por erro de API** |
-| 19 | `TeammateIdle` | um colega de time de agentes vai ficar ocioso |
-| 20 | `InstructionsLoaded` | um `CLAUDE.md` ou `.claude/rules/*.md` é carregado |
-| 21 | `ConfigChange` | um arquivo de configuração muda durante a sessão |
-| 22 | `CwdChanged` | o diretório de trabalho muda |
-| 23 | `DirectoryAdded` | um diretório de trabalho é adicionado no meio da sessão |
-| 24 | `FileChanged` | um arquivo observado muda em disco |
-| 25 | `WorktreeCreate` | um worktree está sendo criado |
-| 26 | `WorktreeRemove` | um worktree está sendo removido |
-| 27 | `PreCompact` | antes da compactação de contexto |
-| 28 | `PostCompact` | depois da compactação completar |
-| 29 | `Elicitation` | um servidor MCP pede entrada do usuário durante uma tool call |
-| 30 | `ElicitationResult` | depois de o usuário responder a uma elicitação MCP |
-| 31 | `SessionEnd` | uma sessão termina |
+| 1 | `SessionStart` | a session starts or is resumed |
+| 2 | `Setup` | Claude Code starts with `--init-only`, or `--init`/`--maintenance` in `-p` mode |
+| 3 | `UserPromptSubmit` | you send a prompt, before Claude processes it |
+| 4 | `UserPromptExpansion` | a typed command expands into a prompt |
+| 5 | `PreToolUse` | before a tool call executes |
+| 6 | `PermissionRequest` | a tool call needs a permission decision |
+| 7 | `PermissionDenied` | a call is denied by the auto-mode classifier |
+| 8 | `PostToolUse` | after a tool call succeeds |
+| 9 | `PostToolUseFailure` | after a tool call fails |
+| 10 | `PostToolBatch` | after a whole batch of parallel calls resolves |
+| 11 | `Notification` | Claude Code sends a notification |
+| 12 | `MessageDisplay` | while assistant message text is displayed |
+| 13 | `SubagentStart` | a subagent is created |
+| 14 | `SubagentStop` | a subagent finishes |
+| 15 | `TaskCreated` | a task is being created |
+| 16 | `TaskCompleted` | a task is being marked as completed |
+| 17 | `Stop` | Claude finishes responding |
+| 18 | **`StopFailure`** | **the turn ends because of an API error** |
+| 19 | `TeammateIdle` | an agent-team teammate is about to go idle |
+| 20 | `InstructionsLoaded` | a `CLAUDE.md` or `.claude/rules/*.md` is loaded |
+| 21 | `ConfigChange` | a configuration file changes during the session |
+| 22 | `CwdChanged` | the working directory changes |
+| 23 | `DirectoryAdded` | a working directory is added mid-session |
+| 24 | `FileChanged` | a watched file changes on disk |
+| 25 | `WorktreeCreate` | a worktree is being created |
+| 26 | `WorktreeRemove` | a worktree is being removed |
+| 27 | `PreCompact` | before context compaction |
+| 28 | `PostCompact` | after compaction completes |
+| 29 | `Elicitation` | an MCP server asks for user input during a tool call |
+| 30 | `ElicitationResult` | after the user answers an MCP elicitation |
+| 31 | `SessionEnd` | a session ends |
 
-### 1.2 `StopFailure` — o sensor que resolve a detecção de erro sem proxy
+### 1.2 `StopFailure` — the sensor that solves error detection without a proxy
 
 ```jsonc
 {
@@ -78,104 +78,104 @@ Fonte: [code.claude.com/docs/en/hooks](https://code.claude.com/docs/en/hooks). C
     "StopFailure": [
       {
         "matcher": "rate_limit|authentication_failed|overloaded|billing_error|oauth_org_not_allowed",
-        "hooks": [ { "type": "command", "command": "/caminho/para/kyomei-hook" } ]
+        "hooks": [ { "type": "command", "command": "/path/to/kyomei-hook" } ]
       }
     ]
   }
 }
 ```
 
-**Tipos de erro disponíveis no matcher:**
+**Error types available in the matcher:**
 
 ```
 rate_limit · overloaded · authentication_failed · oauth_org_not_allowed · billing_error
 invalid_request · model_not_found · server_error · max_output_tokens · unknown
 ```
 
-**Limitação documentada:** *"Output and exit code are ignored"* — o hook **não pode bloquear a ação nem
-devolver uma decisão**. Serve apenas para efeito colateral: registrar, notificar, agir por fora.
+**Documented limitation:** *"Output and exit code are ignored"* — the hook **cannot block the action or
+return a decision**. It only serves for side effects: logging, notifying, acting from outside.
 
-> **Consequência prática:** a requisição já falhou quando o hook roda. A troca de conta que ele dispara
-> vale para a **próxima** mensagem — o que é aceitável, porque a troca pega em sessão viva
-> ([R4 §4](04-viabilidade-vscode.md)).
+> **Practical consequence:** the request has already failed when the hook runs. The account swap it triggers
+> applies to the **next** message — which is acceptable, because the swap is picked up by a live session
+> ([R4 §4](04-vscode-feasibility.md)).
 
-### 1.3 `SessionEnd` — e o matcher que detecta o anti-padrão nº 1
+### 1.3 `SessionEnd` — and the matcher that detects anti-pattern no. 1
 
-Matcher filtra por motivo de término:
+The matcher filters by termination reason:
 
 ```
 clear · resume · logout · prompt_input_exit · bypass_permissions_disabled · other
 ```
 
-> **`logout` é ouro:** o anti-padrão nº 1 do [R6](06-handoff-e-brief-do-projeto.md) — *nunca
-> `claude auth logout` com contas gerenciadas, porque revoga a família de tokens* — passa a ser
-> **detectável em tempo real**, em vez de descoberto pelo estrago.
+> **`logout` is gold:** anti-pattern no. 1 of [R6](06-handoff-and-project-brief.md) — *never
+> `claude auth logout` with managed accounts, because it revokes the token family* — becomes
+> **detectable in real time**, instead of discovered through the damage.
 
-**Limitações:** saída e código de retorno também ignorados. E há um **orçamento de tempo compartilhado de
-1,5 s** para todos os hooks de `SessionEnd` juntos (elevável até 60 s via `timeout` individual).
+**Limitations:** output and exit code are also ignored. And there is a **shared time budget of
+1.5 s** for all `SessionEnd` hooks together (raisable up to 60 s via an individual `timeout`).
 
-### 1.4 O que a documentação não diz
+### 1.4 What the documentation does not say
 
-- **`SessionStart` dispara antes ou depois de o Claude Code ler a credencial?** Não documentado. `Setup`
-  dispara antes do trabalho da sessão (mas só em `--init-only`/`--init`/`--maintenance`). **É um teste de
-  ~15 minutos** e decide se a semeadura pega já na primeira sessão ou só na seguinte
-- `SessionStart` recebe um campo `model` **opcional, não garantido**, e reporta
-  `source: "resume"` / `"fork"` conforme o caso
+- **Does `SessionStart` fire before or after Claude Code reads the credential?** Undocumented. `Setup`
+  fires before the session's work (but only in `--init-only`/`--init`/`--maintenance`). **It is a
+  ~15-minute test** and decides whether seeding is picked up in the very first session or only in the next one
+- `SessionStart` receives an **optional, not guaranteed** `model` field, and reports
+  `source: "resume"` / `"fork"` as the case may be
 
-### 1.5 Outros eventos com uso direto para nós
+### 1.5 Other events with direct use for us
 
-| Evento | Uso |
+| Event | Use |
 |---|---|
-| `SessionStart` | buscar crachá fresco, escrever, **registrar a sessão no coordenador** (F-5) |
-| `SessionEnd` | desregistrar a sessão; matcher `logout` como alarme |
-| `ConfigChange` | detectar **outro gerenciador de credencial** mexendo — claude-swap #207/#153 |
-| `PostToolUseFailure`, `PostToolBatch`, `SubagentStart`/`SubagentStop` | telemetria de uso mais fina, se quisermos |
+| `SessionStart` | fetch a fresh badge, write it, **register the session with the coordinator** (F-5) |
+| `SessionEnd` | deregister the session; `logout` matcher as an alarm |
+| `ConfigChange` | detect **another credential manager** meddling — claude-swap #207/#153 |
+| `PostToolUseFailure`, `PostToolBatch`, `SubagentStart`/`SubagentStop` | finer-grained usage telemetry, if we want it |
 
-### 1.6 Estado nesta máquina
+### 1.6 State on this machine
 
-`~/.claude/hooks/` existe e está **vazio**. Nem `settings.json` nem `settings.local.json` têm a chave
-`hooks`. **Nada a preservar em merge — mas a chave é do usuário, e o merge terá que ser por chave, com a
-mesma disciplina do `mcpOAuth`.**
+`~/.claude/hooks/` exists and is **empty**. Neither `settings.json` nor `settings.local.json` has the
+`hooks` key. **Nothing to preserve in a merge — but the key belongs to the user, and the merge will have to be per key, with the
+same discipline as `mcpOAuth`.**
 
 ---
 
 <a id="2"></a>
-## 2. Autenticação: precedência, e duas portas inexploradas
+## 2. Authentication: precedence, and two unexplored doors
 
-Fonte: [code.claude.com/docs/en/authentication](https://code.claude.com/docs/en/authentication).
+Source: [code.claude.com/docs/en/authentication](https://code.claude.com/docs/en/authentication).
 
-### 2.1 A ordem de precedência, documentada
+### 2.1 The order of precedence, documented
 
 ```
-1. Credenciais de provedor de nuvem   (CLAUDE_CODE_USE_BEDROCK / _VERTEX / _FOUNDRY)
+1. Cloud provider credentials         (CLAUDE_CODE_USE_BEDROCK / _VERTEX / _FOUNDRY)
 2. ANTHROPIC_AUTH_TOKEN               → header Authorization: Bearer
 3. ANTHROPIC_API_KEY                  → header X-Api-Key
-4. apiKeyHelper                       → saída de um script
-5. CLAUDE_CODE_OAUTH_TOKEN            → token longo de claude setup-token
-6. Credenciais OAuth de assinatura    → o que /login grava   ← o que estudamos 12 relatórios
+4. apiKeyHelper                       → output of a script
+5. CLAUDE_CODE_OAUTH_TOKEN            → long-lived token from claude setup-token
+6. Subscription OAuth credentials     → what /login writes   ← what we studied for 12 reports
 ```
 
-Uma sessão de **Claude apps gateway** fica **fora** dessa lista: é seleção de provedor, e supera até
+A **Claude apps gateway** session sits **outside** that list: it is provider selection, and overrides even
 Bedrock/Vertex/Foundry.
 
-**Detalhes que importam:**
-- Com `ANTHROPIC_API_KEY` definido e assinatura ativa, **a chave prevalece depois de aprovada**. Em modo
-  interativo você é perguntado uma vez e a escolha é lembrada; **em `-p` a chave é sempre usada quando
-  presente**. Isso confirma o cuidado do [R9 §8](09-experimento-da-credencial-sem-refresh-token.md) de
-  limpar as três variáveis em todo teste
-- `apiKeyHelper`, `ANTHROPIC_API_KEY` e `ANTHROPIC_AUTH_TOKEN` **valem para o CLI e para as superfícies
-  que o embrulham** — extensão do VS Code, Agent SDK, GitHub Actions. **O Claude Desktop e as sessões em
-  nuvem não chamam `apiKeyHelper` nem leem essas variáveis** (usam OAuth)
-- **Claude Code on the Web sempre usa as credenciais de assinatura** — variáveis no sandbox não
-  sobrepõem
+**Details that matter:**
+- With `ANTHROPIC_API_KEY` set and an active subscription, **the key prevails once approved**. In
+  interactive mode you are asked once and the choice is remembered; **in `-p` the key is always used when
+  present**. This confirms the care taken in [R9 §8](09-credential-without-refresh-token-experiment.md) to
+  clear the three variables in every test
+- `apiKeyHelper`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` **apply to the CLI and to the surfaces
+  that wrap it** — VS Code extension, Agent SDK, GitHub Actions. **Claude Desktop and cloud
+  sessions do not call `apiKeyHelper` nor read those variables** (they use OAuth)
+- **Claude Code on the Web always uses the subscription credentials** — variables in the sandbox do not
+  override them
 
-### 2.2 Porta A · `claude setup-token` — um token OAuth de um ano
+### 2.2 Door A · `claude setup-token` — a one-year OAuth token
 
 ```bash
 claude setup-token
 ```
 
-Da documentação:
+From the documentation:
 
 > *"For CI pipelines, scripts, or other environments where interactive browser login isn't available,
 > generate a **one-year OAuth token**. […] The command opens the same browser authorization flow as
@@ -185,24 +185,24 @@ Da documentação:
 > *"This token **authenticates with your Claude subscription** and requires a Pro, Max, Team, or
 > Enterprise plan."*
 
-**O preço, explícito:**
+**The price, explicit:**
 
 > *"It can only make model requests, so it **can't establish Remote Control sessions or fetch claude.ai
 > connectors**. MCP servers you configure locally still work."*
 
-**E mais uma restrição:** *"Bare mode (`--bare`) does not read `CLAUDE_CODE_OAUTH_TOKEN`."*
+**And one more restriction:** *"Bare mode (`--bare`) does not read `CLAUDE_CODE_OAUTH_TOKEN`."*
 
-**O que o [R13 §3.3](13-achados-da-comunidade.md) acrescenta, e que a documentação não diz:** o clauth
-usa isso **em produção** desde a issue #52, exatamente para resolver o problema de dois escritores sobre
-uma cadeia de uso único. E **os escopos são reduzidos** — `user:inference` + `user:sessions:claude_code`
-— o que faz **`/api/oauth/usage` responder 403** para esse token (verificado ao vivo por eles).
+**What [R13 §3.3](13-community-findings.md) adds, and the documentation does not say:** clauth
+uses this **in production** since issue #52, precisely to solve the problem of two writers over
+a single-use chain. And **the scopes are reduced** — `user:inference` + `user:sessions:claude_code`
+— which makes **`/api/oauth/usage` answer 403** for that token (verified live by them).
 
-> **Se isso valer para o nosso caso, F-1 (renovação com dono único) e F-2 (lock distribuído) deixam de
-> ser obrigatórios**, porque um token que não rotaciona não tem o que ser queimado.
+> **If this holds for our case, F-1 (renewal with a single owner) and F-2 (distributed lock) stop
+> being mandatory**, because a token that does not rotate has nothing to be burned.
 
-### 2.3 Porta B · `apiKeyHelper` — o cliente busca o crachá sozinho
+### 2.3 Door B · `apiKeyHelper` — the client fetches the badge on its own
 
-Da documentação de autenticação:
+From the authentication documentation:
 
 > *"Configure the [`apiKeyHelper`] setting to run a shell script that returns an API key."*
 >
@@ -216,66 +216,66 @@ Da documentação de autenticação:
 > with `Your apiKeyHelper script is failing` **within three attempts**. Before v2.1.208, helper failures
 > surfaced as a generic 401 after about ten silent retries."*
 
-Da documentação de settings: roda pelo shell do sistema (`/bin/sh` no Unix, **`cmd` no Windows**), e a
-saída é enviada **como `X-Api-Key` e como `Authorization: Bearer`**. Vive apenas no escopo de usuário
-(`~/.claude/settings.json`), não em projeto nem local.
+From the settings documentation: it runs through the system shell (`/bin/sh` on Unix, **`cmd` on Windows**), and the
+output is sent **as `X-Api-Key` and as `Authorization: Bearer`**. It lives only in the user scope
+(`~/.claude/settings.json`), not in project or local.
 
-**Se um access token de assinatura for aceito por esse caminho, deixam de ser necessários:**
+**If a subscription access token is accepted through this path, these stop being necessary:**
 
-| Recurso | Por quê |
+| Feature | Why |
 |---|---|
-| **R-10** protocolo de lock | não há arquivo em disputa |
-| **R-11** escrita atômica | não há escrita |
-| **R-12** merge preservando `mcpOAuth` | o arquivo não é tocado |
-| a margem de 5 min do [R11](11-sessao-longa-e-a-margem-de-renovacao.md) | o TTL do helper substitui |
+| **R-10** lock protocol | there is no contested file |
+| **R-11** atomic write | there is no write |
+| **R-12** merge preserving `mcpOAuth` | the file is not touched |
+| the 5-min margin of [R11](11-long-session-and-renewal-margin.md) | the helper's TTL replaces it |
 
-**As três ressalvas, e a terceira é a mais séria:**
+**The three caveats, and the third is the most serious:**
 
-1. A saída vai nos **dois** headers. Um token `sk-ant-oat01-` provavelmente é aceito no `Bearer`. **Não
-   medido.**
-2. **A Anthropic classifica esse caminho como "credencial de ambiente", não como assinatura.** A
-   documentação diz que `forceLoginOrgUUID` **bloqueia** sessões de `apiKeyHelper` *"since organization
-   membership can't be verified for an environment credential"*. Categoria diferente.
-3. **Zero dos 13 projetos do levantamento usa qualquer uma das duas portas.** Ou ninguém percebeu, ou
-   alguém tentou e não funciona.
+1. The output goes into **both** headers. An `sk-ant-oat01-` token is probably accepted in `Bearer`. **Not
+   measured.**
+2. **Anthropic classifies this path as an "environment credential", not as a subscription.** The
+   documentation says `forceLoginOrgUUID` **blocks** `apiKeyHelper` sessions *"since organization
+   membership can't be verified for an environment credential"*. A different category.
+3. **Zero of the 13 projects in the survey use either of the two doors.** Either nobody noticed, or
+   someone tried and it does not work.
 
-### 2.4 Aviso de expiração — nativo desde a v2.1.203
+### 2.4 Expiry warning — native since v2.1.203
 
 > *"When the login you created with `/login` is within **three days** of expiring, Claude Code shows a
 > warning at startup: `Your login expires in 3 days · run /login to renew`."*
-> Requer v2.1.203+. **Antes da v2.1.217 o aviso aparecia com cinco dias de antecedência.**
+> Requires v2.1.203+. **Before v2.1.217 the warning appeared five days in advance.**
 
-E `/status` mostra uma linha `Login` lendo `Expired — log in again`, com organização e e-mail salvos,
-desde a **v2.1.210**. O aviso **nunca bloqueia uma requisição**.
+And `/status` shows a `Login` line reading `Expired — log in again`, with the saved organisation and e-mail,
+since **v2.1.210**. The warning **never blocks a request**.
 
-**Não aparece** quando a credencial ativa vem de provedor de nuvem, `ANTHROPIC_API_KEY`,
-`ANTHROPIC_AUTH_TOKEN` ou `apiKeyHelper`.
+It **does not appear** when the active credential comes from a cloud provider, `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper`.
 
-> **Corrige o [R8 §2](08-anatomia-da-credencial-e-arquiteturas.md)**, que apostava nisso como o melhor
-> retorno por linha de código do projeto. Continua valendo **agregar** as N contas num painel — inclusive
-> as que ninguém abriu, que é justamente onde o aviso individual não chega.
+> **Corrects [R8 §2](08-credential-anatomy-and-architectures.md)**, which bet on this as the best
+> return per line of code in the project. It is still worth **aggregating** the N accounts in one panel — including
+> the ones nobody has opened, which is precisely where the individual warning does not reach.
 
-Documentação de erro correspondente: uma vez expirado e sem poder renovar, cada requisição falha com
-`Login expired · Please run /login`. **Antes da v2.1.206 isso aparecia como erro de modelo.**
+Corresponding error documentation: once expired and unable to renew, every request fails with
+`Login expired · Please run /login`. **Before v2.1.206 this appeared as a model error.**
 
-### 2.5 `forceLoginMethod` e `forceLoginOrgUUID`
+### 2.5 `forceLoginMethod` and `forceLoginOrgUUID`
 
-Managed settings que restringem o login a uma organização Anthropic específica. **Não é o nosso caso**
-(contas pessoais), mas o comportamento documentado tem dois detalhes informativos:
+Managed settings that restrict login to a specific Anthropic organisation. **Not our case**
+(personal accounts), but the documented behaviour has two informative details:
 
-- Na v2.1.212+, **todos os caminhos de login** enforçam `forceLoginMethod` — terminal, extensão VS Code,
-  Agent SDK, `claude setup-token`, `/install-github-app`, gateway. Antes, só o terminal
-- `claude setup-token` e `/install-github-app` **enforçam apenas `forceLoginMethod`**, não o
+- In v2.1.212+, **every login path** enforces `forceLoginMethod` — terminal, VS Code extension,
+  Agent SDK, `claude setup-token`, `/install-github-app`, gateway. Before, only the terminal did
+- `claude setup-token` and `/install-github-app` **enforce only `forceLoginMethod`**, not
   `forceLoginOrgUUID` — *"so they can mint a token in a different organization"*
-- As duas chaves **bloqueiam sessões autenticadas por `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` ou
-  `apiKeyHelper`** — ver §2.3, ressalva 2
+- Both keys **block sessions authenticated by `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or
+  `apiKeyHelper`** — see §2.3, caveat 2
 
 ---
 
 <a id="3"></a>
-## 3. Onde mora a credencial, por plataforma
+## 3. Where the credential lives, per platform
 
-Da documentação de autenticação, seção *Credential management*, **literal**:
+From the authentication documentation, section *Credential management*, **verbatim**:
 
 > - *"On **macOS**, credentials are stored in the encrypted macOS Keychain."*
 > - *"On **Linux**, credentials are stored in `~/.claude/.credentials.json` with file mode `0600`."*
@@ -288,93 +288,93 @@ Da documentação de autenticação, seção *Credential management*, **literal*
 
 | | Linux | **Windows** | macOS |
 |---|---|---|---|
-| Formato | arquivo JSON | **arquivo JSON** | Keychain criptografado |
-| Caminho | `~/.claude/.credentials.json` | `%USERPROFILE%\.claude\.credentials.json` | service name derivado — ver abaixo |
-| Permissão | `0600` | **herda a ACL do diretório de perfil** | — |
-| `CLAUDE_CONFIG_DIR` respeitado | ✅ | ✅ **documentado** | ✅ (ver C-2 no [R13 §10](13-achados-da-comunidade.md)) |
+| Format | JSON file | **JSON file** | encrypted Keychain |
+| Path | `~/.claude/.credentials.json` | `%USERPROFILE%\.claude\.credentials.json` | derived service name — see below |
+| Permission | `0600` | **inherits the profile directory's ACL** | — |
+| `CLAUDE_CONFIG_DIR` honoured | ✅ | ✅ **documented** | ✅ (see C-2 in [R13 §10](13-community-findings.md)) |
 
-**No macOS**, o service name é derivado do config dir —
-`Claude Code-credentials-{first8(sha256(CLAUDE_CONFIG_DIR))}` — e existe
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` para sobrepor. Não documentado oficialmente; medido por instrumentação
-na issue #8 do claude-code-profiles ([R13 §10, C-2](13-achados-da-comunidade.md)).
+**On macOS**, the service name is derived from the config dir —
+`Claude Code-credentials-{first8(sha256(CLAUDE_CONFIG_DIR))}` — and there is
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` to override it. Not officially documented; measured by instrumentation
+in claude-code-profiles issue #8 ([R13 §10, C-2](13-community-findings.md)).
 
-> **Windows nativo funciona como Linux.** Sem DPAPI, sem Credential Manager. O único diferente é o macOS,
-> que está fora do escopo.
+> **Native Windows works like Linux.** No DPAPI, no Credential Manager. The only different one is macOS,
+> which is out of scope.
 >
-> **A única perda:** a ACL herdada não é equivalente ao `0600` — ver [R13 §6.2](13-achados-da-comunidade.md).
+> **The only loss:** the inherited ACL is not equivalent to `0600` — see [R13 §6.2](13-community-findings.md).
 
-**Tipos de autenticação suportados no mesmo arquivo:** credenciais claude.ai, credenciais da API Claude,
-Microsoft Foundry Auth, Bedrock Auth, Vertex Auth, e tokens de sessão do Claude apps gateway.
+**Authentication types supported in the same file:** claude.ai credentials, Claude API credentials,
+Microsoft Foundry Auth, Bedrock Auth, Vertex Auth, and Claude apps gateway session tokens.
 
 ---
 
 <a id="4"></a>
-## 4. Managed settings e version pinning — o F-6 sem código
+## 4. Managed settings and version pinning — F-6 without code
 
-Fonte: [code.claude.com/docs/en/settings](https://code.claude.com/docs/en/settings).
+Source: [code.claude.com/docs/en/settings](https://code.claude.com/docs/en/settings).
 
-### 4.1 Onde ficam os arquivos de configuração
+### 4.1 Where the configuration files live
 
-| Escopo | macOS | Linux/WSL | **Windows** |
+| Scope | macOS | Linux/WSL | **Windows** |
 |---|---|---|---|
-| Usuário | `~/.claude/settings.json` | `~/.claude/settings.json` | `%USERPROFILE%\.claude\settings.json` |
-| Projeto | `.claude/settings.json` | idem | idem |
-| Local | `.claude/settings.local.json` | idem | idem |
-| **Gerenciado** | `/Library/Application Support/ClaudeCode/managed-settings.json` | `/etc/claude-code/managed-settings.json` | `C:\Program Files\ClaudeCode\managed-settings.json` |
-| Gerenciado (drop-in) | `…/managed-settings.d/*.json` | `/etc/claude-code/managed-settings.d/*.json` | `C:\Program Files\ClaudeCode\managed-settings.d\*.json` |
-| **Registro (Windows)** | — | — | `HKLM\SOFTWARE\Policies\ClaudeCode` (admin) e `HKCU\SOFTWARE\Policies\ClaudeCode` (usuário), valor `Settings` como JSON |
+| User | `~/.claude/settings.json` | `~/.claude/settings.json` | `%USERPROFILE%\.claude\settings.json` |
+| Project | `.claude/settings.json` | same | same |
+| Local | `.claude/settings.local.json` | same | same |
+| **Managed** | `/Library/Application Support/ClaudeCode/managed-settings.json` | `/etc/claude-code/managed-settings.json` | `C:\Program Files\ClaudeCode\managed-settings.json` |
+| Managed (drop-in) | `…/managed-settings.d/*.json` | `/etc/claude-code/managed-settings.d/*.json` | `C:\Program Files\ClaudeCode\managed-settings.d\*.json` |
+| **Registry (Windows)** | — | — | `HKLM\SOFTWARE\Policies\ClaudeCode` (admin) and `HKCU\SOFTWARE\Policies\ClaudeCode` (user), value `Settings` as JSON |
 
-**Precedência, do mais forte para o mais fraco:**
+**Precedence, from strongest to weakest:**
 
 ```
-1. Gerenciado (não sobreponível, salvo exceções documentadas)
-2. Argumentos de linha de comando
+1. Managed (cannot be overridden, save for documented exceptions)
+2. Command-line arguments
 3. Local  (.claude/settings.local.json)
-4. Projeto (.claude/settings.json)
-5. Usuário
+4. Project (.claude/settings.json)
+5. User
 ```
 
-**Regras de permissão mesclam entre escopos** em vez de sobrescrever; um valor restritivo do escopo
-gerenciado prevalece.
+**Permission rules merge across scopes** instead of overwriting; a restrictive value from the managed
+scope prevails.
 
-> **Para o Windows, o registro é a via de Group Policy** — é como se distribui configuração para N
-> máquinas sem tocar em cada uma.
+> **On Windows, the registry is the Group Policy route** — it is how configuration is distributed to N
+> machines without touching each one.
 
-### 4.2 As chaves de versão
+### 4.2 The version keys
 
-| Chave | Onde pode aparecer | O que faz |
+| Key | Where it can appear | What it does |
 |---|---|---|
-| `autoUpdatesChannel` | usuário, projeto, local, gerenciado | `"latest"` (default) ou `"stable"` — este último fica ~1 semana atrás e **pula releases com regressões graves** |
-| `minimumVersion` | settings normais | **piso**: auto-update e `claude update` recusam instalar versão abaixo. Trocar de `latest` para `stable` via `/config` pergunta se você quer ficar na versão atual — e ficar **grava `minimumVersion`** |
-| `requiredMinimumVersion` | **só gerenciado** | mínimo obrigatório da organização |
-| `requiredMaximumVersion` | **só gerenciado** | máximo obrigatório; o auto-update também respeita esse teto |
+| `autoUpdatesChannel` | user, project, local, managed | `"latest"` (default) or `"stable"` — the latter stays ~1 week behind and **skips releases with serious regressions** |
+| `minimumVersion` | normal settings | **floor**: auto-update and `claude update` refuse to install a version below it. Switching from `latest` to `stable` via `/config` asks whether you want to stay on the current version — and staying **writes `minimumVersion`** |
+| `requiredMinimumVersion` | **managed only** | the organisation's mandatory minimum |
+| `requiredMaximumVersion` | **managed only** | mandatory maximum; auto-update also respects that ceiling |
 
-**A afirmação central**, da documentação de setup:
+**The central claim**, from the setup documentation:
 
 > *"The `minimumVersion` pin only constrains updates. **To make Claude Code refuse to start outside a
 > version range, use the managed settings `requiredMinimumVersion` and `requiredMaximumVersion`
 > instead.**"*
 
-**A ressalva**, da documentação de settings:
+**The caveat**, from the settings documentation:
 
 > *"`requiredMinimumVersion` and `requiredMaximumVersion` **fail open by design**: an **invalid value** is
 > stripped rather than enforced, so a bad policy push cannot prevent Claude Code from starting."*
 
-> **Leitura coerente das duas:** um valor **malformado** é descartado (proteção contra política
-> quebrada); uma **versão fora da faixa** impede o arranque. **Vale confirmar empiricamente antes de
-> depender disso.**
+> **A coherent reading of the two:** a **malformed** value is discarded (protection against a broken
+> policy); a **version outside the range** prevents startup. **Worth confirming empirically before
+> depending on it.**
 
-### 4.3 Como isso resolve o F-6
+### 4.3 How this solves F-6
 
-O [R7 §3](07-catalogo-de-recursos-e-cronograma.md) define **F-6 · uniformidade de versão de cliente**
-como necessidade sem solução, e o §5 o lista entre "o que reduz risco de verdade". O
-[R13 §2.2](13-achados-da-comunidade.md) mostra que **a versão viaja no corpo da requisição**
-(`x-anthropic-billing-header: cc_version=…`), o que torna a uniformidade um requisito e não um
-refinamento.
+[R7 §3](07-feature-catalogue-and-schedule.md) defines **F-6 · client version uniformity**
+as a need without a solution, and §5 lists it among "what genuinely reduces risk".
+[R13 §2.2](13-community-findings.md) shows that **the version travels in the request body**
+(`x-anthropic-billing-header: cc_version=…`), which makes uniformity a requirement and not a
+refinement.
 
 ```jsonc
 // C:\Program Files\ClaudeCode\managed-settings.json
-// ou HKLM\SOFTWARE\Policies\ClaudeCode → Settings
+// or HKLM\SOFTWARE\Policies\ClaudeCode → Settings
 {
   "autoUpdatesChannel": "stable",
   "requiredMinimumVersion": "2.1.220",
@@ -382,63 +382,63 @@ refinamento.
 }
 ```
 
-> **F-6 deixa de ser código (R-74, auto-update próprio com SHA-256) e vira um arquivo de configuração
-> distribuído.** O que sobra para nós é **distribuir e verificar** esse arquivo — e, se quisermos,
-> **medir** a versão de cada máquina, que é grátis (§5.1).
+> **F-6 stops being code (R-74, our own auto-update with SHA-256) and becomes a distributed configuration
+> file.** What is left for us is to **distribute and verify** that file — and, if we want,
+> **measure** each machine's version, which is free (§5.1).
 
-### 4.4 Desligar auto-update
+### 4.4 Turning auto-update off
 
 ```jsonc
 { "env": { "DISABLE_AUTOUPDATER": "1" } }
 ```
 
-`DISABLE_AUTOUPDATER` **só para a checagem em segundo plano**; `claude update` e `claude install`
-continuam funcionando. Para bloquear **todos** os caminhos, incluindo atualização manual, usar
-`DISABLE_UPDATES`. Homebrew, WinGet, apt, dnf e apk **não auto-atualizam por padrão**;
-`CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE=1` faz o Claude Code rodar o upgrade por você nos dois
-primeiros.
+`DISABLE_AUTOUPDATER` **only stops the background check**; `claude update` and `claude install`
+keep working. To block **every** path, including manual updates, use
+`DISABLE_UPDATES`. Homebrew, WinGet, apt, dnf and apk **do not auto-update by default**;
+`CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE=1` makes Claude Code run the upgrade for you on the first
+two.
 
-> ⚠️ **No WinGet o upgrade pode falhar enquanto o Claude Code está rodando, porque o Windows trava o
-> executável.**
+> ⚠️ **On WinGet the upgrade can fail while Claude Code is running, because Windows locks the
+> executable.**
 
-### 4.5 Outras chaves relacionadas a credencial
+### 4.5 Other credential-related keys
 
-| Chave | O que faz |
+| Key | What it does |
 |---|---|
 | `apiKeyHelper` | §2.3 |
-| `awsAuthRefresh` | script que modifica o diretório `.aws` (ex.: `aws sso login --profile x`) |
-| `awsCredentialExport` | script que imprime credenciais AWS em JSON |
-| `sandbox.credentials` | mascaramento/negação de credenciais no sandbox — **só gerenciado** |
+| `awsAuthRefresh` | script that modifies the `.aws` directory (e.g. `aws sso login --profile x`) |
+| `awsCredentialExport` | script that prints AWS credentials as JSON |
+| `sandbox.credentials` | masking/denial of credentials in the sandbox — **managed only** |
 
-**`CLAUDE_SECURESTORAGE_CONFIG_DIR` não aparece na documentação.** Existe; ver §3.
+**`CLAUDE_SECURESTORAGE_CONFIG_DIR` does not appear in the documentation.** It exists; see §3.
 
 ---
 
 <a id="5"></a>
-## 5. Superfícies locais observáveis
+## 5. Observable local surfaces
 
-Inspecionadas nesta máquina em 2026-08-07. **Tudo isto é leitura de arquivo — sem rede, sem quota, sem
-observar tráfego.**
+Inspected on this machine on 2026-08-07. **All of this is file reading — no network, no quota, no
+traffic observation.**
 
-### 5.1 `~/.claude/sessions/{pid}.json` — resolve F-5 e mede F-6
+### 5.1 `~/.claude/sessions/{pid}.json` — solves F-5 and measures F-6
 
-Chaves presentes:
+Keys present:
 
 ```
 cwd · entrypoint · kind · messagingSocketPath · name · nameSource
 peerProtocol · pid · procStart · sessionId · startedAt · version
 ```
 
-| Campo | Uso |
+| Field | Use |
 |---|---|
-| `pid`, `procStart`, `startedAt` | quem está rodando, desde quando — **F-5** |
-| `cwd` | em qual projeto (hashear antes de propagar — ver [R13 §7](13-achados-da-comunidade.md) e a distinção metadado/conteúdo) |
-| `sessionId` | correlacionar com o `metadata.user_id` que vai para a API |
-| **`version`** | **a versão do cliente daquela sessão — F-6, de graça** |
-| `entrypoint`, `kind` | CLI, extensão, background, etc. |
+| `pid`, `procStart`, `startedAt` | who is running, since when — **F-5** |
+| `cwd` | in which project (hash it before propagating — see [R13 §7](13-community-findings.md) and the metadata/content distinction) |
+| `sessionId` | correlate with the `metadata.user_id` that goes to the API |
+| **`version`** | **that session's client version — F-6, for free** |
+| `entrypoint`, `kind` | CLI, extension, background, etc. |
 
-O `claude-swap` já lê esse diretório para detecção de sessão viva, junto com liveness de PID
-(`process_detection.py:73-86`; no Windows,
+`claude-swap` already reads this directory for live-session detection, together with PID liveness
+(`process_detection.py:73-86`; on Windows,
 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION=0x1000)` + `CloseHandle`).
 
 ### 5.2 `~/.claude/ide/{pid}.lock`
@@ -447,12 +447,12 @@ O `claude-swap` já lê esse diretório para detecção de sessão viva, junto c
 authToken · ideName · pid · runningInWindows · transport · workspaceFolders
 ```
 
-Diz **qual editor** está aberto e em **quais pastas**. E o campo `runningInWindows` mostra que o cliente
-distingue Windows nativo de WSL.
+It says **which editor** is open and on **which folders**. And the `runningInWindows` field shows that the client
+distinguishes native Windows from WSL.
 
-### 5.3 `~/.claude/projects/**/*.jsonl` — transcrições
+### 5.3 `~/.claude/projects/**/*.jsonl` — transcripts
 
-**2.761 arquivos** nesta máquina. Campos estruturais presentes (contados sem ler conteúdo de conversa):
+**2,761 files** on this machine. Structural fields present (counted without reading conversation content):
 
 ```
 "type":"message" (103.446) · "type":"assistant" (51.469) · "stop_reason":"tool_use" (48.748)
@@ -460,9 +460,9 @@ distingue Windows nativo de WSL.
 "is_error":false (13.257) · "type":"thinking" (15.285) · "stop_reason":"end_turn" (2.702)
 ```
 
-> **`is_error` existe** — erros de ferramenta são registrados. **Se um erro de API cai ali é hipótese não
-> verificada**, e vale ~1 h para responder. Se cair, é um segundo sensor sem custo de rede, redundante
-> com o `StopFailure`.
+> **`is_error` exists** — tool errors are recorded. **Whether an API error lands there is an unverified
+> hypothesis**, and worth ~1 h to answer. If it does, it is a second sensor with no network cost, redundant
+> with `StopFailure`.
 
 ### 5.4 `~/.claude/daemon/`
 
@@ -471,11 +471,11 @@ control.key  (32 bytes)  ·  dispatch  (0 bytes)  ·  roster.json
 roster.json → { proto: number, supervisorPid: number, updatedAt: number, workers: object }
 ```
 
-O Claude Code tem um **daemon próprio com supervisor e workers**, usado para tarefas em segundo plano.
-Nesta máquina os arquivos têm mtime de 2026-07-10 — inativo. **Não é superfície pública; anotado para não
-ser confundido com o nosso.**
+Claude Code has **its own daemon with a supervisor and workers**, used for background tasks.
+On this machine the files have an mtime of 2026-07-10 — inactive. **It is not a public surface; noted so it is not
+confused with ours.**
 
-### 5.5 Todos os diretórios de `~/.claude`
+### 5.5 Every directory in `~/.claude`
 
 ```
 agent-memory · agents · backups · cache · chrome · .claude · commands · daemon · debug
@@ -483,83 +483,83 @@ file-history · hooks · ide · jobs · node_modules · paste-cache · plugins �
 rules · session-env · sessions · shell-snapshots · skills · tasks · teams
 ```
 
-Relevantes para nós: `sessions`, `ide`, `projects`, `hooks`, `plugins` (hardcoded, ver
-[R13 §6.14](13-achados-da-comunidade.md)), `debug`.
+Relevant for us: `sessions`, `ide`, `projects`, `hooks`, `plugins` (hardcoded, see
+[R13 §6.14](13-community-findings.md)), `debug`.
 
-### 5.6 Estrutura real da credencial nesta máquina
+### 5.6 Real structure of the credential on this machine
 
 ```jsonc
 {
   "claudeAiOauth": {
-    "accessToken":            108 chars,   // prefixo sk-ant-oat01-
-    "refreshToken":           108 chars,   // prefixo sk-ant-ort01-
-    "expiresAt":               13 dígitos, // epoch em MILISSEGUNDOS
-    "refreshTokenExpiresAt":   13 dígitos,
+    "accessToken":            108 chars,   // prefix sk-ant-oat01-
+    "refreshToken":           108 chars,   // prefix sk-ant-ort01-
+    "expiresAt":               13 digits,  // epoch in MILLISECONDS
+    "refreshTokenExpiresAt":   13 digits,
     "scopes":                  99 chars,
     "subscriptionType":         3 chars,   // "max"
     "rateLimitTier":           22 chars
   },
-  "mcpOAuth": { /* 7 servidores */ },
+  "mcpOAuth": { /* 7 servers */ },
   "organizationUuid": "…"
 }
 ```
 
-E em `~/.claude.json`: **`machineID` (64 caracteres hex = 256 bits)**, `userID` (64 chars), e o bloco
-`oauthAccount` com 19 campos, entre eles `accountUuid`, `emailAddress`, `organizationUuid`,
+And in `~/.claude.json`: **`machineID` (64 hex characters = 256 bits)**, `userID` (64 chars), and the
+`oauthAccount` block with 19 fields, among them `accountUuid`, `emailAddress`, `organizationUuid`,
 `organizationRole`, `seatTier`, `userRateLimitTier`.
 
-> `machineID` é o "Device ID" que o [R2 §1.4](02-dossie-aprofundado.md) descreve como enviado junto com
-> `account_uuid` e `organization_uuid`. **Fica dentro do `CLAUDE_CONFIG_DIR`**, então um config dir novo
-> gera um device novo.
+> `machineID` is the "Device ID" that [R2 §1.4](02-in-depth-dossier.md) describes as sent together with
+> `account_uuid` and `organization_uuid`. **It lives inside `CLAUDE_CONFIG_DIR`**, so a new config dir
+> generates a new device.
 >
-> ⚠️ **O `.credentials.json` tem 5 chaves compartilhadas + 2 do slot** — ver
-> [R13 §5.6](13-achados-da-comunidade.md). O bloco acima é o desta máquina, que não usa
-> `trustedDeviceToken` nem os três `mcp*` extras.
+> ⚠️ **`.credentials.json` has 5 shared keys + 2 slot keys** — see
+> [R13 §5.6](13-community-findings.md). The block above is this machine's, which does not use
+> `trustedDeviceToken` nor the three extra `mcp*` keys.
 
 ---
 
 <a id="6"></a>
-## 6. Windows nativo, oficialmente
+## 6. Native Windows, officially
 
-Fonte: [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup).
+Source: [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup).
 
-### 6.1 Requisitos e instalação
+### 6.1 Requirements and installation
 
 | | |
 |---|---|
-| SO | **Windows 10 1809+** ou Windows Server 2019+ |
-| Hardware | 4 GB+ RAM, x64 ou **ARM64** |
-| Shell | Bash, Zsh, **PowerShell ou CMD** |
+| OS | **Windows 10 1809+** or Windows Server 2019+ |
+| Hardware | 4 GB+ RAM, x64 or **ARM64** |
+| Shell | Bash, Zsh, **PowerShell or CMD** |
 | PowerShell | `irm https://claude.ai/install.ps1 \| iex` |
 | CMD | `curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd` |
-| WinGet | `winget install Anthropic.ClaudeCode` (**não auto-atualiza**) |
-| npm | plataformas `win32-x64` e `win32-arm64` disponíveis; requer Node 22+ desde a v2.1.198 (mas o binário instalado **não usa Node em runtime**) |
+| WinGet | `winget install Anthropic.ClaudeCode` (**does not auto-update**) |
+| npm | `win32-x64` and `win32-arm64` platforms available; requires Node 22+ since v2.1.198 (but the installed binary **does not use Node at runtime**) |
 
-**Não precisa de Administrador** para instalar.
+**No Administrator needed** to install.
 
-### 6.2 A tabela oficial de escolha
+### 6.2 The official choice table
 
-| Opção | Requer | **Sandboxing** | Quando usar |
+| Option | Requires | **Sandboxing** | When to use |
 |---|---|---|---|
-| **Windows nativo** | nada; Git for Windows é opcional | ❌ **não suportado** | projetos e ferramentas nativos de Windows |
-| **WSL 2** | WSL 2 habilitado | ✅ suportado | toolchains Linux ou execução sandboxed |
-| WSL 1 | WSL 1 habilitado | ❌ | se WSL 2 indisponível |
+| **Native Windows** | nothing; Git for Windows is optional | ❌ **not supported** | native Windows projects and tools |
+| **WSL 2** | WSL 2 enabled | ✅ supported | Linux toolchains or sandboxed execution |
+| WSL 1 | WSL 1 enabled | ❌ | if WSL 2 is unavailable |
 
-> **A única perda funcional documentada do Windows nativo é o sandboxing.**
+> **The only documented functional loss of native Windows is sandboxing.**
 
-### 6.3 Bash vs PowerShell como ferramenta
+### 6.3 Bash vs PowerShell as the tool
 
-- **Sem Git for Windows:** o Claude Code roda comandos pela **ferramenta PowerShell**
-- **Com Git for Windows:** usa **Git Bash** para a ferramenta Bash. Se não encontrar:
+- **Without Git for Windows:** Claude Code runs commands through the **PowerShell tool**
+- **With Git for Windows:** it uses **Git Bash** for the Bash tool. If it cannot find it:
 
 ```jsonc
 { "env": { "CLAUDE_CODE_GIT_BASH_PATH": "C:\\Program Files\\Git\\bin\\bash.exe" } }
 ```
 
-- Com Git for Windows instalado, a ferramenta PowerShell está em rollout progressivo como opção
-  adicional: `CLAUDE_CODE_USE_POWERSHELL_TOOL=1` para optar, `0` para sair
+- With Git for Windows installed, the PowerShell tool is in progressive rollout as an additional
+  option: `CLAUDE_CODE_USE_POWERSHELL_TOOL=1` to opt in, `0` to opt out
 
-### 6.4 Desinstalação — confirma os caminhos
+### 6.4 Uninstalling — confirms the paths
 
 ```powershell
 Remove-Item -Path "$env:USERPROFILE\.local\bin\claude.exe" -Force
@@ -568,27 +568,27 @@ Remove-Item -Path "$env:USERPROFILE\.claude" -Recurse -Force
 Remove-Item -Path "$env:USERPROFILE\.claude.json" -Force
 ```
 
-> **Confirma que `%USERPROFILE%\.claude` e `%USERPROFILE%\.claude.json` são os caminhos reais** — e note
-> a mesma assimetria do Linux: **`.claude.json` fica na home, não dentro de `.claude\`**.
+> **Confirms that `%USERPROFILE%\.claude` and `%USERPROFILE%\.claude.json` are the real paths** — and note
+> the same asymmetry as on Linux: **`.claude.json` lives in the home directory, not inside `.claude\`**.
 
-A extensão do VS Code, o plugin JetBrains e o app Desktop **também escrevem em `~/.claude/`** — o
-diretório é recriado se qualquer um deles rodar depois da remoção.
+The VS Code extension, the JetBrains plugin and the Desktop app **also write to `~/.claude/`** — the
+directory is recreated if any of them runs after the removal.
 
 ---
 
 <a id="7"></a>
-## 7. Integridade de binário e assinatura
+## 7. Binary integrity and signing
 
-Relevante para o F-6 e para distribuir o nosso próprio binário com a mesma disciplina.
+Relevant to F-6 and to distributing our own binary with the same discipline.
 
-### 7.1 O que a Anthropic publica
+### 7.1 What Anthropic publishes
 
-- Cada release publica um **`manifest.json` com checksums SHA-256 de todos os binários**, e o manifesto é
-  **assinado com GPG** — verificar a assinatura do manifesto verifica transitivamente cada binário
-- Chave em `https://downloads.claude.ai/keys/claude-code.asc`; **fingerprint
+- Each release publishes a **`manifest.json` with SHA-256 checksums of every binary**, and the manifest is
+  **GPG-signed** — verifying the manifest's signature transitively verifies each binary
+- Key at `https://downloads.claude.ai/keys/claude-code.asc`; **fingerprint
   `31DD DE24 DDFA B679 F42D 7BD2 BAA9 29FF 1A7E CACE`**
-- Assinaturas de manifesto disponíveis **a partir da release 2.1.89**; anteriores têm checksums sem
-  assinatura destacada
+- Manifest signatures available **from release 2.1.89 onwards**; earlier ones have checksums without a
+  detached signature
 
 ```bash
 REPO=https://downloads.claude.ai/claude-code-releases
@@ -598,36 +598,36 @@ curl -fsSLO "$REPO/$VERSION/manifest.json.sig"
 gpg --verify manifest.json.sig manifest.json
 ```
 
-### 7.2 Assinaturas de plataforma
+### 7.2 Platform signatures
 
 | | |
 |---|---|
-| **macOS** | assinado por "Anthropic PBC" e **notarizado pela Apple**. `codesign --verify --verbose ./claude` |
-| **Windows** | assinado por "Anthropic, PBC". `Get-AuthenticodeSignature .\claude.exe` |
-| **Linux** | binários **não** são individualmente assinados; a integridade vem do manifesto GPG, ou do gerenciador de pacotes (apt/dnf/apk têm repositórios assinados) |
+| **macOS** | signed by "Anthropic PBC" and **notarised by Apple**. `codesign --verify --verbose ./claude` |
+| **Windows** | signed by "Anthropic, PBC". `Get-AuthenticodeSignature .\claude.exe` |
+| **Linux** | binaries are **not** individually signed; integrity comes from the GPG manifest, or from the package manager (apt/dnf/apk have signed repositories) |
 
-### 7.3 O contraste com o que o levantamento faz
+### 7.3 The contrast with what the survey does
 
 | | |
 |---|---|
-| Anthropic | manifesto **assinado com GPG** + Authenticode + notarização Apple |
-| better-ccflare | **`.exe` assinado com Authenticode via SignPath** — só o PE; ELF/Mach-O passam sem assinatura |
-| caam | instalação assinada com **cosign** — mas a verificação **falhava aberta** (issue #59) |
-| claude-code-profiles | **`SHA256SUMS` não assinado**, vindo pelo mesmo canal do artefato |
+| Anthropic | **GPG-signed** manifest + Authenticode + Apple notarisation |
+| better-ccflare | **`.exe` signed with Authenticode via SignPath** — only the PE; ELF/Mach-O go unsigned |
+| caam | install signed with **cosign** — but verification **failed open** (issue #59) |
+| claude-code-profiles | **unsigned `SHA256SUMS`**, coming through the same channel as the artefact |
 
-> **Para o kyōmei:** manifesto assinado (cosign ou minisign) + Authenticode no `.exe`. E a verificação
-> **falha fechada** — a issue #59 do caam é o lembrete de por quê.
+> **For kyōmei:** signed manifest (cosign or minisign) + Authenticode on the `.exe`. And verification
+> **fails closed** — caam's issue #59 is the reminder of why.
 
 ---
 
 <a id="8"></a>
-## 8. Extrato do CHANGELOG relevante
+## 8. Relevant CHANGELOG extract
 
-Filtrado do `CHANGELOG.md` de `anthropics/claude-code`, mais recente primeiro.
+Filtered from the `CHANGELOG.md` of `anthropics/claude-code`, most recent first.
 
-### Credenciais e autenticação
+### Credentials and authentication
 
-| Versão | Entrada |
+| Version | Entry |
 |---|---|
 | 2.1.224 | *"Added sandbox credential-masking options: `extract` and `onExtractNoMatch` for structured env values, `decode: "jwt"` with `maskClaims` for JWT-aware masking, and `awsPairs`/`sigv4`"* |
 | 2.1.221 | *"Fixed Bedrock authentication with AWS SSO named profiles failing in desktop-managed sessions **on Windows machines that set a stray `HOME` environment variable**"* |
@@ -635,11 +635,11 @@ Filtrado do `CHANGELOG.md` de `anthropics/claude-code`, mais recente primeiro.
 | 2.1.207 | *"Fixed an indefinite hang **on Windows** when AWS credential resolution stalls"* |
 | 2.1.200 | *"Fixed background sessions silently stopping mid-turn after sleep/wake or when reopening a stalled session"* |
 
-> **`HOME` "perdido" no ambiente Windows já causou bug de autenticação.** Anotar.
+> **A "stray" `HOME` in the Windows environment has already caused an authentication bug.** Note it.
 
 ### Windows
 
-| Versão | Entrada |
+| Version | Entry |
 |---|---|
 | 2.1.224 | *"Fixed **Windows paths with `\u`-prefixed segments** (like `C:\Users\unicorn`) being corrupted into CJK characters"* |
 | 2.1.221 | *"Fixed `CLAUDE_CODE_GIT_BASH_PATH` on Windows exiting or being used as bash when the path isn't a bash/sh binary"* · *"Improved Windows startup: process creation times are now read via a **native kernel32 call** instead of spawning PowerShell"* |
@@ -648,12 +648,12 @@ Filtrado do `CHANGELOG.md` de `anthropics/claude-code`, mais recente primeiro.
 | 2.1.207 | *"Fixed `/background` and `claude --bg` failing with EUNKNOWN on Windows **when Group Policy blocks PowerShell 5.1**"* |
 | 2.1.205 | *"Fixed a Windows crash when the directory Claude was launched from is deleted, locked, or unmounted"* |
 
-> A entrada da 2.1.218 é a mesma classe do PR #159 do claude-swap ([R13 §6.5](13-achados-da-comunidade.md)):
-> **junction tratada como diretório comum destrói o alvo.** Aconteceu com o próprio Claude Code.
+> The 2.1.218 entry is the same class as claude-swap's PR #159 ([R13 §6.5](13-community-findings.md)):
+> **a junction treated as an ordinary directory destroys the target.** It happened to Claude Code itself.
 
 ### Hooks
 
-| Versão | Entrada |
+| Version | Entry |
 |---|---|
 | 2.1.219 | *"Added `DirectoryAdded` hook that fires after `/add-dir` or the SDK `register_repo_root` control request registers a new working directory mid-session"* |
 | 2.1.212 | *"Changed `SessionStart` hooks to report source `"fork"` when a session begins as a fork instead of `"resume"`"* |
@@ -661,7 +661,7 @@ Filtrado do `CHANGELOG.md` de `anthropics/claude-code`, mais recente primeiro.
 
 ### MCP
 
-| Versão | Entrada |
+| Version | Entry |
 |---|---|
 | 2.1.224 | *"Fixed MCP tools that connect mid-turn being deferred for tool search without their names announced to the model"* |
 | 2.1.219 | *"Added HTTP status and error text to `claude mcp list` and `/mcp` when a server fails to connect"* |
@@ -670,18 +670,18 @@ Filtrado do `CHANGELOG.md` de `anthropics/claude-code`, mais recente primeiro.
 | 2.1.198 | *"Added startup notice when MCP servers need authentication, pointing at `/mcp`"* |
 | 2.1.191 | *"Improved MCP OAuth: discovery and token requests now retry once after transient network errors"* |
 
-### Proxy, base URL e Remote Control
+### Proxy, base URL and Remote Control
 
-| Versão | Entrada |
+| Version | Entry |
 |---|---|
 | 2.1.224 / 2.1.222 | *"Fixed stream idle timeout firing on custom `ANTHROPIC_BASE_URL` gateways despite server keep-alive pings"* |
 | 2.1.221 | *"Improved tool search on Google Vertex AI: re-enabled for Claude 4.5-generation and newer models"* · *"Changed Remote Control auto-start so **repo-local settings can no longer turn it on**"* |
 | 2.1.217 / 2.1.207 | *"Fixed startup connectivity check hanging behind an HTTPS proxy; it now uses the same proxy-aware transport as API requests"* |
-| **2.1.198** | ***"Remote Control is now disabled when `ANTHROPIC_BASE_URL` points at a non-Anthropic host"*** — confirma o [R5 §3k](05-testes-empiricos.md) |
+| **2.1.198** | ***"Remote Control is now disabled when `ANTHROPIC_BASE_URL` points at a non-Anthropic host"*** — confirms [R5 §3k](05-empirical-tests.md) |
 
-### Daemon e sessões em segundo plano
+### Daemon and background sessions
 
-| Versão | Entrada |
+| Version | Entry |
 |---|---|
 | 2.1.224 | *"Fixed plugin install records being silently corrupted when the same plugin is installed in multiple projects"* |
 | 2.1.212 | *"Added `/subtask` for launching subagents within a session"* |
@@ -692,31 +692,31 @@ Filtrado do `CHANGELOG.md` de `anthropics/claude-code`, mais recente primeiro.
 ---
 
 <a id="9"></a>
-## 9. O que isso substitui no nosso catálogo
+## 9. What this replaces in our catalogue
 
-| Item do catálogo | Estado antes | Estado agora |
+| Catalogue item | State before | State now |
 |---|---|---|
-| **R-33** gatilho por 429 · **R-34** por 529 | impossíveis no chaveiro (servidor cego ao tráfego) | ✅ **hook `StopFailure`** com matchers `rate_limit` e `overloaded` |
-| Parte de **R-85** detecção de ban | dependia de parsear erro do upstream num proxy | ✅ matchers `oauth_org_not_allowed` e `billing_error` — **com a ressalva do [R13 §3.7](13-achados-da-comunidade.md): 403 é indeterminado, só 401 é conclusivo** |
-| **F-5** quem está usando o quê | precisava de observação de tráfego | ✅ **ler `~/.claude/sessions/*.json`** |
-| **F-6** uniformidade de versão | sem solução; era o único F-* sem fase | ✅ **managed settings + registro do Windows**, sem código |
-| **R-74** auto-update com SHA-256 | seria a implementação do F-6 | ⬇️ **rebaixado** — a plataforma já faz. Sobra distribuir e verificar o arquivo de política |
-| **R-40** quota passiva dos headers | "privilégio de quem tem o tráfego" | ✅ **requisição mínima de ~10 tokens** ([R13 §9.9](13-achados-da-comunidade.md)) — não é passiva, mas é barata e evita o endpoint estrangulado |
-| Aviso de expiração do refresh token | seria recurso novo nosso | ⬇️ **nativo desde a v2.1.203.** Sobra **agregar** as N contas num painel |
-| **F-1** dono único · **F-2** lock distribuído | obrigatórios | ⚠️ **possivelmente desnecessários** se `claude setup-token` servir — ver §2.2 e [R13 §3.3](13-achados-da-comunidade.md) |
-| **R-10/R-11/R-12** lock, escrita atômica, merge | núcleo da fase 0 | ⚠️ **possivelmente desnecessários** se `apiKeyHelper` servir — ver §2.3 |
+| **R-33** trigger by 429 · **R-34** by 529 | impossible in the keyring (server blind to traffic) | ✅ **`StopFailure` hook** with the `rate_limit` and `overloaded` matchers |
+| Part of **R-85** ban detection | depended on parsing the upstream error in a proxy | ✅ `oauth_org_not_allowed` and `billing_error` matchers — **with the caveat from [R13 §3.7](13-community-findings.md): 403 is indeterminate, only 401 is conclusive** |
+| **F-5** who is using what | needed traffic observation | ✅ **read `~/.claude/sessions/*.json`** |
+| **F-6** version uniformity | no solution; it was the only F-* without a phase | ✅ **managed settings + Windows registry**, no code |
+| **R-74** auto-update with SHA-256 | would have been the implementation of F-6 | ⬇️ **demoted** — the platform already does it. What is left is distributing and verifying the policy file |
+| **R-40** passive quota from the headers | "the privilege of whoever has the traffic" | ✅ **minimal request of ~10 tokens** ([R13 §9.9](13-community-findings.md)) — it is not passive, but it is cheap and avoids the throttled endpoint |
+| Refresh token expiry warning | would have been a new feature of ours | ⬇️ **native since v2.1.203.** What is left is **aggregating** the N accounts in one panel |
+| **F-1** single owner · **F-2** distributed lock | mandatory | ⚠️ **possibly unnecessary** if `claude setup-token` serves — see §2.2 and [R13 §3.3](13-community-findings.md) |
+| **R-10/R-11/R-12** lock, atomic write, merge | core of phase 0 | ⚠️ **possibly unnecessary** if `apiKeyHelper` serves — see §2.3 |
 
-### Os testes que decidem
+### The tests that decide
 
-| # | Teste | Custo | O que decide |
+| # | Test | Cost | What it decides |
 |---|---|---|---|
-| **A** | `apiKeyHelper` aceita access token de assinatura? Vem da assinatura ou de "extra usage"? | ~30 min | **elimina R-10, R-11, R-12 e a margem de 5 min** |
-| **B** | `claude setup-token` — o token de 1 ano funciona? Escopos? Billing? | ~30 min | **elimina F-1 e F-2**. Já validado em produção pelo clauth, falta confirmar aqui |
-| **C** | O mesmo token serve **duas origens simultâneas**? (Device IDs distintos → depois IPs distintos) | ~40 min | **se o chaveiro é viável.** Continua sendo o fundamental |
-| **D** | `SessionStart` dispara antes ou depois da leitura da credencial? | ~15 min | se a semeadura pega já na primeira sessão |
-| **E** | `StopFailure` dispara de fato num 429 real? | ~20 min | se a troca reativa existe |
-| **F** | A requisição mínima de ~10 tokens devolve os headers de rate limit? | ~15 min | o mecanismo da fase 2 |
-| **G** | `requiredMinimumVersion`/`requiredMaximumVersion` de fato impedem o arranque? | ~15 min | se o F-6 é mesmo grátis |
-| **H** | Um erro de API aparece nos `.jsonl` de `projects/`? | ~1 h | segundo sensor, redundante com E |
+| **A** | Does `apiKeyHelper` accept a subscription access token? Does it come out of the subscription or of "extra usage"? | ~30 min | **eliminates R-10, R-11, R-12 and the 5-min margin** |
+| **B** | `claude setup-token` — does the 1-year token work? Scopes? Billing? | ~30 min | **eliminates F-1 and F-2**. Already validated in production by clauth, still to be confirmed here |
+| **C** | Does the same token serve **two simultaneous origins**? (Distinct Device IDs → then distinct IPs) | ~40 min | **whether the keyring is viable.** It is still the fundamental one |
+| **D** | Does `SessionStart` fire before or after the credential is read? | ~15 min | whether seeding is picked up in the very first session |
+| **E** | Does `StopFailure` actually fire on a real 429? | ~20 min | whether the reactive swap exists |
+| **F** | Does the minimal request of ~10 tokens return the rate-limit headers? | ~15 min | the phase 2 mechanism |
+| **G** | Do `requiredMinimumVersion`/`requiredMaximumVersion` actually prevent startup? | ~15 min | whether F-6 really is free |
+| **H** | Does an API error appear in the `.jsonl` files under `projects/`? | ~1 h | a second sensor, redundant with E |
 
-**A, B e C somam ~1 h 40 min e podem cortar semanas de escopo.**
+**A, B and C add up to ~1 h 40 min and can cut weeks of scope.**

@@ -158,7 +158,7 @@ serverName, serverUrl, discoveryState, clientId, redirectUri   all present
 ```
 
 This matters because it is **shape-identical to one letter of I-1's damage table**
-([`../docs/overview/05-invariantes.md`](../docs/overview/05-invariantes.md)):
+([`../docs/overview/05-invariants.md`](../docs/overview/05-invariants.md)):
 
 | Observation | I-1 diagnosis |
 |---|---|

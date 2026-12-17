@@ -4,7 +4,7 @@
 P1 (pair and pull), P2 (push) and P3's code (revocation with `--rotate`, health and readiness,
 `contrib/` units); `make check` green, plus a smoke test of the real binaries on loopback. **Not
 run:** P0's live probes, a real Cloudflare tunnel (the domain is still to be bought), and P4. It reopens one written decision —
-[`overview/02-arquitetura.md` §5](overview/02-arquitetura.md#5-a-malha), *"Tailscale, not
+[`overview/02-architecture.md` §5](overview/02-architecture.md#5-the-mesh), *"Tailscale, not
 Headscale"* — and otherwise builds on the architecture as written: one designated coordinator, the
 refresh token never leaves it, badges are the only credential that travels.
 
@@ -15,7 +15,7 @@ possible without code changes; joining works like AnyDesk — the operator hands
 confirms each person with a code.
 
 The risk posture of sharing subscriptions between people is recorded once, in
-[`overview/01-produto.md` §6](overview/01-produto.md#6-postura-de-risco), and is not restated here.
+[`overview/01-product.md` §6](overview/01-product.md#6-risk-posture), and is not restated here.
 
 ---
 
@@ -23,9 +23,9 @@ The risk posture of sharing subscriptions between people is recorded once, in
 
 | Stays as written | Changes |
 |---|---|
-| One designated coordinator; no election ([02 §4.1](overview/02-arquitetura.md)) | The coordinator is reachable over the public internet, behind a tunnel, instead of only inside a tailnet |
+| One designated coordinator; no election ([02 §4.1](overview/02-architecture.md)) | The coordinator is reachable over the public internet, behind a tunnel, instead of only inside a tailnet |
 | The refresh token never travels — not encrypted, not in failover | Badges travel **encrypted to each member's key**, so the transport never holds a usable token |
-| Epoch in the state from the first commit, client-side fencing ([02 §4.2](overview/02-arquitetura.md)) | Member identity is a key pair kyōmei manages, not a Tailscale node identity |
+| Epoch in the state from the first commit, client-side fencing ([02 §4.2](overview/02-architecture.md)) | Member identity is a key pair kyōmei manages, not a Tailscale node identity |
 | The vault backup goes out of band (I-19) | Revocation is kyōmei's (`team revoke`), with Cloudflare Access as a second, independent lever |
 
 **Why the transport cannot be trusted with the badge.** Cloudflare terminates TLS at its edge: an
@@ -125,7 +125,7 @@ account, every member holding that account's previous badge is holding a dead to
 
 ## 6. Epoch and fencing, from the first commit
 
-As written in [02 §4.2](overview/02-arquitetura.md): `kyomeid` reads the epoch from the vault and
+As written in [02 §4.2](overview/02-architecture.md): `kyomeid` reads the epoch from the vault and
 increments it on start; every badge carries it; a member refuses a badge with an epoch lower than the
 highest it has seen. With one coordinator behind one hostname, the case that needs it is the manual
 failover — a restored coordinator that comes back while the old one still answers. The startup

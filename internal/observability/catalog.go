@@ -12,7 +12,7 @@ import "log/slog"
 // file's source and prove that none of them was left without a descriptor.
 type Event string
 
-// The fifteen events docs/overview/03-tecnologia.md section 7 says must exist,
+// The fifteen events docs/overview/03-technology.md section 7 says must exist,
 // in the order the document lists them, then the ones added since. Adding one is a line here AND a line in
 // eventDescriptors below; the test fails on either half alone, naming it.
 //

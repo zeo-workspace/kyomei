@@ -1,117 +1,117 @@
-# Relatório 9 — O experimento que podia derrubar tudo, e não derrubou
+# Report 9 — The experiment that could have brought everything down, and did not
 
-> **Data:** 2026-08-06 · Claude Code 2.1.223 · Fecha a pergunta aberta da
-> [seção 6 do R8](08-anatomia-da-credencial-e-arquiteturas.md).
-> **Aparato:** [`scripts/credential-probe/`](scripts/credential-probe/) · evidência bruta em
+> **Date:** 2026-08-06 · Claude Code 2.1.223 · Closes the open question in
+> [section 6 of R8](08-credential-anatomy-and-architectures.md).
+> **Apparatus:** [`scripts/credential-probe/`](scripts/credential-probe/) · raw evidence in
 > `summary.2026-08-06.ndjson`.
 
 ---
 
-## 1. A pergunta e a resposta
+## 1. The question and the answer
 
-O chaveiro só existe se o Claude Code aceitar uma credencial com **access token e sem refresh token**.
-É o que permite ao servidor guardar todos os refresh tokens e distribuir apenas crachás de vida curta —
-e é o que impede as máquinas de se matarem, já que elas nunca recebem o que rotaciona
-([R7 §1.1](07-catalogo-de-recursos-e-cronograma.md)).
+The keyring only exists if Claude Code accepts a credential with **an access token and no refresh token**.
+That is what lets the server keep every refresh token and hand out only short-lived badges —
+and it is what stops the machines from killing each other, since they never receive what rotates
+([R7 §1.1](07-feature-catalogue-and-schedule.md)).
 
-**Resposta: sim.** Em sete cenários sem `refreshToken`, o Claude Code enviou a requisição normalmente,
-com o crachá semeado, e **não tocou no arquivo de credencial**.
+**Answer: yes.** In seven scenarios without `refreshToken`, Claude Code sent the request normally,
+with the seeded badge, and **did not touch the credential file**.
 
-| Hipótese do R8 §6 | Desfecho medido |
+| R8 §6 hypothesis | Measured outcome |
 |---|---|
-| Falha em silêncio e segue com o crachá válido | ✅ **é o que acontece** |
-| Pede login | não ocorreu |
-| Corrompe o arquivo | só com refresh token **falso** — ver §3 |
+| Fails silently and carries on with the valid badge | ✅ **this is what happens** |
+| Asks for login | did not occur |
+| Corrupts the file | only with a **fake** refresh token — see §3 |
 
-## 2. Não existe margem a respeitar
+## 2. There is no margin to respect
 
-A escada de vencimentos — 60 min, 15 min, 5 min, 1 min e já vencido — deu **resultado idêntico em todos
-os degraus**: duas requisições, ambas com o crachá semeado, arquivo intacto.
+The expiry ladder — 60 min, 15 min, 5 min, 1 min and already expired — gave an **identical result on every
+rung**: two requests, both with the seeded badge, file intact.
 
-Sem documento no arquivo, **não há verificação proativa que bloqueie a requisição**. O agente local não
-corre contra nenhum relógio interno do cliente.
+With no document in the file, **there is no proactive check that blocks the request**. The local agent does
+not race against any internal clock of the client.
 
-> ⚠️ Isso é sobre o **cliente**, não sobre o servidor. Um crachá vencido continua sendo recusado pela
-> Anthropic (caso 04: `Failed to authenticate. API Error: 401`). O agente precisa manter o crachá fresco
-> por razão funcional — só não precisa se antecipar a uma renovação que o cliente nunca tenta.
+> ⚠️ This is about the **client**, not the server. An expired badge is still refused by
+> Anthropic (case 04: `Failed to authenticate. API Error: 401`). The agent must keep the badge fresh
+> for a functional reason — it just does not need to pre-empt a renewal the client never attempts.
 
-## 3. O achado que inverte a intuição
+## 3. The finding that inverts intuition
 
-O caso 05 — `refreshToken` sentinela inválido, crachá vencido — foi o único a causar dano:
+Case 05 — an invalid sentinel `refreshToken`, expired badge — was the only one to cause damage:
 
 ```
-requisições enviadas:  0        nem tentou falar com a API
-accessToken            33 →  0  caracteres
+requests sent:         0        did not even try to talk to the API
+accessToken            33 →  0  characters
 expiresAt       <timestamp> →  0
 refreshToken           34 →  0
 ```
 > `Failed to authenticate: OAuth session expired and could not be refreshed`
 
-Ele tenta renovar, falha, e **apaga o crachá que o agente acabou de entregar**. As seis chaves continuam
-presentes; o arquivo cai de 317 para 174 bytes. Comparar por lista de chaves não pegaria isso — foi o
-comprimento dos valores que revelou.
+It tries to renew, fails, and **erases the badge the agent has just delivered**. All six keys remain
+present; the file drops from 317 to 174 bytes. Comparing by key list would not have caught this — it was
+the length of the values that revealed it.
 
-**Regra de desenho, e é contraintuitiva:**
+**Design rule, and it is counter-intuitive:**
 
-> O agente local **omite o campo `refreshToken`**. Nunca escreve um valor de fachada.
+> The local agent **omits the `refreshToken` field**. It never writes a façade value.
 
-Um placeholder parece mais completo e mais seguro. É o que destrói a credencial.
+A placeholder looks more complete and safer. It is what destroys the credential.
 
-### Corolário para o teste de aceitação
+### Corollary for the acceptance test
 
-O invariante do R6 (anti-padrão 1) — comparar a **lista de chaves** do `mcpOAuth`, não o hash — continua
-correto para o que foi escrito. Mas o caso 05 mostra um dano que a lista de chaves não detecta: valores
-zerados com chaves intactas. **A fase 0 precisa verificar chaves *e* que os valores não estão vazios.**
+The R6 invariant (anti-pattern 1) — compare the **key list** of `mcpOAuth`, not the hash — remains
+correct for what was written. But case 05 shows damage the key list does not detect: values
+zeroed with keys intact. **Phase 0 must check the keys *and* that the values are not empty.**
 
-## 4. Achados incidentais
+## 4. Incidental findings
 
-| Achado | Consequência |
+| Finding | Consequence |
 |---|---|
-| A renovação disca **`platform.claude.com:443`** | confirma por observação o que o [R1](01-comparativo-inicial.md) trazia da documentação |
-| Toda execução abre 1 conexão a `api.anthropic.com:443`, mesmo no controle saudável | tráfego de fundo inerte; sem o caso 07 (controle com proxy recusando tudo, desfecho idêntico) não haveria licença para subtraí-lo |
-| Erros saem em **stdout**, não em stderr | `stderr` vazio nas dez execuções — relevante para quem for automatizar em cima |
+| Renewal dials **`platform.claude.com:443`** | confirms by observation what [R1](01-initial-comparison.md) brought from the documentation |
+| Every run opens 1 connection to `api.anthropic.com:443`, even in the healthy control | inert background traffic; without case 07 (control with a proxy refusing everything, identical outcome) there would be no licence to subtract it |
+| Errors go to **stdout**, not stderr | `stderr` empty in all ten runs — relevant for whoever automates on top of it |
 
-## 5. Rigor: três defeitos corrigidos durante a montagem
+## 5. Rigour: three defects fixed during the setup
 
-Registrados porque cada um teria produzido uma resposta errada com aparência de certa.
+Recorded because each one would have produced a wrong answer that looked right.
 
-| Defeito | Por que invalidaria |
+| Defect | Why it would invalidate |
 |---|---|
-| Reusar o captor do Teste 10, que sempre responde **400** | 400 não é gatilho de renovação; **401 é**. Só o caminho proativo seria testado, e o reativo — o que o chaveiro dispara todo dia — ficaria sem cobertura. Daí o caso 04 e um captor próprio |
-| Medir o header de autorização como **booleano de presença** | "renovou com sucesso" e "usou o que estava lá" ficariam indistinguíveis. Trocado por comparação de igualdade contra o falso semeado, sem gravar valor |
-| Cenários 5 e 6 eram **o mesmo teste** | ambos com token falso e crachá vencido. Um controle que também falha não é controle. O 6 virou a linha de base saudável |
+| Reusing the Test 10 captor, which always answers **400** | 400 is not a renewal trigger; **401 is**. Only the proactive path would be tested, and the reactive one — the one the keyring fires every day — would go uncovered. Hence case 04 and a captor of its own |
+| Measuring the authorisation header as a **presence boolean** | "renewed successfully" and "used what was there" would be indistinguishable. Replaced by an equality comparison against the seeded fake, without recording the value |
+| Scenarios 5 and 6 were **the same test** | both with a fake token and an expired badge. A control that also fails is not a control. Number 6 became the healthy baseline |
 
-E um quarto, achado pelo teste de fumaça: o tráfego de fundo para `api.anthropic.com` existe em toda
-execução. Sem medi-lo, qualquer CONNECT seria lido como tentativa de renovação.
+And a fourth, found by the smoke test: the background traffic to `api.anthropic.com` exists in every
+run. Without measuring it, any CONNECT would be read as a renewal attempt.
 
-## 6. O que continua sem cobertura
+## 6. What remains uncovered
 
-- ~~**Sessões longas.** `claude -p` vive segundos; o timer de renovação de hora em hora nunca disparou.
-  Cobrir exige deixar uma sessão interativa aberta.~~
-  ✅ **[rev.5] coberto pelo [R11](11-sessao-longa-e-a-margem-de-renovacao.md)** — e a premissa estava
-  errada: **não existe timer de hora em hora**. O gatilho é por evento (arranque e requisição), a margem
-  são **5 minutos**, e uma sessão ociosa atravessa o vencimento sem que nada aconteça.
-- **O prompt de login.** Headless não renderiza um. A ausência aqui é evidência, não prova.
-- **Aceitação no servidor.** A sonda nunca validou token real contra a Anthropic.
+- ~~**Long sessions.** `claude -p` lives for seconds; the hourly renewal timer never fired.
+  Covering it requires leaving an interactive session open.~~
+  ✅ **[rev.5] covered by [R11](11-long-session-and-renewal-margin.md)** — and the premise was
+  wrong: **there is no hourly timer**. The trigger is event-driven (startup and request), the margin
+  is **5 minutes**, and an idle session crosses the expiry without anything happening.
+- **The login prompt.** Headless does not render one. Absence here is evidence, not proof.
+- **Server-side acceptance.** The probe never validated a real token against Anthropic.
 
-## 7. Efeito sobre as decisões do projeto
+## 7. Effect on the project's decisions
 
-| Antes | Agora |
+| Before | Now |
 |---|---|
-| R8 §6: "o experimento continua em aberto" | ✅ fechado, a favor do chaveiro |
-| R7 §1.2.1: "⚠️ não verificado — o Claude Code espera um refresh token" | ✅ verificado: **não espera**, desde que o campo esteja ausente |
-| R7, fase 3: "primeiro teste da fase 3, ~2 h" | ✅ antecipado para a semana zero, ~1 h |
+| R8 §6: "the experiment remains open" | ✅ closed, in favour of the keyring |
+| R7 §1.2.1: "⚠️ not verified — Claude Code expects a refresh token" | ✅ verified: **it does not expect one**, as long as the field is absent |
+| R7, phase 3: "first test of phase 3, ~2 h" | ✅ brought forward to week zero, ~1 h |
 
-O **porteiro (relay)** continua existindo como plano B, mas perdeu a razão que o tornava provável.
+The **relay** still exists as plan B, but has lost the reason that made it likely.
 
 ---
 
-## 8. Segurança do próprio experimento
+## 8. Safety of the experiment itself
 
-Nenhuma credencial real foi lida ou escrita. Cada execução usou `CLAUDE_CONFIG_DIR` descartável com
-token falso; `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` e `CLAUDE_CODE_OAUTH_TOKEN` foram removidas do
-ambiente a cada caso — qualquer uma delas definida faria o Claude Code pular o OAuth e transformar tudo
-num falso positivo silencioso. Só o caso 05 alcançou a rede, com um token que nunca foi válido.
+No real credential was read or written. Each run used a disposable `CLAUDE_CONFIG_DIR` with a
+fake token; `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` were removed from the
+environment for every case — any of them set would make Claude Code skip OAuth and turn everything
+into a silent false positive. Only case 05 reached the network, with a token that was never valid.
 
-Verificações executadas: `shellcheck` limpo · `python3 -m py_compile` limpo · `gitleaks --no-git` sem
-vazamentos.
+Checks run: `shellcheck` clean · `python3 -m py_compile` clean · `gitleaks --no-git` with no
+leaks.

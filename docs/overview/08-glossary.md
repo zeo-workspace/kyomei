@@ -1,140 +1,141 @@
-# 8 · Glossário
+# 8 · Glossary
 
-> Vocabulário fixado. Estes termos aparecem nos 15 relatórios e nos documentos de direção com **este**
-> significado — usar outro produz confusão cara, sobretudo entre *convite* e *crachá*.
+> Fixed vocabulary. These terms appear across the 15 reports and the direction documents with **this**
+> meaning — using another one produces costly confusion, above all between *invite* and *badge*.
 
-## Do projeto
+## Of the project
 
-**kyōmei** · 共鳴, "ressonância". O projeto. Identificador técnico `kyomei`, sem macron, porque
-*module path* de Go é ASCII.
+**kyōmei** · 共鳴, "resonance". The project. Technical identifier `kyomei`, without the macron, because
+a Go *module path* is ASCII.
 
-**Chaveiro** · A arquitetura escolhida: o coordenador guarda os refresh tokens e distribui apenas
-crachás. O tráfego vai direto para a Anthropic. Oposto de *porteiro*.
+**Keyring** · The chosen architecture: the coordinator keeps the refresh tokens and hands out only
+badges. Traffic goes straight to Anthropic. The opposite of *relay*.
 
-**Porteiro** *(relay)* · A alternativa descartada: ninguém tem credencial, todo o tráfego passa pelo
-servidor. Continua como plano B. Custa latência e **mata o Remote Control**.
+**Relay** *(porteiro)* · The discarded alternative: nobody holds a credential, all traffic goes through
+the server. It remains plan B. It costs latency and **kills Remote Control**.
 
-**Coordenador** · A **máquina designada** que detém os refresh tokens, renova e emite crachás. Roda o
-mesmo binário de todos, em modo `serve`. Não é eleito: trocá-lo é procedimento manual
-([Arquitetura §4.3](02-arquitetura.md)).
+**Coordinator** · The **designated machine** that holds the refresh tokens, renews and issues badges. It
+runs the same binary as everyone, in `serve` mode. It is not elected: replacing it is a manual
+procedure ([Architecture §4.3](02-architecture.md)).
 
-**Cliente** · Qualquer nó que consome crachás. O coordenador também é um.
+**Client** · Any node that consumes badges. The coordinator is one too.
 
-**Crachá** · Um *access token* de vida curta (5–8 h) entregue pelo coordenador, **sempre sem
-`refreshToken`**. É o que vai para `~/.claude/.credentials.json` ou para a variável de ambiente.
+**Badge** · A short-lived *access token* (5–8 h) handed out by the coordinator, **always without
+`refreshToken`**. It is what goes into `~/.claude/.credentials.json` or into the environment variable.
 
-**Convite** · A credencial do kyōmei que prova pertencer à equipe. Longa, revogável **individualmente**.
-**Nunca é o crachá** — se fosse, tirar uma pessoa derrubaria todo mundo.
+**Invite** · The kyōmei credential that proves membership of the team. Long-lived, revocable
+**individually**. **It is never the badge** — if it were, removing one person would take everyone down.
 
-**Época** · Inteiro monotônico que identifica o mandato do coordenador. Incrementa a cada arranque, e
-todo estado publicado a carrega.
+**Epoch** · A monotonic integer that identifies the coordinator's term. It increments on every startup,
+and all published state carries it.
 
-**Fencing** · A regra que faz o cliente **rejeitar** estado ou crachá com época menor que a maior que
-ele já viu. Existe para o **failover manual**: cobre o dia em que o coordenador antigo volta do
-conserto com o serviço habilitado. Não impede o zumbi de falar com a Anthropic — quem cobre isso é a
-*guarda de arranque*, e antes dela o passo humano de desabilitar
-([Arquitetura §4.2](02-arquitetura.md)).
+**Fencing** · The rule that makes the client **reject** state or a badge with an epoch lower than the
+highest it has already seen. It exists for the **manual failover**: it covers the day the old
+coordinator comes back from repair with the service enabled. It does not stop the zombie from talking to
+Anthropic — what covers that is the *startup guard*, and before it the human step of disabling
+([Architecture §4.2](02-architecture.md)).
 
-**Guarda de arranque** · A verificação que o coordenador faz **antes de renovar qualquer coisa**: se a
-malha mostrar época maior que a sua, ele não assume — registra `startup-guard-blocked` e sai com
-código 3. É *best-effort*: um zumbi isolado da malha não tem a quem perguntar.
+**Startup guard** · The check the coordinator makes **before renewing anything**: if the mesh shows an
+epoch higher than its own, it does not take over — it records `startup-guard-blocked` and exits with
+code 3. It is *best-effort*: a zombie cut off from the mesh has no one to ask.
 
-**Failover** · Aqui é **manual**, e é procedimento, não recurso: desabilitar o antigo → restaurar o
-backup → subir → reapontar os clientes. Cabe na janela de 8 h da vida do crachá
-([Arquitetura §4.3](02-arquitetura.md)).
+**Failover** · Here it is **manual**, and it is a procedure, not a feature: disable the old one → restore
+the backup → bring it up → re-point the clients. It fits within the 8 h window of a badge's life
+([Architecture §4.3](02-architecture.md)).
 
-**~~Lease~~** · *Descartado.* Era o aluguel com prazo que sustentaria a eleição. Caiu junto com ela:
-sem um store linearizável, dois nós assumem com a mesma época N+1 e o fencing aceita os dois
-([Arquitetura §4.1](02-arquitetura.md)). Registrado aqui porque o termo aparece nos relatórios do
-briefing e no histórico das sessões 4 e 5.
+**~~Lease~~** · *Discarded.* It was the time-limited rental that would have sustained the election. It
+fell together with it: without a linearisable store, two nodes take over with the same epoch N+1 and
+fencing accepts both ([Architecture §4.1](02-architecture.md)). Recorded here because the term appears in
+the briefing reports and in the history of sessions 4 and 5.
 
-**Slot** · Uma posição no cofre local, numerada, com um apelido opcional. `slot 1 = proton`.
+**Slot** · A numbered position in the local vault, with an optional nickname. `slot 1 = proton`.
 
-**Quarentena** · Estado de uma conta cujo refresh token morreu (`invalid_grant`). Fica fora da rotação
-e **falha explicitamente**, em vez de silenciosamente. No JSON é `poolStatus`, não `authStatus`: a
-causa é de autenticação, mas a quarentena é **a nossa reação** a ela ([Interfaces §1.3](06-interfaces.md)).
+**Quarantine** · The state of an account whose refresh token died (`invalid_grant`). It stays out of
+rotation and **fails explicitly**, instead of silently. In the JSON it is `poolStatus`, not
+`authStatus`: the cause is authentication, but the quarantine is **our reaction** to it
+([Interfaces §1.3](06-interfaces.md)).
 
-**Rotação** · ⚠️ **Palavra sobrecarregada — sempre qualifique.** São três coisas distintas, e confundi-las
-já produziu não-objetivo mal escrito:
+**Rotation** · ⚠️ **Overloaded word — always qualify it.** It means three distinct things, and confusing
+them has already produced a badly written non-goal:
 
-| Uso | Significa | Automático? |
+| Use | Means | Automatic? |
 |---|---|---|
-| **rotação do refresh token** | o servidor da Anthropic consome o token atual e emite outro a cada renovação | do servidor, e é a causa raiz do projeto |
-| **troca de conta** *(preferir "troca")* | passar a usar outra assinatura | **não** — exige humano na decisão ([Produto §5](01-produto.md)) |
-| **"estar na rotação"** | pertencer ao conjunto de contas elegíveis | é o `poolStatus` |
+| **refresh token rotation** | Anthropic's server consumes the current token and issues another on every renewal | on the server's side, and it is the project's root cause |
+| **account swap** *(prefer "swap")* | starting to use another subscription | **no** — it needs a human in the decision ([Product §5](01-product.md)) |
+| **"being in the rotation"** | belonging to the set of eligible accounts | that is `poolStatus` |
 
-**Renovar** é automático e 24/7; **trocar** não é. Quando o texto disser só "rotação", leia o primeiro
-sentido.
+**Renewing** is automatic and 24/7; **swapping** is not. When the text says only "rotation", read the
+first sense.
 
-## Da plataforma
+## Of the platform
 
-**`.credentials.json`** · Onde a credencial mora, em `~/.claude/` no Linux e
-`%USERPROFILE%\.claude\` no Windows. **Guarda `claudeAiOauth` e `mcpOAuth` no mesmo arquivo** — é a
-razão do invariante I-1. No macOS é Keychain, e por isso o macOS está fora de escopo.
+**`.credentials.json`** · Where the credential lives, in `~/.claude/` on Linux and
+`%USERPROFILE%\.claude\` on Windows. **It keeps `claudeAiOauth` and `mcpOAuth` in the same file** — that
+is the reason for invariant I-1. On macOS it is the Keychain, which is why macOS is out of scope.
 
-**`.claude.json`** · Arquivo **de identidade**, e note a assimetria: fica na *home*, não dentro de
-`.claude/`. Contém `oauthAccount` (quem você é) e `machineID`.
+**`.claude.json`** · The **identity** file, and note the asymmetry: it sits in the *home*, not inside
+`.claude/`. It contains `oauthAccount` (who you are) and `machineID`.
 
-**`mcpOAuth`** · Bloco do `.credentials.json` com os tokens dos servidores MCP. Nesta máquina, 7
-servidores. **Perder isto é o dano nº 1** que este projeto precisa não causar.
+**`mcpOAuth`** · The `.credentials.json` block with the MCP servers' tokens. On this machine, 7
+servers. **Losing this is damage no. 1**, the one this project must not cause.
 
-**`machineID`** · Identificador de 256 bits em `.claude.json` — o "Device ID", enviado com
-`account_uuid` e `organization_uuid`. Vive dentro do `CLAUDE_CONFIG_DIR`, então um config dir novo gera
-um dispositivo novo.
+**`machineID`** · A 256-bit identifier in `.claude.json` — the "Device ID", sent with `account_uuid` and
+`organization_uuid`. It lives inside `CLAUDE_CONFIG_DIR`, so a new config dir generates a new device.
 
-**Refresh token** · O que rotaciona. **De uso único**: renovar consome o atual e emite outro. É a causa
-raiz de todo o problema deste projeto. Prefixo `sk-ant-ort01-`, 108 caracteres.
+**Refresh token** · The one that rotates. **Single-use**: renewing consumes the current one and issues
+another. It is the root cause of this project's whole problem. Prefix `sk-ant-ort01-`, 108 characters.
 
-**Access token** · O que **não** rotaciona. Vale 5–8 h. Prefixo `sk-ant-oat01-`, 108 caracteres.
+**Access token** · The one that does **not** rotate. It lasts 5–8 h. Prefix `sk-ant-oat01-`, 108
+characters.
 
-**Margem de renovação** · A vida restante a partir da qual o Claude Code decide renovar sozinho:
-**menos de 5 minutos** dispara, 6 ou mais não ([R11 §3](../briefing/11-sessao-longa-e-a-margem-de-renovacao.md)).
-Importa por dois motivos opostos: com `refreshToken` **presente e inválido**, cair nessa margem é o que
-apaga a credencial (I-2); com o campo **ausente**, nada dispara — nem na margem, nem depois do
-vencimento. Não existe timer de fundo: o cliente só age ao **abrir a sessão** e ao **fazer uma
-requisição**. É por isso que manter o crachá fresco é trabalho do kyōmei (I-18).
+**Renewal margin** · The remaining life below which Claude Code decides to renew on its own: **less
+than 5 minutes** triggers it, 6 or more does not ([R11 §3](../briefing/11-long-session-and-renewal-margin.md)).
+It matters for two opposite reasons: with `refreshToken` **present and invalid**, falling into that
+margin is what erases the credential (I-2); with the field **absent**, nothing triggers — neither in
+the margin nor after expiry. There is no background timer: the client only acts when **opening the
+session** and when **making a request**. That is why keeping the badge fresh is kyōmei's job (I-18).
 
-**`setup-token`** · Comando que minta um token OAuth de **um ano**, escopo `user:inference` apenas.
-Não é salvo em lugar nenhum, não perturba a credencial existente, e **não tem UI de revogação** — é por
-isso que serve como escotilha e não como fundação.
+**`setup-token`** · A command that mints a **one-year** OAuth token, scope `user:inference` only. It is
+not saved anywhere, does not disturb the existing credential, and **has no revocation UI** — which is
+why it serves as an escape hatch and not as a foundation.
 
-**`apiKeyHelper`** · Configuração que roda um script para obter a chave. **Não serve para crachá de
-assinatura**: manda a saída em `X-Api-Key` *e* `Bearer`, e o `X-Api-Key` faz o servidor julgar o token
-como chave de API inválida. Medido em [R15 §2](../briefing/15-as-tres-portas-medidas.md).
+**`apiKeyHelper`** · A setting that runs a script to obtain the key. **It does not work for a
+subscription badge**: it sends the output in `X-Api-Key` *and* `Bearer`, and the `X-Api-Key` makes the
+server judge the token as an invalid API key. Measured in [R15 §2](../briefing/15-the-three-doors-measured.md).
 
-**`CLAUDE_CONFIG_DIR`** · Variável que move o diretório de configuração. Funciona no CLI; **a extensão
-do VSCode a ignora** (issue #30538).
+**`CLAUDE_CONFIG_DIR`** · A variable that moves the configuration directory. It works in the CLI; **the
+VSCode extension ignores it** (issue #30538).
 
-**Managed settings** · Configuração de escopo mais forte que tudo, em `/etc/claude-code/` ou
-`C:\Program Files\ClaudeCode\`. É o que dá `requiredMinimumVersion` / `requiredMaximumVersion` — a
-uniformidade de versão sem escrever código.
+**Managed settings** · Configuration with a scope stronger than everything else, in `/etc/claude-code/`
+or `C:\Program Files\ClaudeCode\`. It is what provides `requiredMinimumVersion` /
+`requiredMaximumVersion` — version uniformity without writing code.
 
-**`StopFailure`** · Hook que dispara quando o turno termina por erro de API. Matchers: `rate_limit`,
-`overloaded`, `authentication_failed`, `oauth_org_not_allowed`, `billing_error`, e outros.
-**Saída e código de retorno são ignorados** — não decide, só provoca efeito colateral.
+**`StopFailure`** · A hook that fires when the turn ends on an API error. Matchers: `rate_limit`,
+`overloaded`, `authentication_failed`, `oauth_org_not_allowed`, `billing_error`, and others.
+**Output and exit code are ignored** — it does not decide, it only causes a side effect.
 
-**Remote Control** · Recurso desativado quando `ANTHROPIC_BASE_URL` aponta para host não-Anthropic
-(desde a v2.1.198), **sem variável de escape**. É o custo real de qualquer proxy, e um dos motivos de
-o chaveiro ter vencido.
+**Remote Control** · A feature disabled when `ANTHROPIC_BASE_URL` points at a non-Anthropic host (since
+v2.1.198), **with no escape variable**. It is the real cost of any proxy, and one of the reasons the
+keyring won.
 
-## Do catálogo
+## Of the catalogue
 
-**`R-nn`** · Um dos 98 recursos catalogados no [R7 §2](../briefing/07-catalogo-de-recursos-e-cronograma.md),
-levantados de 13 projetos existentes.
+**`R-nn`** · One of the 98 features catalogued in [R7 §2](../briefing/07-feature-catalogue-and-schedule.md),
+surveyed from 13 existing projects.
 
-**`F-n`** · Uma das 6 lacunas que o cenário de equipe exige e **nenhum projeto existente tem**
-([R7 §3](../briefing/07-catalogo-de-recursos-e-cronograma.md)):
+**`F-n`** · One of the 6 gaps that the team scenario requires and **no existing project has**
+([R7 §3](../briefing/07-feature-catalogue-and-schedule.md)):
 
-| | | Estado |
+| | | State |
 |---|---|---|
-| **F-1** | renovação com dono único | satisfeito **por construção** — existe uma máquina, logo existe um dono |
-| **F-2** | lock distribuído | ❌ **cancelado** — não há o que travar entre nós quando só um nó escreve |
-| **F-3** | distribuição segura de credencial | fase 3 |
-| **F-4** | **revogar o acesso de uma pessoa** — o que mata o `setup-token` como caminho principal | fase 3 |
-| **F-5** | visão de quem está usando o quê agora | fase 3 |
-| **F-6** | uniformidade de versão de cliente | fase 4 |
+| **F-1** | renewal with a single owner | satisfied **by construction** — there is one machine, so there is one owner |
+| **F-2** | distributed lock | ❌ **cancelled** — there is nothing to lock between nodes when only one node writes |
+| **F-3** | secure credential distribution | phase 3 |
+| **F-4** | **revoking one person's access** — what kills `setup-token` as the main path | phase 3 |
+| **F-5** | a view of who is using what right now | phase 3 |
+| **F-6** | client version uniformity | phase 4 |
 
-F-1 e F-2 mudaram de estado ao se adotar o coordenador fixo. Eram as duas lacunas que a eleição
-existia para preencher — e desaparecem quando não há eleição.
+F-1 and F-2 changed state when the fixed coordinator was adopted. They were the two gaps the election
+existed to fill — and they disappear when there is no election.
 
-**`I-n`** · Um invariante deste projeto. Ver [Invariantes](05-invariantes.md).
+**`I-n`** · An invariant of this project. See [Invariants](05-invariants.md).

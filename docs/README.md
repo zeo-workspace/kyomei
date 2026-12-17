@@ -1,38 +1,38 @@
-# Documentação do kyōmei
+# kyōmei documentation
 
-Dois diretórios, com papéis diferentes — e a diferença importa.
+Two directories, with different roles — and the difference matters.
 
-| | O que é | Quando ler |
+| | What it is | When to read it |
 |---|---|---|
-| [**`overview/`**](overview/README.md) | **Direção.** O que vamos construir, com quais regras, em que ordem | antes de escrever código, e enquanto escreve |
-| [**`briefing/`**](briefing/README.md) | **Investigação.** As 15 sondagens que produziram essas decisões, com a evidência bruta | quando precisar saber *por que* uma decisão é o que é, ou contestá-la |
+| [**`overview/`**](overview/README.md) | **Direction.** What we are going to build, with which rules, in which order | before writing code, and while writing it |
+| [**`briefing/`**](briefing/README.md) | **Investigation.** The 15 probes that produced those decisions, with the raw evidence | when you need to know *why* a decision is what it is, or to challenge it |
 
-Fora dos dois, na raiz de `docs/`: [`TEAM-COORDINATOR-PROPOSAL.md`](TEAM-COORDINATOR-PROPOSAL.md) —
-coordenador de equipe por túnel (2026-12-02, aceito e implementado), que substitui a §5 da arquitetura.
+Outside the two, at the root of `docs/`: [`TEAM-COORDINATOR-PROPOSAL.md`](TEAM-COORDINATOR-PROPOSAL.md) —
+a team coordinator over a tunnel (2026-12-02, accepted and implemented), which replaces §5 of the architecture.
 
-## A regra entre os dois
+## The rule between the two
 
-**O briefing é o fato; o overview é a interpretação.** Quando divergirem, o briefing está certo e o
-overview tem um erro a corrigir. Toda afirmação medida no overview aponta para o relatório que a
-sustenta.
+**The briefing is the fact; the overview is the interpretation.** When they diverge, the briefing is
+right and the overview has an error to fix. Every measured claim in the overview points to the report
+that supports it.
 
-## Por onde começar
+## Where to start
 
-**Chegou agora e vai construir?**
-[`overview/README.md`](overview/README.md) → [`overview/05-invariantes.md`](overview/05-invariantes.md)
-→ [`overview/07-roteiro.md`](overview/07-roteiro.md).
+**Just arrived and going to build?**
+[`overview/README.md`](overview/README.md) → [`overview/05-invariants.md`](overview/05-invariants.md)
+→ [`overview/07-roadmap.md`](overview/07-roadmap.md).
 
-**Quer entender de onde isso veio?**
-[`briefing/README.md`](briefing/README.md) → o relatório
-[06](briefing/06-handoff-e-brief-do-projeto.md) (as decisões e os 10 anti-padrões) →
-[15](briefing/15-as-tres-portas-medidas.md) (as três portas de autenticação, medidas).
+**Want to understand where this came from?**
+[`briefing/README.md`](briefing/README.md) → report
+[06](briefing/06-handoff-and-project-brief.md) (the decisions and the 10 anti-patterns) →
+[15](briefing/15-the-three-doors-measured.md) (the three authentication doors, measured).
 
-**Vai mexer em credencial?**
-[`overview/05-invariantes.md`](overview/05-invariantes.md), inteiro, antes da primeira linha.
+**Going to touch credentials?**
+[`overview/05-invariants.md`](overview/05-invariants.md), in full, before the first line.
 
-## O que também vive no briefing
+## What else lives in the briefing
 
-| Caminho | Conteúdo |
+| Path | Content |
 |---|---|
-| [`briefing/scripts/`](briefing/scripts/) | O aparato das sondas — reaproveitável nos testes do projeto |
-| [`briefing/research/`](briefing/research/) | Material bruto dos 13 projetos analisados. `research/upstream/` é obra de terceiros e não é versionado |
+| [`briefing/scripts/`](briefing/scripts/) | The probes' apparatus — reusable in the project's tests |
+| [`briefing/research/`](briefing/research/) | Raw material from the 13 projects analysed. `research/upstream/` is third-party work and is not versioned |

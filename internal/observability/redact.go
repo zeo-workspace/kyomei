@@ -12,7 +12,7 @@ import (
 // The output format
 // ---------------------------------------------------------------------------
 
-// redactionMarker is the marker docs/overview/03-tecnologia.md section 7
+// redactionMarker is the marker docs/overview/03-technology.md section 7
 // specifies, and the ONE place its bytes are written:
 //
 //	sk-ant-ort01…REDACTED…(108 chars)

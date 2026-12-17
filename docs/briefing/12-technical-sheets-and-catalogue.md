@@ -1,678 +1,678 @@
-# Relatório 12 — Fichas técnicas dos 13 projetos e catálogo de recursos
+# Report 12 — Technical sheets of the 13 projects and feature catalogue
 
-> **Data:** 2026-08-07 · **Documento de consulta, não de investigação.** Nada foi pesquisado aqui:
-> é a consolidação de [R1](01-comparativo-inicial.md), [R2](02-dossie-aprofundado.md),
-> [R3](03-matriz-de-recursos.md), [R5](05-testes-empiricos.md) e [R7 §2](07-catalogo-de-recursos-e-cronograma.md)
-> numa única superfície, para decidir escopo.
+> **Date:** 2026-08-07 · **A reference document, not an investigation.** Nothing was researched here:
+> it is the consolidation of [R1](01-initial-comparison.md), [R2](02-in-depth-dossier.md),
+> [R3](03-feature-matrix.md), [R5](05-empirical-tests.md) and [R7 §2](07-feature-catalogue-and-schedule.md)
+> into a single surface, to decide scope.
 >
-> **Serve para uma coisa:** responder "o que existe, quem faz, e o que disso o **kyōmei** vai usar".
+> **It serves one purpose:** answering "what exists, who does it, and what of it **kyōmei** will use".
 >
-> ⚠️ **[rev.6] · 2026-08-07 — este documento foi escrito ANTES do levantamento de campo.** O
-> [R13](13-achados-da-comunidade.md) traz issues, PRs e leitura de código dos mesmos 13 projetos, e
-> **corrige cinco afirmações daqui** (C-1, C-2, C-3, C-5, C-6 e C-8 na
-> [§10 de lá](13-achados-da-comunidade.md)). As correções estão marcadas **[rev.6]** nos pontos
-> afetados. E o [R14](14-superficies-nativas-do-claude-code.md) mostra que **três lacunas listadas na §4
-> já são recursos nativos do Claude Code**.
+> ⚠️ **[rev.6] · 2026-08-07 — this document was written BEFORE the field survey.**
+> [R13](13-community-findings.md) brings issues, PRs and code reading of the same 13 projects, and
+> **corrects five claims made here** (C-1, C-2, C-3, C-5, C-6 and C-8 in
+> [its §10](13-community-findings.md)). The corrections are marked **[rev.6]** at the affected
+> points. And [R14](14-claude-code-native-surfaces.md) shows that **three gaps listed in §4
+> are already native Claude Code features**.
 
 ---
 
-## 1. Tabela mestra — os 13 num relance
+## 1. Master table — the 13 at a glance
 
-| # | Projeto | ★ | Linguagem | Mecanismo | Manutenção | Testado aqui | Papel no kyōmei |
+| # | Project | ★ | Language | Mechanism | Maintenance | Tested here | Role in kyōmei |
 |---|---|---|---|---|---|---|---|
-| 1 | **claude-swap** (`cswap`) | 1.522 | Python ≥3.12 | troca de credencial | ✅ excelente | ✅ completo | **referência principal** — é o que o agente local faz, menos o cofre |
-| 2 | **caam** | 154 | Go | troca de credencial | ✅ ativa | ⚠️ parcial | referência de interface para agentes e de detecção por hash |
-| 3 | **claude-code-profiles** | 58 | Shell | `CLAUDE_CONFIG_DIR` | ✅ ativa | ✅ mecanismo | referência do `.claude-profile` commitável |
-| 4 | **ccs** | 2.780 | TS/Bun | env + proxy | ✅ ativa | ❌ | **única referência de risco tratado como engenharia** |
-| 5 | **teamclaude** | 211 | Node, zero deps | proxy / MITM | ✅ ativa | ✅ completo | referência de quota por modelo e storm control |
-| 6 | **better-ccflare** | 248 | TS/Bun | proxy | ✅ ativa | ✅ completo | **base do plano B** — proxy mais leve medido (+1,5%) |
-| 7 | **ccflare** | 1.032 | TS/Bun | proxy | ❌ morto | ✅ (hash) | nenhum — histórico |
-| 8 | **CC-Router** | 23 | Node/TS | proxy + MITM | ⚠️ parado | ✅ completo | nenhum |
-| 9 | **CRS** (`claude-relay-service`) | 12.471 | Node | relay | ✅ ativa | ❌ | **referência de multi-usuário** — e os únicos banimentos confirmados |
-| 10 | **CliGate** | 118 | Node/Electron | proxy | ⚠️ fraca | ❌ | nenhum |
-| 11 | **clauth** | — | Rust | config-dir + daemon | ✅ ativa | ✅ completo | **referência do servidor MCP com `delegate`** |
-| 12 | **tcr** (teamclaude-rs) | — | Rust | proxy | ⚠️ 0.1.0 | ✅ completo | contraexemplo — o porte saiu com menos escopo |
-| 13 | **clankermux** (`d4rken/`) | 6 | TS/Bun | proxy | ✅ ativa | ✅ completo | **[rev.6]** a coalescência de refresh dele **é melhor que a do pai**; o modelo de auth é **pior** — `/api/*` público |
+| 1 | **claude-swap** (`cswap`) | 1,522 | Python ≥3.12 | credential swap | ✅ excellent | ✅ complete | **main reference** — it is what the local agent does, minus the vault |
+| 2 | **caam** | 154 | Go | credential swap | ✅ active | ⚠️ partial | reference for the agent-facing interface and for hash detection |
+| 3 | **claude-code-profiles** | 58 | Shell | `CLAUDE_CONFIG_DIR` | ✅ active | ✅ mechanism | reference for the committable `.claude-profile` |
+| 4 | **ccs** | 2,780 | TS/Bun | env + proxy | ✅ active | ❌ | **the only reference for risk treated as engineering** |
+| 5 | **teamclaude** | 211 | Node, zero deps | proxy / MITM | ✅ active | ✅ complete | reference for per-model quota and storm control |
+| 6 | **better-ccflare** | 248 | TS/Bun | proxy | ✅ active | ✅ complete | **basis of plan B** — the lightest proxy measured (+1.5%) |
+| 7 | **ccflare** | 1,032 | TS/Bun | proxy | ❌ dead | ✅ (hash) | none — historical |
+| 8 | **CC-Router** | 23 | Node/TS | proxy + MITM | ⚠️ stalled | ✅ complete | none |
+| 9 | **CRS** (`claude-relay-service`) | 12,471 | Node | relay | ✅ active | ❌ | **multi-user reference** — and the only confirmed bans |
+| 10 | **CliGate** | 118 | Node/Electron | proxy | ⚠️ weak | ❌ | none |
+| 11 | **clauth** | — | Rust | config-dir + daemon | ✅ active | ✅ complete | **reference for the MCP server with `delegate`** |
+| 12 | **tcr** (teamclaude-rs) | — | Rust | proxy | ⚠️ 0.1.0 | ✅ complete | counter-example — the port came out with less scope |
+| 13 | **clankermux** (`d4rken/`) | 6 | TS/Bun | proxy | ✅ active | ✅ complete | **[rev.6]** its refresh coalescing **is better than its parent's**; the auth model is **worse** — public `/api/*` |
 
-★ = estrelas no GitHub em 2026-08-04. Traço = não levantado (os três últimos apareceram só nos testes do R5).
+★ = GitHub stars on 2026-08-04. Dash = not surveyed (the last three only appeared in the R5 tests).
 
-**Três famílias de mecanismo**, e a escolha determina o que acontece com uma sessão já aberta:
+**Three mechanism families**, and the choice determines what happens to an already-open session:
 
-| Família | Quem | Sessão viva |
+| Family | Who | Live session |
 |---|---|---|
-| **A · troca do arquivo de credencial** | claude-swap, caam | ✅ pega (Linux, por `mtime`) |
-| **B · troca de diretório de config** | claude-code-profiles, ccs, clauth | ❌ só no lançamento |
-| **C · proxy no caminho da requisição** | os outros 8 | ✅ pega, por requisição |
+| **A · credential file swap** | claude-swap, caam | ✅ picks it up (Linux, by `mtime`) |
+| **B · config directory swap** | claude-code-profiles, ccs, clauth | ❌ only at launch |
+| **C · proxy in the request path** | the other 8 | ✅ picks it up, per request |
 
-O **kyōmei é família A** no cliente, com um servidor que nenhuma das três famílias tem.
+**kyōmei is family A** on the client, with a server none of the three families has.
 
 ---
 
-## 2. Fichas técnicas
+## 2. Technical sheets
 
 ### 2.1 · claude-swap (`cswap`)
 
-O que é: trocador de credencial local, uma conta ativa por vez, com rotação automática opcional.
+What it is: a local credential swapper, one active account at a time, with optional automatic rotation.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [realiti4/claude-swap](https://github.com/realiti4/claude-swap) · MIT |
-| Tamanho | ~20 mil linhas · ~1.930 testes |
-| Cadência | ~1 release/semana · 55+ releases desde jan/2026 |
-| Bus factor | **1 para merge** — 70% da árvore de um autor, co-mantenedor de fato desde jul |
-| Responsividade | mediana de **2,15 dias** para fechar issue; 34% em <24 h |
-| Testado aqui | v0.24.1, e **é o que roda em produção nesta máquina** |
+| Repo · licence | [realiti4/claude-swap](https://github.com/realiti4/claude-swap) · MIT |
+| Size | ~20 thousand lines · ~1,930 tests |
+| Cadence | ~1 release/week · 55+ releases since Jan/2026 |
+| Bus factor | **1 for merges** — 70% of the tree from one author, de facto co-maintainer since Jul |
+| Responsiveness | median of **2.15 days** to close an issue; 34% in <24 h |
+| Tested here | v0.24.1, and **it is what runs in production on this machine** |
 
-**Mecanismo.** Reescreve `~/.claude/.credentials.json` e faz splice de `oauthAccount` em `~/.claude.json`.
-Cofre em `~/.local/share/claude-swap/credentials/*.enc` — que são **base64 de JSON legível**, não
-criptografia (descoberto no R5 §1; é o que permitiu testar tudo sem login de navegador).
+**Mechanism.** Rewrites `~/.claude/.credentials.json` and splices `oauthAccount` into `~/.claude.json`.
+Vault in `~/.local/share/claude-swap/credentials/*.enc` — which are **base64 of readable JSON**, not
+encryption (discovered in R5 §1; it is what made it possible to test everything without a browser login).
 
-**O que ninguém mais tem:**
+**What nobody else has:**
 
-- **Protocolo de lock compatível com o do Claude Code** — `.oauth_refresh.lock`, `.claude.lock`,
-  `.claude.json.lock`, adquiridos na mesma ordem. Toda I/O de rede acontece **antes** dos locks.
-- **Política de polling medida** (~28–30 req/h por token) com backoff AIMD e jitter.
-- **Projeção semanal** — `expectedPct`, `aheadOfPace`, `projectedExhaustionAt`, `willLastToReset`.
-- Contrato JSON versionado e explicitamente aditivo (`SCHEMA_VERSION = 1`), com testes.
+- **A lock protocol compatible with Claude Code's** — `.oauth_refresh.lock`, `.claude.lock`,
+  `.claude.json.lock`, acquired in the same order. All network I/O happens **before** the locks.
+- **A measured polling policy** (~28–30 req/h per token) with AIMD backoff and jitter.
+- **Weekly projection** — `expectedPct`, `aheadOfPace`, `projectedExhaustionAt`, `willLastToReset`.
+- A versioned and explicitly additive JSON contract (`SCHEMA_VERSION = 1`), with tests.
 
-**Medido nesta máquina:** passa no teste de aceitação do `mcpOAuth` (7 servidores intactos em três
-trocas). A troca **pega em sessão viva do VSCode sem recarregar a janela** ([R4 §4](04-viabilidade-vscode.md)).
+**Measured on this machine:** passes the `mcpOAuth` acceptance test (7 servers intact across three
+swaps). The swap **is picked up by a live VSCode session without reloading the window** ([R4 §4](04-vscode-feasibility.md)).
 
-**O que morde:**
+**What bites:**
 
 | | |
 |---|---|
-| #189, #124 | contas ociosas perdem o refresh token — o problema mais reportado do levantamento |
-| #146 | a Anthropic passou a aplicar bloqueios de ~1 h no `/api/oauth/usage` — throttling de quem faz polling |
-| #207, #153 | dois gerenciadores de credencial simultâneos corrompem tudo. Custou "um dia de depuração" a um relator |
-| #90 | sem serviço supervisionado no Linux; a resposta documentada é uma linha de crontab |
-| histórico | praticamente todo bug grave foi **corrida de concorrência** sobre a credencial |
+| #189, #124 | idle accounts lose their refresh token — the most reported problem in the survey |
+| #146 | Anthropic started applying ~1 h blocks on `/api/oauth/usage` — throttling of whoever polls |
+| #207, #153 | two simultaneous credential managers corrupt everything. It cost a reporter "a day of debugging" |
+| #90 | no supervised service on Linux; the documented answer is a crontab line |
+| history | practically every serious bug was a **concurrency race** over the credential |
 
-**Para o kyōmei:** é a referência mais direta. O agente local faz **um subconjunto** do que ele faz —
-escreve a credencial e respeita os locks — e **nada** do resto (não guarda refresh token, não renova,
-não decide, não trata `invalid_grant`). Ver [R8 §7](08-anatomia-da-credencial-e-arquiteturas.md).
+**For kyōmei:** it is the most direct reference. The local agent does **a subset** of what it does —
+writes the credential and respects the locks — and **none** of the rest (it does not keep the refresh token, does not renew,
+does not decide, does not handle `invalid_grant`). See [R8 §7](08-credential-anatomy-and-architectures.md).
 
 ---
 
 ### 2.2 · caam (`coding_agent_account_manager`)
 
-O que é: gerenciador multi-CLI em Go, com sessões paralelas de verdade.
+What it is: a multi-CLI manager in Go, with genuinely parallel sessions.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [Dicklesworthstone/coding_agent_account_manager](https://github.com/Dicklesworthstone/coding_agent_account_manager) · MIT **com adendo que revoga direitos para Anthropic/OpenAI** |
-| Linguagem | Go — binário único, instalação assinada com cosign |
-| Bus factor | 1, e o autor **recusa PRs externos por política** |
+| Repo · licence | [Dicklesworthstone/coding_agent_account_manager](https://github.com/Dicklesworthstone/coding_agent_account_manager) · MIT **with an addendum revoking rights for Anthropic/OpenAI** |
+| Language | Go — single binary, install signed with cosign |
+| Bus factor | 1, and the author **refuses external PRs as policy** |
 
-**⚠️ O achado que o rebaixou:** **não renova tokens da Claude.** `ClaudeRefreshDisabled = true` em
-código, e o README diz literalmente *"CAAM cannot refresh Claude tokens — use `/login`"*. Renova Codex,
-Gemini e outros. Como o requisito original era "não parar para logar", isso o tira da disputa.
+**⚠️ The finding that demoted it:** **it does not renew Claude tokens.** `ClaudeRefreshDisabled = true` in
+code, and the README literally says *"CAAM cannot refresh Claude tokens — use `/login`"*. It renews Codex,
+Gemini and others. Since the original requirement was "do not stop to log in", that takes it out of the running.
 
-> **[rev.6] — mas não porque seja inviável.** As duas constantes do código removido estão marcadas
-> **`// SPECULATIVE - do not use`** e **ambas estão erradas** (host e client ID, mais o corpo em
-> form-encoded em vez de JSON). O clauth renova em produção com os valores corretos. Ver
-> [R13 §3.2](13-achados-da-comunidade.md), correção C-5.
+> **[rev.6] — but not because it is infeasible.** The two constants in the removed code are marked
+> **`// SPECULATIVE - do not use`** and **both are wrong** (host and client ID, plus the body as
+> form-encoded instead of JSON). clauth renews in production with the correct values. See
+> [R13 §3.2](13-community-findings.md), correction C-5.
 
-**O que ninguém mais tem:**
+**What nobody else has:**
 
-- **Shallow profile** — um `$HOME` onde só os arquivos de auth são reais e todo o resto é symlink para
-  o `~/` verdadeiro. N sessões simultâneas, cada uma na sua quota, compartilhando `~/.bashrc`, `~/.ssh`,
-  `~/.gitconfig` e o histórico de conversas.
-- **Detecção do perfil ativo por hash de conteúdo** — sem arquivo de estado para dessincronizar.
-- **Interface `caam robot`** — subárvore de comandos desenhada para agentes, com `robot watch` emitindo
-  JSON por linha, mais REST local com token.
-- **Estratégia `smart`** — cooldown + saúde + recência + tier + jitter, com pontuação 🟢🟡🔴⚪ e decaimento
-  exponencial de penalidade (20% a cada 5 min).
-- **Bundles cifrados** para transporte (AES-256-GCM + Argon2id) — o único caminho de distribuição de
-  credencial que existe no levantamento.
-- `caam limits --forecast` e `caam precheck` — planejador de sessão.
-- `caam wezterm login-all` — login em lote por painéis.
+- **Shallow profile** — a `$HOME` where only the auth files are real and everything else is a symlink to
+  the real `~/`. N simultaneous sessions, each on its own quota, sharing `~/.bashrc`, `~/.ssh`,
+  `~/.gitconfig` and the conversation history.
+- **Active-profile detection by content hash** — no state file to fall out of sync.
+- **The `caam robot` interface** — a command subtree designed for agents, with `robot watch` emitting
+  JSON per line, plus local REST with a token.
+- **The `smart` strategy** — cooldown + health + recency + tier + jitter, with 🟢🟡🔴⚪ scoring and exponential
+  penalty decay (20% every 5 min).
+- **Encrypted bundles** for transport (AES-256-GCM + Argon2id) — the only credential distribution path
+  that exists in the survey.
+- `caam limits --forecast` and `caam precheck` — a session planner.
+- `caam wezterm login-all` — batch login across panes.
 
-**O que morde:** avisa que trocar no meio da sessão *"pode causar erros de auth"*. A issue #19 mostra que
-o malabarismo com arquivos de token **revogou permanentemente uma conta Codex** (sem equivalente do lado
-Claude). Sessões shallow desabilitam o Agent View por padrão.
+**What bites:** it warns that swapping mid-session *"may cause auth errors"*. Issue #19 shows that
+juggling token files **permanently revoked a Codex account** (no equivalent on the Claude
+side). Shallow sessions disable Agent View by default.
 
-**Para o kyōmei:** três coisas a copiar — o hash de conteúdo (R-15), a interface `robot` (R-65) e os
-bundles cifrados (R-14, que já está na fase 3).
+**For kyōmei:** three things to copy — the content hash (R-15), the `robot` interface (R-65) and the
+encrypted bundles (R-14, already in phase 3).
 
 ---
 
 ### 2.3 · claude-code-profiles
 
-O que é: ~~~100 linhas de shell~~ **[rev.6] 3.013 linhas em três runtimes** em volta de
+What it is: ~~~100 lines of shell~~ **[rev.6] 3,013 lines across three runtimes** around
 `CLAUDE_CONFIG_DIR`.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [quinnjr/claude-code-profiles](https://github.com/quinnjr/claude-code-profiles) · MIT |
-| **[rev.6] Tamanho real** | **3.013 linhas** — `.sh` 1031 · `.ps1` 862 · `.cmd` 824 · `install.sh` 161 · `install.ps1` 134. VERSION 1.2.1. Com CI de release, `SHA256SUMS` e updater completo |
-| Superfície de risco | **zero** — nunca toca no tráfego, não faz nenhuma chamada à API |
-| **[rev.6] macOS** | a issue #8 foi **retratada pelo autor**: o Keychain **é** derivado do config dir. Ver [R13 §10, C-2](13-achados-da-comunidade.md) |
-| **[rev.6] Windows** | hooks funcionam em pwsh 6+ (`LocationChangedAction`) e em PS 5.1 (embrulhando `function global:prompt`); **cmd.exe não tem hook de `cd`**. Paths em `%LOCALAPPDATA%\claude-profiles\`. Detalhes em [R13 §6.10](13-achados-da-comunidade.md) |
+| Repo · licence | [quinnjr/claude-code-profiles](https://github.com/quinnjr/claude-code-profiles) · MIT |
+| **[rev.6] Real size** | **3,013 lines** — `.sh` 1031 · `.ps1` 862 · `.cmd` 824 · `install.sh` 161 · `install.ps1` 134. VERSION 1.2.1. With release CI, `SHA256SUMS` and a complete updater |
+| Risk surface | **zero** — never touches the traffic, makes no API calls at all |
+| **[rev.6] macOS** | issue #8 was **retracted by the author**: the Keychain **is** derived from the config dir. See [R13 §10, C-2](13-community-findings.md) |
+| **[rev.6] Windows** | hooks work on pwsh 6+ (`LocationChangedAction`) and on PS 5.1 (wrapping `function global:prompt`); **cmd.exe has no `cd` hook**. Paths in `%LOCALAPPDATA%\claude-profiles\`. Details in [R13 §6.10](13-community-findings.md) |
 
-**O que ninguém mais tem:**
+**What nobody else has:**
 
-- **`.claude-profile` commitável no repositório** — a conta segue a pasta, e o time inteiro herda.
-  Troca automática no `cd` (hooks para zsh, bash, POSIX, PowerShell).
-- **Auto-update que verifica SHA-256** do script e do VERSION antes de substituir, e **recusa downgrade**
-  sem `--force`.
-- Transparência total: você continua digitando `claude`, `claude --resume`, `claude -p`.
+- **A `.claude-profile` committable to the repository** — the account follows the folder, and the whole team inherits it.
+  Automatic swapping on `cd` (hooks for zsh, bash, POSIX, PowerShell).
+- **Auto-update that verifies the SHA-256** of the script and of VERSION before replacing them, and **refuses downgrades**
+  without `--force`.
+- Full transparency: you keep typing `claude`, `claude --resume`, `claude -p`.
 
-**O que morde:** não renova nada (delega ao Claude Code), não lê quota, não rotaciona. E a issue #30538
-do Claude Code diz que **a extensão do VSCode ignora `CLAUDE_CONFIG_DIR`** — funciona no CLI, pode não
-funcionar no editor.
+**What bites:** it renews nothing (delegates to Claude Code), does not read quota, does not rotate. And Claude Code's
+issue #30538 says **the VSCode extension ignores `CLAUDE_CONFIG_DIR`** — it works in the CLI, it may not
+work in the editor.
 
-**Para o kyōmei:** o `.claude-profile` (R-51) é a melhor resposta ao "qual conta este projeto usa" que
-existe, e é barato. O auto-update com SHA-256 (R-74) é o embrião do **F-6**.
+**For kyōmei:** `.claude-profile` (R-51) is the best answer to "which account does this project use" that
+exists, and it is cheap. The SHA-256 auto-update (R-74) is the embryo of **F-6**.
 
 ---
 
 ### 2.4 · ccs
 
-O que é: switcher de amplitude máxima — 14+ provedores, 5 runtimes.
+What it is: a maximum-breadth switcher — 14+ providers, 5 runtimes.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [kaitranntt/ccs](https://github.com/kaitranntt/ccs) · MIT |
+| Repo · licence | [kaitranntt/ccs](https://github.com/kaitranntt/ccs) · MIT |
 
-**O que ninguém mais tem — e é o que importa aqui:**
+**What nobody else has — and it is what matters here:**
 
-> **É o único projeto do levantamento que trata risco de banimento como problema de engenharia, e não
-> como aviso em documentação.** Depois de um evento real de enforcement (issue #509, conta Google
-> desabilitada por rodar Gemini e Antigravity ao mesmo tempo), o mantenedor implementou:
+> **It is the only project in the survey that treats ban risk as an engineering problem, rather than
+> as a warning in documentation.** After a real enforcement event (issue #509, a Google account
+> disabled for running Gemini and Antigravity at the same time), the maintainer implemented:
 >
-> - **detecção de ban parseando a mensagem de erro do upstream, com auto-pause** (R-85)
-> - deduplicação de conta entre provedores (R-86)
-> - aviso de sessão concorrente (R-87)
+> - **ban detection by parsing the upstream error message, with auto-pause** (R-85)
+> - cross-provider account deduplication (R-86)
+> - concurrent-session warning (R-87)
 
-Além disso: injeção de ferramentas (WebSearch, análise de imagem) para CLIs que não têm; modelo de
-contexto `isolated` vs `shared` com `context_group`; `ccs env --ide vscode|cursor|windsurf`; deploy
-remoto por SSH.
+Beyond that: tool injection (WebSearch, image analysis) for CLIs that lack it; an `isolated` vs `shared`
+context model with `context_group`; `ccs env --ide vscode|cursor|windsurf`; remote
+deployment over SSH.
 
-**Para o kyōmei:** R-85 já está na fase 4 e é o recurso de redução de risco mais concreto do levantamento
-inteiro. R-87 também — com 3 pessoas na mesma conta, "alguém já está usando isso" é informação diária.
+**For kyōmei:** R-85 is already in phase 4 and is the most concrete risk-reduction feature in the whole
+survey. R-87 too — with 3 people on the same account, "someone is already using this" is daily information.
 
 ---
 
 ### 2.5 · teamclaude
 
-O que é: proxy local em Node com zero dependências de runtime, e MITM opcional.
+What it is: a local Node proxy with zero runtime dependencies, and optional MITM.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [KarpelesLab/teamclaude](https://github.com/KarpelesLab/teamclaude) · MIT |
-| Tamanho | 47 arquivos de teste · X.509 implementado em JavaScript puro, sem openssl |
-| Bus factor | **1, severo** — 152 de 176 commits (86%) |
-| Testado aqui | v1.1.11 · overhead **+272 ms (+5%)** |
+| Repo · licence | [KarpelesLab/teamclaude](https://github.com/KarpelesLab/teamclaude) · MIT |
+| Size | 47 test files · X.509 implemented in pure JavaScript, without openssl |
+| Bus factor | **1, severe** — 152 of 176 commits (86%) |
+| Tested here | v1.1.11 · overhead **+272 ms (+5%)** |
 
-**O que ninguém mais tem:**
+**What nobody else has:**
 
-- **CA de MITM nunca instalada no trust store do sistema** — confiada só pelo processo `claude` filho,
-  via `NODE_EXTRA_CA_CERTS`. A chave privada da CA nunca toca o disco.
-- **Quota rastreada por família de modelo** — uma conta esgotada em Fable ainda serve Opus/Sonnet.
-- **Storm control** — depois de trocar, a concorrência começa em 1 e sobe gradualmente.
-- **`holdSeconds`** — segura o cliente esperando quota em vez de devolver 429.
-- Reescrita de `account_uuid` no `metadata.user_id` para casar com o token injetado.
-- Pin de conta por URL (`/tc-acct/<email>/`) e por env (`TC_ACCT`).
+- **A MITM CA never installed in the system trust store** — trusted only by the child `claude` process,
+  via `NODE_EXTRA_CA_CERTS`. The CA private key never touches the disk.
+- **Quota tracked per model family** — an account exhausted on Fable still serves Opus/Sonnet.
+- **Storm control** — after a swap, concurrency starts at 1 and climbs gradually.
+- **`holdSeconds`** — holds the client waiting for quota instead of returning 429.
+- Rewriting `account_uuid` in `metadata.user_id` to match the injected token.
+- Account pinning by URL (`/tc-acct/<email>/`) and by env (`TC_ACCT`).
 
-**Medido nesta máquina:** import sem navegador funcionou nas duas contas; servidor no ar em 1 s; **pin
-por URL funciona** (`[conta1] req=3 · [conta2] req=3` depois de fixar). Quota lida passivamente dos
-headers, sem chamada extra.
+**Measured on this machine:** browserless import worked on both accounts; server up in 1 s; **pinning
+by URL works** (`[conta1] req=3 · [conta2] req=3` after pinning). Quota read passively from the
+headers, with no extra call.
 
-**O que morde:**
+**What bites:**
 
 | | |
 |---|---|
-| #137 (aberta) | **429 nunca faz failover para conta ociosa saudável** — por design (#84). Com 3 contas, a requisição trava 60 s+ e o Claude Code aborta |
-| padrões | `distributeSessions`, `holdSeconds`, keep-warm e sonda de quota vêm **todos desligados**. ⚠️ **[rev.6] o storm control NÃO** — `ramp.enabled: true` é o default ([R13 §8.6](13-achados-da-comunidade.md)) |
-| PR #65 | fingerprint TLS **abandonado** — *"o upstream agora vê o fingerprint TLS/h2 do nosso Node"*. É o risco de detectabilidade mais concreto do dossiê |
-| #9 | fork com malware distribuindo ZIP cru; 67 forks, auto-update ligado por padrão |
-| #72 | o mantenedor está considerando **renomear o projeto** |
+| #137 (open) | **429 never fails over to a healthy idle account** — by design (#84). With 3 accounts, the request hangs 60 s+ and Claude Code aborts |
+| defaults | `distributeSessions`, `holdSeconds`, keep-warm and the quota probe all come **off**. ⚠️ **[rev.6] storm control does NOT** — `ramp.enabled: true` is the default ([R13 §8.6](13-community-findings.md)) |
+| PR #65 | TLS fingerprint **abandoned** — *"upstream now sees our Node's TLS/h2 fingerprint"*. It is the most concrete detectability risk in the dossier |
+| #9 | a malware fork distributing a raw ZIP; 67 forks, auto-update on by default |
+| #72 | the maintainer is considering **renaming the project** |
 
-**Doutrina "passivo-apenas":** *"o teamclaude nunca origina chamadas à API da Anthropic, apenas observa
-o tráfego que o Claude Code manda pelo proxy."* É o princípio que governa as rejeições dele — e é
-exatamente o que o **chaveiro não pode fazer**, porque no chaveiro não passa tráfego nenhum. Ver §4.2.
+**"Passive-only" doctrine:** *"teamclaude never originates calls to Anthropic's API, it only observes
+the traffic Claude Code sends through the proxy."* It is the principle that governs its rejections — and it is
+exactly what the **keyring cannot do**, because no traffic passes through the keyring at all. See §4.2.
 
 ---
 
 ### 2.6 · better-ccflare
 
-O que é: o sucessor vivo do ccflare, e o proxy mais leve medido.
+What it is: ccflare's living successor, and the lightest proxy measured.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [tombii/better-ccflare](https://github.com/tombii/better-ccflare) · MIT |
-| Testado aqui | overhead de **~77 ms (+1,5%)** — dentro do ruído |
+| Repo · licence | [tombii/better-ccflare](https://github.com/tombii/better-ccflare) · MIT |
+| Tested here | overhead of **~77 ms (+1.5%)** — within the noise |
 
-**O que ninguém mais tem:**
+**What nobody else has:**
 
-- **Combos** — cadeias de fallback nomeadas atravessando provedores e modelos, uma por família
-  (Opus/Sonnet/Haiku), com slots ordenados `(conta, modelo)` e cascata automática.
-- **Modo remoto/headless** — credenciais OAuth ficam num servidor confiável e a máquina descartável só
-  carrega uma chave `btr-`. **É o parente mais próximo do chaveiro que existe** (R-84).
-- **Keepalive sintético que abre nova janela de 5 h** assim que a anterior reseta (R-21).
-- **`stream_terminal_state`** (`complete`/`recovered`/`truncated`/`client_cancelled`) — expõe o 200 que
-  morreu no meio.
-- **Circuit breaker por conta** · PostgreSQL para multi-pod · `--doctor` / `--repair-db` · **único com
-  ARM64 documentado**.
+- **Combos** — named fallback chains crossing providers and models, one per family
+  (Opus/Sonnet/Haiku), with ordered `(account, model)` slots and automatic cascading.
+- **Remote/headless mode** — OAuth credentials stay on a trusted server and the disposable machine only
+  carries a `btr-` key. **It is the closest relative of the keyring that exists** (R-84).
+- **Synthetic keepalive that opens a new 5 h window** as soon as the previous one resets (R-21).
+- **`stream_terminal_state`** (`complete`/`recovered`/`truncated`/`client_cancelled`) — exposes the 200 that
+  died midway.
+- **Per-account circuit breaker** · PostgreSQL for multi-pod · `--doctor` / `--repair-db` · **the only one with
+  documented ARM64**.
 
-**Medido nesta máquina:** quatro estratégias funcionais, todas trocáveis ao vivo — o que confirma na
-prática que a remoção delas no ccflare original era opinião, não restrição técnica. `/health` devolve
-**503 com pool vazio**, o que causa laço de reinício sob supervisor antes do primeiro cadastro.
+**Measured on this machine:** four working strategies, all swappable live — which confirms in
+practice that their removal in the original ccflare was opinion, not a technical constraint. `/health` returns
+**503 with an empty pool**, which causes a restart loop under a supervisor before the first registration.
 
-**Para o kyōmei:** é a **base do plano B**. Se a arquitetura virar porteiro, começa daqui — o overhead
-está dentro do ruído e o modo remoto já é metade do desenho.
+**For kyōmei:** it is the **basis of plan B**. If the architecture becomes a relay, it starts from here — the overhead
+is within the noise and the remote mode is already half the design.
 
 ---
 
-### 2.7 · ccflare — descartado
+### 2.7 · ccflare — discarded
 
 | | |
 |---|---|
-| Estado | último push **2026-04-19**; zero releases; zero tags |
-| Silêncio | último comentário do dono em qualquer lugar do repo: **2025-08-19** |
-| Segurança | **21 CVEs de dependência sem patch** (PR #61 sem revisão) · API de gestão **sem autenticação** · bind em `0.0.0.0` · tokens em texto puro no SQLite |
-| Impacto | qualquer um na LAN — ou qualquer site via CSRF contra `localhost:8080` — lê **todo o histórico de prompts e respostas** |
+| State | last push **2026-04-19**; zero releases; zero tags |
+| Silence | the owner's last comment anywhere in the repo: **2025-08-19** |
+| Security | **21 unpatched dependency CVEs** (PR #61 unreviewed) · management API **with no authentication** · binds to `0.0.0.0` · tokens in plain text in SQLite |
+| Impact | anyone on the LAN — or any site via CSRF against `localhost:8080` — reads **the whole history of prompts and responses** |
 
-**Por que ele ainda importa:** o aviso de banimento dele é a origem do medo que circula no ecossistema, e
-é **opinião sem fonte**. O commit que removeu as estratégias justifica com *"for simplicity and clarity"*;
-o commit de **documentação, três minutos depois**, é que introduz *"potential account bans"*. Zero
-usuários relataram banimento. Escrito no segundo dia de vida do projeto.
+**Why it still matters:** its ban warning is the source of the fear circulating in the ecosystem, and
+it is **unsourced opinion**. The commit that removed the strategies justifies it with *"for simplicity and clarity"*;
+it is the **documentation commit, three minutes later**, that introduces *"potential account bans"*. Zero
+users reported a ban. Written on the project's second day of life.
 
-**Para o kyōmei:** nada — exceto como lembrete de que o histórico de prompts em SQLite sem auth é o
-retrato do que o porteiro faz e o chaveiro não.
+**For kyōmei:** nothing — except as a reminder that a prompt history in SQLite without auth is the
+portrait of what the relay does and the keyring does not.
 
 ---
 
 ### 2.8 · CC-Router
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [VictorMinemu/CC-Router](https://github.com/VictorMinemu/CC-Router) · MIT |
-| Testado aqui | v0.6.2 · overhead **+732 ms (+14%)** |
+| Repo · licence | [VictorMinemu/CC-Router](https://github.com/VictorMinemu/CC-Router) · MIT |
+| Tested here | v0.6.2 · overhead **+732 ms (+14%)** |
 
-**Único do conjunto a interceptar o Claude Desktop / Cowork** via mitmproxy com escopo de processo — ao
-custo de mitmproxy ≥ 11.1 e kernel ≥ 6.8 (eBPF). Também: descoberta de modelos ao vivo
-(`GET /v1/models`), modo cliente sem instalação, tradução Anthropic-Messages → OpenAI-Responses.
+**The only one in the set that intercepts Claude Desktop / Cowork** via process-scoped mitmproxy — at the
+cost of mitmproxy ≥ 11.1 and kernel ≥ 6.8 (eBPF). Also: live model discovery
+(`GET /v1/models`), client mode with no install, Anthropic-Messages → OpenAI-Responses translation.
 
-**O que morde:** `cc-router setup` **reescreve o `~/.claude/settings.json` automaticamente** — foi
-evitado no teste. O `accounts.json` é um **array puro**, não um objeto (descoberto na marra). E
-`docs/security.md` afirma *"sem telemetria"* enquanto o README documenta telemetria Aptabase com
-heartbeat de hora em hora.
+**What bites:** `cc-router setup` **rewrites `~/.claude/settings.json` automatically** — this was
+avoided in the test. `accounts.json` is a **bare array**, not an object (discovered the hard way). And
+`docs/security.md` claims *"no telemetry"* while the README documents Aptabase telemetry with an
+hourly heartbeat.
 
-**Comportamento oposto ao do teamclaude:** alterna conta **a cada requisição**, inclusive dentro do mesmo
-`claude -p`. Cache de prompt frio toda vez.
+**Behaviour opposite to teamclaude's:** it alternates accounts **on every request**, even within the same
+`claude -p`. Cold prompt cache every time.
 
 ---
 
 ### 2.9 · CRS (`claude-relay-service`)
 
-O que é: o relay do mercado chinês, feito explicitamente para 拼车 ("carona" — compartilhamento entre
-pessoas). **12.471★, o maior do levantamento.**
+What it is: the relay for the Chinese market, built explicitly for 拼车 ("carpooling" — sharing between
+people). **12,471★, the largest in the survey.**
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [Wei-Shaw/claude-relay-service](https://github.com/Wei-Shaw/claude-relay-service) · MIT |
-| Infra | Redis obrigatório · Docker |
+| Repo · licence | [Wei-Shaw/claude-relay-service](https://github.com/Wei-Shaw/claude-relay-service) · MIT |
+| Infra | Redis required · Docker |
 
-**O único verdadeiramente multi-usuário:**
+**The only truly multi-user one:**
 
-- **Chave de API por pessoa** sobre um pool de contas (R-76) · quota individual (R-77) · limite de custo
-  diário/total por pessoa (R-78) · atribuição de uso por pessoa (R-79) · **LDAP** (R-80)
-- **Cartões de resgate de quota** — sistema de créditos (R-81)
-- **Credenciais criptografadas em repouso** — AES-256-CBC no Redis. **O único que criptografa** (R-13)
-- Proxy HTTP/SOCKS5 por conta, isolando IP (R-89) · TTL de cooldown por classe de erro (R-36) ·
-  teste de saúde por cron (R-88) · `weeklyOpusCostLimit` (R-82)
+- **An API key per person** over a pool of accounts (R-76) · individual quota (R-77) · daily/total cost limit
+  per person (R-78) · per-person usage attribution (R-79) · **LDAP** (R-80)
+- **Quota redemption cards** — a credit system (R-81)
+- **Credentials encrypted at rest** — AES-256-CBC in Redis. **The only one that encrypts** (R-13)
+- Per-account HTTP/SOCKS5 proxy, isolating the IP (R-89) · cooldown TTL per error class (R-36) ·
+  health test by cron (R-88) · `weeklyOpusCostLimit` (R-82)
 
-**⚠️ E é onde estão os únicos banimentos confirmados de todo o levantamento:**
+**⚠️ And it is where the only confirmed bans of the whole survey are:**
 
-| Issue | Relato |
+| Issue | Report |
 |---|---|
-| #587 (2025-10-17, 40 comentários) | *"tive duas contas Claude MAX 20x banidas em sequência"* |
-| #1048 (2026-03-03, 21 comentários) | *"todas as minhas cinco contas foram banidas ontem à noite"* — duraram de 1 a 3 dias |
+| #587 (2025-10-17, 40 comments) | *"I had two Claude MAX 20x accounts banned in a row"* |
+| #1048 (2026-03-03, 21 comments) | *"all five of my accounts were banned last night"* — they lasted 1 to 3 days |
 
-Todos os relatos envolvem **carona entre várias pessoas + VPS remota**. O contraexemplo na mesma thread é
-decisivo: um usuário com conta própria, servidor em Singapura, relata *"dois meses sem banimento"* e
-confirma *"uso sozinho"*. O diagnóstico técnico mais citado na #1048 **não** é "trocou rápido demais" —
-é **fingerprint**: clientes de versões diferentes atrás do mesmo relay parecem, do lado do servidor, um
-mesmo dispositivo em upgrade/downgrade contínuo.
+All the reports involve **carpooling between several people + a remote VPS**. The counter-example in the same thread is
+decisive: a user with their own account, a server in Singapore, reports *"two months without a ban"* and
+confirms *"I use it alone"*. The most cited technical diagnosis in #1048 is **not** "swapped too fast" —
+it is **fingerprint**: clients at different versions behind the same relay look, from the server side, like the
+same device continuously upgrading/downgrading.
 
-**Também:** versões ≤ v1.1.248 têm **bypass crítico de autenticação do admin**; o próprio projeto orienta
-migrar para o sucessor (sub2api).
+**Also:** versions ≤ v1.1.248 have a **critical admin authentication bypass**; the project itself advises
+migrating to the successor (sub2api).
 
-**Para o kyōmei:** é a referência de multi-usuário — e o aviso. O cenário de equipe deste projeto **é**
-o perfil que aparece nesses dois relatos. Ver [R7 §1.3](07-catalogo-de-recursos-e-cronograma.md).
+**For kyōmei:** it is the multi-user reference — and the warning. This project's team scenario **is**
+the profile that appears in those two reports. See [R7 §1.3](07-feature-catalogue-and-schedule.md).
 
 ---
 
 ### 2.10 · CliGate
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Repo · licença | [codeking-ai/cligate](https://github.com/codeking-ai/cligate) · **AGPL-3.0** |
+| Repo · licence | [codeking-ai/cligate](https://github.com/codeking-ai/cligate) · **AGPL-3.0** |
 
-Escopo muito além de proxy: agente residente com memória, políticas, aprovações, tarefas agendadas, MCP,
-ferramentas de shell/arquivo, automação de desktop, canais de chat (Telegram, Feishu, DingTalk), mascote
-de desktop com SSE, transcrição de voz.
+Scope far beyond a proxy: a resident agent with memory, policies, approvals, scheduled tasks, MCP,
+shell/file tools, desktop automation, chat channels (Telegram, Feishu, DingTalk), a desktop
+mascot with SSE, voice transcription.
 
-**O que morde:** API de gestão **sem nenhuma autenticação** (só CORS restrito a localhost), Node ≥ 24 +
-Electron, documentação profunda só em chinês, e commits recentes intitulados `delete`, `delete`, `pet`.
+**What bites:** a management API **with no authentication at all** (only CORS restricted to localhost), Node ≥ 24 +
+Electron, in-depth documentation only in Chinese, and recent commits titled `delete`, `delete`, `pet`.
 
-**Para o kyōmei:** nada. Aparece no catálogo por completude e por ser um dos três que renovam contas
-ociosas (refresh de fundo a cada 55 min + no start + 5 min antes de expirar).
+**For kyōmei:** nothing. It appears in the catalogue for completeness and for being one of the three that renew idle
+accounts (background refresh every 55 min + at start + 5 min before expiry).
 
 ---
 
 ### 2.11 · clauth
 
-O que é: gerenciador de perfis em Rust com daemon e **servidor MCP**.
+What it is: a profile manager in Rust with a daemon and an **MCP server**.
 
-| Vitais | |
+| Vitals | |
 |---|---|
-| Linguagem | Rust · testado aqui na **v0.14.0** |
-| Armazenamento | `~/.clauth/profiles.toml` + `profiles/<nome>/credentials.json` |
+| Language | Rust · tested here on **v0.14.0** |
+| Storage | `~/.clauth/profiles.toml` + `profiles/<nome>/credentials.json` |
 
-**O recurso mais original de todo o levantamento.** `clauth mcp` responde JSON-RPC e expõe cinco
-ferramentas à sessão viva do Claude Code:
+**The most original feature in the whole survey.** `clauth mcp` answers JSON-RPC and exposes five
+tools to the live Claude Code session:
 
-| Ferramenta | O que faz |
+| Tool | What it does |
 |---|---|
-| `list_profiles` | uso em cache, **zero quota** |
-| `which` | qual perfil é dono da credencial desta sessão |
-| `switch` | religa o perfil ativo global |
-| **`delegate`** | **manda um prompt headless para outra conta** — gasta a janela dela, trava de profundidade 1 |
-| `delegate_result` | busca resultado de um `delegate` em background |
+| `list_profiles` | cached usage, **zero quota** |
+| `which` | which profile owns this session's credential |
+| `switch` | re-binds the global active profile |
+| **`delegate`** | **sends a headless prompt to another account** — spends its window, depth-1 lock |
+| `delegate_result` | fetches the result of a background `delegate` |
 
-> O `delegate` dispensa a troca de conta: você usa a quota da outra conta **de dentro da sessão atual**.
-> É uma resposta melhor ao problema original do que um seletor.
+> `delegate` makes the account swap unnecessary: you use the other account's quota **from inside the current session**.
+> It is a better answer to the original problem than a picker.
 
-**Também:** a melhor interface JSON do levantamento (`status --json` com `schema: 1` e ~18 campos por
-perfil). E **conhece e protege o `mcpOAuth` explicitamente** — há comentários no fonte tratando
-*"deleting the live file (and its unrelated `mcpOAuth`) outright"* como risco a evitar.
+**Also:** the best JSON interface in the survey (`status --json` with `schema: 1` and ~18 fields per
+profile). And it **knows about and protects `mcpOAuth` explicitly** — there are comments in the source treating
+*"deleting the live file (and its unrelated `mcpOAuth`) outright"* as a risk to avoid.
 
-**Medido nesta máquina:** o teste de aceitação foi contornado semeando o armazenamento direto, porque
-registrar conta exige TUI ou navegador. **Ponto de atenção não resolvido:** o código usa symlink, e a
-issue #76561 do Claude Code relata que escritas de credencial **substituem symlinks**.
+**Measured on this machine:** the acceptance test was worked around by seeding the storage directly, because
+registering an account requires a TUI or a browser. **Unresolved point of attention:** the code uses a symlink, and
+Claude Code issue #76561 reports that credential writes **replace symlinks**.
 
-**Terceira fonte independente sobre sessão viva**, e a mais precisa porque diz *quando*:
+**A third independent source on live sessions**, and the most precise because it says *when*:
 
 > *"repoints the global `~/.claude` credentials THIS session reads; **Claude Code reloads them on its
 > next token refresh**, so this session would start acting as the switched profile mid-task."*
 
-**Para o kyōmei:** R-62/63/64 (servidor MCP com `delegate`) estão na fase 5 e são, na minha leitura, o
-recurso de maior valor por linha de código de todo o catálogo.
+**For kyōmei:** R-62/63/64 (MCP server with `delegate`) are in phase 5 and are, in my reading, the
+feature with the highest value per line of code in the whole catalogue.
 
 ---
 
 ### 2.12 · tcr (teamclaude-rs)
 
-Porte do teamclaude para Rust, v0.1.0. Drop-in compatível com a config do original.
+A port of teamclaude to Rust, v0.1.0. A drop-in compatible with the original's config.
 
-**Serve como contraexemplo, e é o único sinal do campo sobre Rust:** o porte **saiu com menos escopo** —
-não expõe endpoint de controle, que o original tem. Sondagens em `/teamclaude/status` foram
-**encaminhadas para a API real da Anthropic** (404).
+**It serves as a counter-example, and it is the only signal from the field about Rust:** the port **came out with less scope** —
+it does not expose the control endpoint the original has. Probes of `/teamclaude/status` were
+**forwarded to the real Anthropic API** (404).
 
-**E entregou a demonstração mais clara de por que stickiness importa:**
+**And it delivered the clearest demonstration of why stickiness matters:**
 
-| Configuração | Latência | Contas que atenderam |
+| Configuration | Latency | Accounts that served |
 |---|---|---|
-| padrão (`sessionAffinity` desligado) | **9063 ms** | alternando 0,1,0,1… |
-| `"sessionAffinity": true` | **6150 ms** | todas na mesma conta |
+| default (`sessionAffinity` off) | **9063 ms** | alternating 0,1,0,1… |
+| `"sessionAffinity": true` | **6150 ms** | all on the same account |
 
-**Uma única flag corta 32% do tempo** — e o padrão do projeto é o lado errado dela. Round-robin estrito
-alterna conta **dentro do mesmo `claude -p`**, e como o cache de prompt é escopado à conta, toda chamada
-pega cache frio.
+**A single flag cuts 32% of the time** — and the project's default is the wrong side of it. Strict round-robin
+alternates accounts **within the same `claude -p`**, and since the prompt cache is scoped to the account, every call
+gets a cold cache.
 
 ---
 
 ### 2.13 · clankermux
 
-Fork de terceira geração (ccflare → better-ccflare → clankermux). Overhead medido **+189 ms (+3,7%)**.
+A third-generation fork (ccflare → better-ccflare → clankermux). Measured overhead **+189 ms (+3.7%)**.
 
-**Tem menos estratégias que o pai** (2 contra 4), apesar de ser o fork mais recente. Nada de único.
+**It has fewer strategies than its parent** (2 against 4), despite being the most recent fork. Nothing unique.
 
 ---
 
-## 3. Catálogo dos 98 recursos, com alocação
+## 3. Catalogue of the 98 features, with allocation
 
-**Complexidade:** **P** = dias · **M** = semanas · **G** = meses.
-**Onde:** fase do cronograma do [R7 §4](07-catalogo-de-recursos-e-cronograma.md) · ❌ = cortado
-explicitamente · **—** = **não alocado a nenhuma fase** (é o que está aberto para debate).
+**Complexity:** **S** = days · **M** = weeks · **L** = months.
+**Where:** phase of the schedule in [R7 §4](07-feature-catalogue-and-schedule.md) · ❌ = explicitly
+cut · **—** = **not allocated to any phase** (this is what is open for debate).
 
-### A · Mecanismo de troca
+### A · Swap mechanism
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-01 | Reescrever `.credentials.json` + `oauthAccount` de `.claude.json` | claude-swap, caam | P | **—** |
-| R-02 | `CLAUDE_CONFIG_DIR` por conta (diretório completo isolado) | cc-profiles, ccs, clauth | P | **—** |
-| R-03 | Proxy em `ANTHROPIC_BASE_URL` com injeção de credencial | 8 projetos | M | **—** (plano B) |
-| R-04 | MITM com CA própria (pega Claude Desktop) | teamclaude, CC-Router | G | ❌ |
-| R-05 | CA confiada só pelo processo filho | teamclaude | M | **—** (depende de R-04) |
-| R-06 | Shallow profile — `$HOME` com auth real e o resto em symlink | caam | M | **—** |
-| R-07 | Pin de conta por URL | teamclaude | P | **—** (depende de proxy) |
-| R-08 | Pin de conta por variável de ambiente | teamclaude | P | **—** |
+| R-01 | Rewrite `.credentials.json` + `oauthAccount` from `.claude.json` | claude-swap, caam | S | **—** |
+| R-02 | `CLAUDE_CONFIG_DIR` per account (full isolated directory) | cc-profiles, ccs, clauth | S | **—** |
+| R-03 | Proxy on `ANTHROPIC_BASE_URL` with credential injection | 8 projects | M | **—** (plan B) |
+| R-04 | MITM with its own CA (catches Claude Desktop) | teamclaude, CC-Router | L | ❌ |
+| R-05 | CA trusted only by the child process | teamclaude | M | **—** (depends on R-04) |
+| R-06 | Shallow profile — `$HOME` with real auth and the rest as symlinks | caam | M | **—** |
+| R-07 | Account pinning by URL | teamclaude | S | **—** (depends on a proxy) |
+| R-08 | Account pinning by environment variable | teamclaude | S | **—** |
 
-### B · Cofre e credencial
+### B · Vault and credential
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-09 | Cofre local de credenciais por slot | claude-swap, caam, clauth | P | **0** |
-| R-10 | **Protocolo de lock compatível com o do Claude Code** | **só claude-swap** | M | **0** |
-| R-11 | Escrita atômica (temp + `rename`) | claude-swap, clauth | P | **0** |
-| R-12 | **Preservar `mcpOAuth` no merge** | claude-swap, clauth | P | **0** |
-| R-13 | **Criptografia em repouso** | **só CRS** | M | **—** ⚠️ |
-| R-14 | Bundles cifrados para transporte (AES-256-GCM + Argon2id) | **só caam** | M | **3** |
-| R-15 | Detecção da conta ativa por hash de conteúdo | **só caam** | P | **1** |
-| R-16 | Import sem navegador, a partir da credencial existente | 4 projetos | P | **0** |
-| R-17 | Login OAuth próprio com PKCE | 5 projetos | M | **—** ⚠️ |
+| R-09 | Local per-slot credential vault | claude-swap, caam, clauth | S | **0** |
+| R-10 | **Lock protocol compatible with Claude Code's** | **claude-swap only** | M | **0** |
+| R-11 | Atomic write (temp + `rename`) | claude-swap, clauth | S | **0** |
+| R-12 | **Preserve `mcpOAuth` on merge** | claude-swap, clauth | S | **0** |
+| R-13 | **Encryption at rest** | **CRS only** | M | **—** ⚠️ |
+| R-14 | Encrypted bundles for transport (AES-256-GCM + Argon2id) | **caam only** | M | **3** |
+| R-15 | Active-account detection by content hash | **caam only** | S | **1** |
+| R-16 | Browserless import, from the existing credential | 4 projects | S | **0** |
+| R-17 | Own OAuth login with PKCE | 5 projects | M | **—** ⚠️ |
 
-### C · Renovação de token
+### C · Token renewal
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-18 | Renovar ao usar (N min antes de expirar) | quase todos | P | **1** |
-| R-19 | **Renovar contas ociosas** | claude-swap, better-ccflare, CliGate | M | **1** |
-| R-20 | **Coalescência de renovações concorrentes** | teamclaude | M | **—** ⚠️⚠️ |
-| R-21 | Keepalive sintético que abre nova janela de 5 h | **só better-ccflare** | M | **6** |
-| R-22 | Quarentena de conta com `invalid_grant` | claude-swap, teamclaude | P | **1** |
-| R-23 | Persistir o token rotacionado no cofre | claude-swap | P | **1** |
+| R-18 | Renew on use (N min before expiry) | nearly all | S | **1** |
+| R-19 | **Renew idle accounts** | claude-swap, better-ccflare, CliGate | M | **1** |
+| R-20 | **Coalescing of concurrent renewals** | teamclaude | M | **—** ⚠️⚠️ |
+| R-21 | Synthetic keepalive that opens a new 5 h window | **better-ccflare only** | M | **6** |
+| R-22 | Quarantine of an account with `invalid_grant` | claude-swap, teamclaude | S | **1** |
+| R-23 | Persist the rotated token in the vault | claude-swap | S | **1** |
 
-### D · Rotação e estratégias
+### D · Rotation and strategies
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-24 | **Stickiness / afinidade de sessão** | 6 projetos | M | **6** |
-| R-25 | Round-robin | 5 projetos | P | **—** |
-| R-26 | Escolher quem tem mais folga | claude-swap, better-ccflare, CC-Router | P | **2** |
-| R-27 | Gastar primeiro o que reseta antes | claude-swap, teamclaude, better-ccflare | M | **2** |
-| R-28 | Prioridade fixa definida por você | 4 projetos | P | **—** |
-| R-29 | Estratégia `smart` | **só caam** | G | **—** |
-| R-30 | **Combos** — cadeias de fallback | **só better-ccflare** | G | **—** |
-| R-31 | Trocar estratégia ao vivo | better-ccflare | P | **—** |
-| R-32 | Gatilho por limiar de quota (90% / 98%) | claude-swap, teamclaude | P | **—** ⚠️ |
-| R-33 | Gatilho por 429 recebido | 5 projetos | P | **—** ⚠️ |
-| R-34 | Tratamento separado de 529 | better-ccflare, CRS | P | **—** |
-| R-35 | Circuit breaker por conta | **só better-ccflare** | M | **6** |
-| R-36 | TTL de cooldown por classe de erro | **só CRS** | M | **—** |
-| R-37 | **Storm control** | **só teamclaude** | M | **6** |
-| R-38 | `holdSeconds` | **só teamclaude** | M | **—** (depende de proxy) |
+| R-24 | **Stickiness / session affinity** | 6 projects | M | **6** |
+| R-25 | Round-robin | 5 projects | S | **—** |
+| R-26 | Pick whoever has the most headroom | claude-swap, better-ccflare, CC-Router | S | **2** |
+| R-27 | Spend first what resets first | claude-swap, teamclaude, better-ccflare | M | **2** |
+| R-28 | Fixed priority set by you | 4 projects | S | **—** |
+| R-29 | `smart` strategy | **caam only** | L | **—** |
+| R-30 | **Combos** — fallback chains | **better-ccflare only** | L | **—** |
+| R-31 | Swap strategy live | better-ccflare | S | **—** |
+| R-32 | Trigger by quota threshold (90% / 98%) | claude-swap, teamclaude | S | **—** ⚠️ |
+| R-33 | Trigger by a received 429 | 5 projects | S | **—** ⚠️ |
+| R-34 | Separate handling of 529 | better-ccflare, CRS | S | **—** |
+| R-35 | Per-account circuit breaker | **better-ccflare only** | M | **6** |
+| R-36 | Cooldown TTL per error class | **CRS only** | M | **—** |
+| R-37 | **Storm control** | **teamclaude only** | M | **6** |
+| R-38 | `holdSeconds` | **teamclaude only** | M | **—** (depends on a proxy) |
 
-### E · Quota e observabilidade
+### E · Quota and observability
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-39 | Ler quota do endpoint `/api/oauth/usage` (polling) | claude-swap, caam | P | **2** |
-| R-40 | **Ler quota passivamente dos headers** (custo zero) | teamclaude, better-ccflare | M | **6** ⚠️ |
-| R-41 | **Política de polling medida** (~28–30 req/h, AIMD, jitter) | **só claude-swap** | M | **2** |
-| R-42 | **Quota por família de modelo** | **só teamclaude** | M | **2** |
-| R-43 | **Projeção semanal** | **só claude-swap** | M | **2** |
-| R-44 | Previsão e planejador de sessão | **só caam** | G | **—** |
-| R-45 | `stream_terminal_state` | **só better-ccflare** | M | **6** ⚠️ |
-| R-46 | Histórico de requisições e analytics | 4 projetos | M | **—** ⚠️ |
-| R-47 | Pontuação de saúde por conta | **só caam** | M | **6** |
+| R-39 | Read quota from the `/api/oauth/usage` endpoint (polling) | claude-swap, caam | S | **2** |
+| R-40 | **Read quota passively from the headers** (zero cost) | teamclaude, better-ccflare | M | **6** ⚠️ |
+| R-41 | **Measured polling policy** (~28–30 req/h, AIMD, jitter) | **claude-swap only** | M | **2** |
+| R-42 | **Quota per model family** | **teamclaude only** | M | **2** |
+| R-43 | **Weekly projection** | **claude-swap only** | M | **2** |
+| R-44 | Forecast and session planner | **caam only** | L | **—** |
+| R-45 | `stream_terminal_state` | **better-ccflare only** | M | **6** ⚠️ |
+| R-46 | Request history and analytics | 4 projects | M | **—** ⚠️ |
+| R-47 | Per-account health score | **caam only** | M | **6** |
 
-### F · Seleção e vínculo
+### F · Selection and binding
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-48 | Trocar conta manualmente por número/e-mail | 4 projetos | P | **0** |
-| R-49 | Apelidos por conta | claude-swap | P | **0** |
-| R-50 | Vínculo diretório → conta | claude-swap, caam | P | **5** |
-| R-51 | **`.claude-profile` commitável** | **só cc-profiles** | P | **5** |
-| R-52 | Troca automática no `cd` | cc-profiles | P | **5** |
-| R-53 | Rodar como outra conta só naquele terminal | claude-swap, caam | M | **—** |
-| R-54 | `disable`/`enable` | claude-swap, teamclaude, CRS | P | **2** |
+| R-48 | Swap account manually by number/e-mail | 4 projects | S | **0** |
+| R-49 | Per-account nicknames | claude-swap | S | **0** |
+| R-50 | Directory → account binding | claude-swap, caam | S | **5** |
+| R-51 | **Committable `.claude-profile`** | **cc-profiles only** | S | **5** |
+| R-52 | Automatic swap on `cd` | cc-profiles | S | **5** |
+| R-53 | Run as another account only in that terminal | claude-swap, caam | M | **—** |
+| R-54 | `disable`/`enable` | claude-swap, teamclaude, CRS | S | **2** |
 
 ### G · Interfaces
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-55 | CLI com saída JSON versionada | claude-swap, caam, clauth | P | **0** |
-| R-56 | **NDJSON de eventos em stream** | claude-swap, caam | P | **2** |
-| R-57 | Códigos de saída como resultado | claude-swap | P | **0** |
-| R-58 | TUI / dashboard de terminal | 6 projetos | M | **5** |
-| R-59 | Dashboard web | 5 projetos | G | **—** |
-| R-60 | REST de gestão | 6 projetos | M | **5** |
-| R-61 | SSE / eventos ao vivo | better-ccflare, CliGate | M | **5** |
-| R-62 | **Servidor MCP expondo as contas à sessão viva** | **só clauth** | M | **5** |
-| R-63 | **`delegate`** | **só clauth** | G | **5** |
-| R-64 | `delegate_result` | **só clauth** | M | **5** |
-| R-65 | Interface `robot` desenhada para agentes | **só caam** | M | **—** |
-| R-66 | `env --ide vscode\|cursor\|windsurf` | **só ccs** | P | **5** |
-| R-67 | Menu bar / mascote de desktop | claude-swap (macOS), CliGate | M | **—** |
+| R-55 | CLI with versioned JSON output | claude-swap, caam, clauth | S | **0** |
+| R-56 | **Streamed NDJSON events** | claude-swap, caam | S | **2** |
+| R-57 | Exit codes as the result | claude-swap | S | **0** |
+| R-58 | TUI / terminal dashboard | 6 projects | M | **5** |
+| R-59 | Web dashboard | 5 projects | L | **—** |
+| R-60 | Management REST | 6 projects | M | **5** |
+| R-61 | SSE / live events | better-ccflare, CliGate | M | **5** |
+| R-62 | **MCP server exposing the accounts to the live session** | **clauth only** | M | **5** |
+| R-63 | **`delegate`** | **clauth only** | L | **5** |
+| R-64 | `delegate_result` | **clauth only** | M | **5** |
+| R-65 | `robot` interface designed for agents | **caam only** | M | **—** |
+| R-66 | `env --ide vscode\|cursor\|windsurf` | **ccs only** | S | **5** |
+| R-67 | Menu bar / desktop mascot | claude-swap (macOS), CliGate | M | **—** |
 
-### H · Serviço e operação
+### H · Service and operation
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-68 | Unit systemd (`--user`) | teamclaude, CC-Router, better-ccflare | P | **4** |
-| R-69 | **Daemon com lock de instância única + `status.json` atômico** | **só clauth** | M | **4** |
-| R-70 | Deploy em Docker | ccs, CRS, better-ccflare | M | **—** ⚠️ |
-| R-71 | Deploy remoto por SSH | **só ccs** | M | **—** |
-| R-72 | PostgreSQL para multi-pod / Kubernetes | **só better-ccflare** | G | ❌ |
-| R-73 | `--doctor` / `--repair-db` | **só better-ccflare** | P | **6** |
-| R-74 | Auto-update com SHA-256 e recusa de downgrade | **só cc-profiles** | P | **—** ⚠️ |
-| R-75 | ARM64 documentado | **só better-ccflare** | P | **—** ⚠️ |
+| R-68 | systemd unit (`--user`) | teamclaude, CC-Router, better-ccflare | S | **4** |
+| R-69 | **Daemon with a single-instance lock + atomic `status.json`** | **clauth only** | M | **4** |
+| R-70 | Docker deployment | ccs, CRS, better-ccflare | M | **—** ⚠️ |
+| R-71 | Remote deployment over SSH | **ccs only** | M | **—** |
+| R-72 | PostgreSQL for multi-pod / Kubernetes | **better-ccflare only** | L | ❌ |
+| R-73 | `--doctor` / `--repair-db` | **better-ccflare only** | S | **6** |
+| R-74 | Auto-update with SHA-256 and downgrade refusal | **cc-profiles only** | S | **—** ⚠️ |
+| R-75 | Documented ARM64 | **better-ccflare only** | S | **—** ⚠️ |
 
-### I · Multi-usuário e equipe
+### I · Multi-user and team
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-76 | **Chave de API por pessoa, sobre um pool de contas** | **só CRS** | G | **3** |
-| R-77 | **Quota individual por pessoa** | **só CRS** | M | **4** |
-| R-78 | **Limite de custo diário/total por pessoa** | **só CRS** | M | **4** |
-| R-79 | **Atribuição de uso por pessoa** | **só CRS** | M | **4** |
-| R-80 | Integração LDAP | **só CRS** | G | ❌ |
-| R-81 | Cartões de resgate de quota | **só CRS** | M | ❌ |
-| R-82 | `weeklyOpusCostLimit` | **só CRS** | P | **4** |
-| R-83 | Autenticação na API de gestão | CRS, caam, better-ccflare | M | **3** |
-| R-84 | Credencial no servidor; cliente só com chave curta | **só better-ccflare** | M | **3** |
+| R-76 | **An API key per person, over a pool of accounts** | **CRS only** | L | **3** |
+| R-77 | **Individual quota per person** | **CRS only** | M | **4** |
+| R-78 | **Daily/total cost limit per person** | **CRS only** | M | **4** |
+| R-79 | **Per-person usage attribution** | **CRS only** | M | **4** |
+| R-80 | LDAP integration | **CRS only** | L | ❌ |
+| R-81 | Quota redemption cards | **CRS only** | M | ❌ |
+| R-82 | `weeklyOpusCostLimit` | **CRS only** | S | **4** |
+| R-83 | Authentication on the management API | CRS, caam, better-ccflare | M | **3** |
+| R-84 | Credential on the server; client holds only a short key | **better-ccflare only** | M | **3** |
 
-### J · Risco e segurança
+### J · Risk and security
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-85 | **Detecção de ban com auto-pause** | **só ccs** | M | **4** |
-| R-86 | Deduplicação de conta entre provedores | **só ccs** | P | **—** |
-| R-87 | Aviso de sessão concorrente | **só ccs** | P | **4** |
-| R-88 | Teste de saúde por conta, agendado | **só CRS** | P | **4** |
-| R-89 | Proxy HTTP/SOCKS5 por conta (isola IP) | **só CRS** | M | **—** |
-| R-90 | Rotação de IP de saída (proxy residencial) | **só teamclaude** | M | ❌ |
+| R-85 | **Ban detection with auto-pause** | **ccs only** | M | **4** |
+| R-86 | Cross-provider account deduplication | **ccs only** | S | **—** |
+| R-87 | Concurrent-session warning | **ccs only** | S | **4** |
+| R-88 | Scheduled per-account health test | **CRS only** | S | **4** |
+| R-89 | Per-account HTTP/SOCKS5 proxy (isolates the IP) | **CRS only** | M | **—** |
+| R-90 | Egress IP rotation (residential proxy) | **teamclaude only** | M | ❌ |
 
-### K · Amplitude
+### K · Breadth
 
-| # | Recurso | Quem faz | Cx | Onde |
+| # | Feature | Who does it | Cx | Where |
 |---|---|---|---|---|
-| R-91 | Vários provedores de modelo (14+) | ccs, better-ccflare | G | **—** |
-| R-92 | Vários CLIs além do Claude Code | ccs, caam, CRS, CliGate | G | **—** |
-| R-93 | Descoberta de modelos ao vivo | **só CC-Router** | P | **6** |
-| R-94 | Tradução Anthropic-Messages ↔ OpenAI-Responses | CC-Router, CliGate | G | **—** |
-| R-95 | Injeção de ferramentas em CLIs que não têm | **só ccs** | G | **—** |
-| R-96 | Contexto por perfil: `isolated` vs `shared` | **só ccs** | G | **—** |
-| R-97 | Canais de chat (Telegram, Feishu, DingTalk) | **só CliGate** | G | **—** |
-| R-98 | Login em lote por painéis do WezTerm | **só caam** | P | **—** |
+| R-91 | Several model providers (14+) | ccs, better-ccflare | L | **—** |
+| R-92 | Several CLIs beyond Claude Code | ccs, caam, CRS, CliGate | L | **—** |
+| R-93 | Live model discovery | **CC-Router only** | S | **6** |
+| R-94 | Anthropic-Messages ↔ OpenAI-Responses translation | CC-Router, CliGate | L | **—** |
+| R-95 | Tool injection into CLIs that lack them | **ccs only** | L | **—** |
+| R-96 | Per-profile context: `isolated` vs `shared` | **ccs only** | L | **—** |
+| R-97 | Chat channels (Telegram, Feishu, DingTalk) | **CliGate only** | L | **—** |
+| R-98 | Batch login across WezTerm panes | **caam only** | S | **—** |
 
-### As 6 lacunas que ninguém preenche
+### The 6 gaps nobody fills
 
-Não são recursos existentes — são o que o cenário de equipe exige e **nenhum dos 13 tem**:
+They are not existing features — they are what the team scenario requires and **none of the 13 has**:
 
-| # | Lacuna | Por que é necessária | Onde |
+| # | Gap | Why it is needed | Where |
 |---|---|---|---|
-| **F-1** | Renovação com dono único | só um processo no mundo pode renovar cada conta, ou as cópias se matam | **3** |
-| **F-2** | Lock distribuído | R-10 coordena processos numa máquina; entre máquinas não vale nada | **3** |
-| **F-3** | Distribuição segura de credencial | levar token para outra máquina sem expor em texto puro | **3** |
-| **F-4** | Revogação do acesso de uma pessoa | alguém sai da equipe sem derrubar os demais | **3** |
-| **F-5** | Visão de quem está usando o quê agora | duas pessoas na mesma conta estouram a janela de 5 h sem perceber | **3** |
-| **F-6** | Uniformidade de versão de cliente | é o diagnóstico de fingerprint das threads de banimento | **—** ⚠️ |
+| **F-1** | Renewal with a single owner | only one process in the world may renew each account, or the copies kill each other | **3** |
+| **F-2** | Distributed lock | R-10 coordinates processes on one machine; across machines it is worth nothing | **3** |
+| **F-3** | Secure credential distribution | taking a token to another machine without exposing it in plain text | **3** |
+| **F-4** | Revoking one person's access | someone leaves the team without bringing down the others | **3** |
+| **F-5** | A view of who is using what right now | two people on the same account blow through the 5 h window without noticing | **3** |
+| **F-6** | Client version uniformity | it is the fingerprint diagnosis from the ban threads | **—** ⚠️ |
 
 ---
 
-## 4. O que a contagem revela
+## 4. What the count reveals
 
-### 4.1 · 40 dos 98 não estão em fase nenhuma
+### 4.1 · 40 of the 98 are in no phase at all
 
-| | Quantos |
+| | How many |
 |---|---|
-| Alocados a uma fase (0–6) | **53** |
-| Cortados explicitamente ([R7 §5](07-catalogo-de-recursos-e-cronograma.md) e §7) | **5** — R-04, R-72, R-80, R-81, R-90 |
-| **Não alocados** | **40** |
+| Allocated to a phase (0–6) | **53** |
+| Explicitly cut ([R7 §5](07-feature-catalogue-and-schedule.md) and §7) | **5** — R-04, R-72, R-80, R-81, R-90 |
+| **Not allocated** | **40** |
 
-A maioria dos 40 é irrelevante para o chaveiro por construção: o grupo K inteiro (amplitude, 8), quase
-todo o grupo A (mecanismos alternativos de troca, 7) e metade do D (estratégias de rotação de proxy, 10).
-Isso é saudável — significa que o escopo foi cortado, não esquecido.
+Most of the 40 are irrelevant to the keyring by construction: the whole of group K (breadth, 8), nearly
+all of group A (alternative swap mechanisms, 7) and half of D (proxy rotation strategies, 10).
+That is healthy — it means the scope was cut, not forgotten.
 
-**Mas oito deles não são irrelevantes.** Estão marcados ⚠️ acima:
+**But eight of them are not irrelevant.** They are marked ⚠️ above:
 
-| # | Recurso | Por que a ausência incomoda |
+| # | Feature | Why the absence is troubling |
 |---|---|---|
-| **R-20** | Coalescência de renovações | ⚠️⚠️ É o mecanismo que impede duas renovações simultâneas de queimarem o mesmo refresh token de uso único — **o problema central do [R7 §1.1](07-catalogo-de-recursos-e-cronograma.md)**. E foi um dos quatro fatores que decidiram Go ([R10 §3](10-decisao-de-linguagem.md)) |
-| **R-13** | Criptografia em repouso | o servidor do chaveiro é o **único ponto do sistema com todos os refresh tokens juntos**. É exatamente onde criptografia em repouso deixa de ser enfeite |
-| **R-17** | Login OAuth com PKCE | R-16 (import) cobre "já logado nesta máquina". Sem R-17, **toda conta nova exige alguém logar num navegador e exportar à mão** |
-| **R-70** | Deploy em Docker | o servidor precisa rodar em algum lugar, e ninguém decidiu onde |
-| **R-74 / F-6** | Auto-update com SHA-256 · uniformidade de versão | o [R7 §5](07-catalogo-de-recursos-e-cronograma.md) lista F-6 entre "o que reduz risco de verdade, **e está no cronograma**" — mas ele não está em fase nenhuma |
-| **R-75** | ARM64 | o [R10 §3](10-decisao-de-linguagem.md) diz que deixou de ser refinamento quando as máquinas ficaram heterogêneas |
-| **R-46** | Histórico de requisições | R-79 (atribuição de uso por pessoa, fase 4) precisa de onde ler |
-| **R-32 / R-33** | Gatilhos por quota e por 429 | ver §4.2 — no chaveiro, quem os observa? |
+| **R-20** | Coalescing of renewals | ⚠️⚠️ It is the mechanism that stops two simultaneous renewals from burning the same single-use refresh token — **the central problem of [R7 §1.1](07-feature-catalogue-and-schedule.md)**. And it was one of the four factors that decided on Go ([R10 §3](10-language-decision.md)) |
+| **R-13** | Encryption at rest | the keyring server is the **only point in the system with all the refresh tokens together**. That is exactly where encryption at rest stops being decoration |
+| **R-17** | OAuth login with PKCE | R-16 (import) covers "already logged in on this machine". Without R-17, **every new account requires someone to log in on a browser and export by hand** |
+| **R-70** | Docker deployment | the server has to run somewhere, and nobody has decided where |
+| **R-74 / F-6** | Auto-update with SHA-256 · version uniformity | [R7 §5](07-feature-catalogue-and-schedule.md) lists F-6 among "what genuinely reduces risk, **and is in the schedule**" — but it is in no phase at all |
+| **R-75** | ARM64 | [R10 §3](10-language-decision.md) says it stopped being a refinement once the machines became heterogeneous |
+| **R-46** | Request history | R-79 (per-person usage attribution, phase 4) needs somewhere to read from |
+| **R-32 / R-33** | Triggers by quota and by 429 | see §4.2 — in the keyring, who observes them? |
 
-### 4.2 · A consequência estrutural do chaveiro: ele é cego ao tráfego
+### 4.2 · The structural consequence of the keyring: it is blind to traffic
 
-> ⚠️ **[rev.6] · 2026-08-07 — esta seção está parcialmente errada.** O Claude Code expõe o hook
-> **`StopFailure`**, com matcher por tipo de erro (`rate_limit`, `authentication_failed`, `overloaded`,
-> `billing_error`, `oauth_org_not_allowed`) — **o cliente avisa o agente local, sem proxy e sem
-> polling**. E a quota pode ser lida por uma **requisição mínima de ~10 tokens** que devolve os headers
-> `anthropic-ratelimit-unified-*`, inclusive num 429.
+> ⚠️ **[rev.6] · 2026-08-07 — this section is partly wrong.** Claude Code exposes the
+> **`StopFailure`** hook, with a matcher per error type (`rate_limit`, `authentication_failed`, `overloaded`,
+> `billing_error`, `oauth_org_not_allowed`) — **the client notifies the local agent, with no proxy and no
+> polling**. And the quota can be read by a **minimal request of ~10 tokens** that returns the
+> `anthropic-ratelimit-unified-*` headers, even on a 429.
 >
-> **O servidor continua cego; o agente local não.** Ver
-> [R14 §1.2 e §9](14-superficies-nativas-do-claude-code.md) e
-> [R13 §9.9](13-achados-da-comunidade.md). O texto original fica abaixo, como estava.
+> **The server remains blind; the local agent does not.** See
+> [R14 §1.2 and §9](14-claude-code-native-surfaces.md) and
+> [R13 §9.9](13-community-findings.md). The original text stays below, as it was.
 
-Esta é a implicação que o catálogo torna visível e que nenhum relatório anterior enunciou.
+This is the implication the catalogue makes visible and that no previous report stated.
 
-No **porteiro**, todas as requisições passam pelo servidor. Ele lê os headers
-`anthropic-ratelimit-unified-*` de graça (R-40), vê cada 429 (R-33) e cada 529 (R-34), sabe quando um
-stream morreu no meio (R-45) e tem histórico completo (R-46).
+In the **relay**, every request goes through the server. It reads the
+`anthropic-ratelimit-unified-*` headers for free (R-40), sees every 429 (R-33) and every 529 (R-34), knows when a
+stream died midway (R-45) and has a complete history (R-46).
 
-**No chaveiro nada disso passa por lugar nenhum.** O tráfego vai direto da máquina de cada pessoa para
-`api.anthropic.com` — que é precisamente a vantagem do desenho ([R8 §4.5](08-anatomia-da-credencial-e-arquiteturas.md):
-o servidor nunca vê o código de ninguém). O preço é que **o servidor não observa nada**.
+**In the keyring none of that passes through anywhere.** Traffic goes straight from each person's machine to
+`api.anthropic.com` — which is precisely the advantage of the design ([R8 §4.5](08-credential-anatomy-and-architectures.md):
+the server never sees anyone's code). The price is that **the server observes nothing**.
 
-Só há três saídas, e nenhuma é gratuita:
+There are only three ways out, and none is free:
 
-| Saída | Como funciona | Custo |
+| Way out | How it works | Cost |
 |---|---|---|
-| **Polling** (R-39 + R-41) | o servidor consulta `/api/oauth/usage` por conta | é o endpoint que a Anthropic **está apertando** (claude-swap #146, bloqueios de ~1 h). Custa requisições e atrai atenção |
-| **O agente local reporta** | cada máquina observa o próprio tráfego e envia resumo ao servidor | reintroduz um observador na máquina do usuário — mais código no cliente, que o [R8 §7](08-anatomia-da-credencial-e-arquiteturas.md) queria manter mínimo |
-| **Não observar** | distribuir crachás e deixar o 429 ser problema de quem o recebe | perde R-32, R-33, R-85 (detecção de ban) e F-5 (quem está usando o quê) |
+| **Polling** (R-39 + R-41) | the server queries `/api/oauth/usage` per account | it is the endpoint Anthropic **is tightening** (claude-swap #146, ~1 h blocks). It costs requests and draws attention |
+| **The local agent reports** | each machine observes its own traffic and sends a summary to the server | reintroduces an observer on the user's machine — more code in the client, which [R8 §7](08-credential-anatomy-and-architectures.md) wanted to keep minimal |
+| **Do not observe** | distribute badges and let the 429 be the problem of whoever receives it | loses R-32, R-33, R-85 (ban detection) and F-5 (who is using what) |
 
-**A fase 2 inteira do cronograma assume observação.** Vale decidir qual das três saídas antes de
-escrevê-la — e o polling, que é o que o claude-swap faz hoje nesta máquina, é o único já validado em
-produção.
+**The whole of phase 2 of the schedule assumes observation.** It is worth deciding which of the three ways out before
+writing it — and polling, which is what claude-swap does today on this machine, is the only one already validated in
+production.
 
-### 4.3 · A concentração de originalidade
+### 4.3 · The concentration of originality
 
-Contando recursos que **um único projeto** implementa:
+Counting features that **a single project** implements:
 
-| Projeto | Recursos exclusivos |
+| Project | Exclusive features |
 |---|---|
 | **CRS** | 8 — R-13, R-36, R-76, R-77, R-78, R-79, R-80, R-81, R-89 |
 | **caam** | 7 — R-06, R-14, R-15, R-29, R-44, R-47, R-65, R-98 |
@@ -685,31 +685,31 @@ Contando recursos que **um único projeto** implementa:
 | **CC-Router** | 1 — R-93 |
 | **CliGate** | 1 — R-97 |
 
-Leitura: **o CRS é o único que resolveu equipe, e o caam o único que resolveu ergonomia.** Os três
-recursos exclusivos do claude-swap são poucos mas são todos de **correção** — lock, política de polling
-e projeção — que é justamente o que o kyōmei precisa herdar primeiro.
+Reading: **CRS is the only one that solved teams, and caam the only one that solved ergonomics.** The three
+exclusive features of claude-swap are few but are all about **correctness** — lock, polling policy
+and projection — which is precisely what kyōmei needs to inherit first.
 
 ---
 
-## 5. Estado do kyōmei quando este documento foi escrito
+## 5. State of kyōmei when this document was written
 
 | | |
 |---|---|
-| Arquitetura | **chaveiro** (coordenador de credencial) — [R8 §4.2](08-anatomia-da-credencial-e-arquiteturas.md), confirmada pelo [R9](09-experimento-da-credencial-sem-refresh-token.md) |
-| Linguagem | **Go** — [R10 §6](10-decisao-de-linguagem.md). Identificador técnico `kyomei` (module paths são ASCII); nome próprio **kyōmei** |
-| Equipe | 3 hoje, menos de 10 |
-| Cronograma | ~12 semanas em 6 fases — [R7 §4](07-catalogo-de-recursos-e-cronograma.md) |
-| Código escrito | **zero linhas** |
-| Última suposição estrutural aberta | **o mesmo access token serve duas origens ao mesmo tempo?** — teste desenhado, não executado |
+| Architecture | **keyring** (credential coordinator) — [R8 §4.2](08-credential-anatomy-and-architectures.md), confirmed by [R9](09-credential-without-refresh-token-experiment.md) |
+| Language | **Go** — [R10 §6](10-language-decision.md). Technical identifier `kyomei` (module paths are ASCII); proper name **kyōmei** |
+| Team | 3 today, fewer than 10 |
+| Schedule | ~12 weeks in 6 phases — [R7 §4](07-feature-catalogue-and-schedule.md) |
+| Code written | **zero lines** |
+| Last open structural assumption | **does the same access token serve two origins at the same time?** — test designed, not run |
 
-**Regras de desenho já fixadas por medição:**
+**Design rules already fixed by measurement:**
 
-1. O agente local **omite `refreshToken`**. Nunca escreve valor de fachada — um valor falso faz o Claude
-   Code apagar o crachá recém-entregue ([R9 §3](09-experimento-da-credencial-sem-refresh-token.md)).
-2. **Entregar crachá com mais de 5 minutos de vida.** Abaixo disso o cliente tenta renovar sozinho
-   ([R11 §3](11-sessao-longa-e-a-margem-de-renovacao.md)).
-3. **Não existe timer de renovação de fundo.** O gatilho é por evento — arranque e requisição
-   ([R11 §1](11-sessao-longa-e-a-margem-de-renovacao.md)).
-4. O invariante de aceitação é **chaves idênticas *e* nenhum valor vazio** — nem hash, nem `mtime`
-   ([R9 §3](09-experimento-da-credencial-sem-refresh-token.md), [R11 §7](11-sessao-longa-e-a-margem-de-renovacao.md)).
-5. **Nunca dois gerenciadores de credencial ao mesmo tempo** ([R6](06-handoff-e-brief-do-projeto.md), anti-padrão).
+1. The local agent **omits `refreshToken`**. It never writes a façade value — a fake value makes Claude
+   Code erase the badge it has just been handed ([R9 §3](09-credential-without-refresh-token-experiment.md)).
+2. **Deliver a badge with more than 5 minutes of life.** Below that the client tries to renew on its own
+   ([R11 §3](11-long-session-and-renewal-margin.md)).
+3. **There is no background renewal timer.** The trigger is event-driven — startup and request
+   ([R11 §1](11-long-session-and-renewal-margin.md)).
+4. The acceptance invariant is **identical keys *and* no empty value** — neither hash nor `mtime`
+   ([R9 §3](09-credential-without-refresh-token-experiment.md), [R11 §7](11-long-session-and-renewal-margin.md)).
+5. **Never two credential managers at the same time** ([R6](06-handoff-and-project-brief.md), anti-pattern).

@@ -1,548 +1,548 @@
-# Relatório 5 — Testes empíricos executados
+# Report 5 — Empirical tests run
 
-> **Data:** 2026-08-04 · Todos os resultados abaixo vêm de execução real nesta máquina.
+> **Date:** 2026-08-04 · All the results below come from real execution on this machine.
 > Claude Code CLI 2.1.221 · claude-swap 0.24.1 · teamclaude 1.1.11 · Linux, node 24.19.0
 
 ---
 
-## 1. O método: testar sem risco
+## 1. The method: testing without risk
 
-A descoberta que viabilizou tudo: **os arquivos `.enc` do cofre do claude-swap são base64 de JSON
-legível**, com `accessToken` e `refreshToken` completos.
+The discovery that made everything possible: **the `.enc` files in claude-swap's vault are base64 of
+readable JSON**, with complete `accessToken` and `refreshToken`.
 
 ```bash
 base64 -d < ~/.local/share/claude-swap/credentials/.creds-2-EMAIL.enc | jq keys
 # → ["claudeAiOauth","mcpOAuth"]
 ```
 
-Isso permite alimentar qualquer ferramenta com as duas contas **sem nenhum login no navegador**, e
-testar tudo em diretórios isolados.
+That makes it possible to feed any tool with the two accounts **without any browser login**, and to
+test everything in isolated directories.
 
-**Prova de que o método é seguro:** o `mtime` de `~/.claude/.credentials.json` permaneceu
-`16:11:54` do início ao fim da bateria de testes, e os 7 servidores MCP continuam presentes. Nenhum
-teste encostou na credencial viva.
+**Proof that the method is safe:** the `mtime` of `~/.claude/.credentials.json` stayed at
+`16:11:54` from the start to the end of the test battery, and the 7 MCP servers are still present. No
+test touched the live credential.
 
 ---
 
-## 2. Teste 1 — Isolamento por `CLAUDE_CONFIG_DIR`
+## 2. Test 1 — Isolation by `CLAUDE_CONFIG_DIR`
 
-**Pergunta:** o mecanismo da família claude-code-profiles / ccs funciona no CLI?
+**Question:** does the mechanism of the claude-code-profiles / ccs family work in the CLI?
 
-**Resultado: sim, mas exige DOIS arquivos.**
+**Result: yes, but it requires TWO files.**
 
-| Semeadura do diretório | `claude auth status` reporta |
+| Seeding of the directory | `claude auth status` reports |
 |---|---|
-| só `.credentials.json` | `loggedIn=true`, `subscriptionType=max`, **`email=null`** |
-| `.credentials.json` **+** `.claude.json` | e-mail correto e distinto por diretório |
+| only `.credentials.json` | `loggedIn=true`, `subscriptionType=max`, **`email=null`** |
+| `.credentials.json` **+** `.claude.json` | correct and distinct e-mail per directory |
 
-Ou seja: **a credencial prova quem você é, mas não diz quem você é.** A identidade mora no bloco
-`oauthAccount` do `.claude.json`. É exatamente por isso que o claude-swap mexe nos dois arquivos, e
-por que uma troca que só copia a credencial deixa o estado meio quebrado.
+In other words: **the credential proves who you are, but does not say who you are.** The identity lives in the
+`oauthAccount` block of `.claude.json`. That is exactly why claude-swap touches both files, and
+why a swap that only copies the credential leaves the state half broken.
 
-Descoberta secundária: com `CLAUDE_CONFIG_DIR` setado, o Claude Code procura o `.claude.json`
-**dentro** do diretório de config, não na home.
+Secondary discovery: with `CLAUDE_CONFIG_DIR` set, Claude Code looks for `.claude.json`
+**inside** the config directory, not in the home directory.
 
-**Chamadas reais à API, com as duas contas em paralelo:**
+**Real API calls, with the two accounts in parallel:**
 
-| Diretório | Conta | exit | Tempo |
+| Directory | Account | exit | Time |
 |---|---|---|---|
 | `cfg-1` | account-a@example.invalid | 0 | 5309 ms |
 | `cfg-2` | account-b@example.invalid | 0 | 5338 ms |
 
-As duas responderam corretamente. **Contas paralelas no CLI funcionam.**
+Both answered correctly. **Parallel accounts in the CLI work.**
 
 ---
 
-## 3. Teste 2 — teamclaude como proxy
+## 3. Test 2 — teamclaude as a proxy
 
-**Instalação isolada** (o `npm i -g` falhou por falta de permissão, o que acabou sendo melhor):
+**Isolated installation** (`npm i -g` failed for lack of permission, which turned out to be better):
 
 ```bash
-npm i --prefix <scratch>/tc @karpeleslab/teamclaude    # 1 pacote, 498 ms
-export TEAMCLAUDE_CONFIG=<scratch>/teamclaude.json     # config isolada
+npm i --prefix <scratch>/tc @karpeleslab/teamclaude    # 1 package, 498 ms
+export TEAMCLAUDE_CONFIG=<scratch>/teamclaude.json     # isolated config
 export TEAMCLAUDE_DISABLE_AUTOUPDATE=1
 ```
 
-**Importação sem navegador — funcionou nas duas contas:**
+**Import without a browser — it worked for both accounts:**
 
 ```
 Detected Claude Max account: account-a@example.invalid    → Added account
 Detected Claude Max account: account-b@example.invalid      → Added account
 ```
 
-**Servidor no ar em 1 segundo**, porta 3456 (a 8080 estava ocupada por outro serviço).
+**Server up in 1 second**, port 3456 (8080 was taken by another service).
 
-### Resultados medidos
+### Measured results
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| Latência direta (linha de base) | **5309 ms** |
-| Latência através do proxy | **5581 ms** |
-| **Overhead do proxy** | **+272 ms (~5%)** |
-| Latência com conta fixada | 5722 ms |
-| Requisições por `claude -p` | **3** (o CLI faz mais de uma chamada por prompt) |
+| Direct latency (baseline) | **5309 ms** |
+| Latency through the proxy | **5581 ms** |
+| **Proxy overhead** | **+272 ms (~5%)** |
+| Latency with a pinned account | 5722 ms |
+| Requests per `claude -p` | **3** (the CLI makes more than one call per prompt) |
 
-### Fixação de conta — o teste decisivo para o seletor no VSCode
+### Account pinning — the decisive test for the selector in VSCode
 
-Apontando `ANTHROPIC_BASE_URL` para `http://127.0.0.1:3456/tc-acct/<email>`:
+Pointing `ANTHROPIC_BASE_URL` at `http://127.0.0.1:3456/tc-acct/<email>`:
 
 ```
-antes:  [conta1] req=3   [conta2] req=0
-depois: [conta1] req=3   [conta2] req=3     ← a conta 2 atendeu
+before: [conta1] req=3   [conta2] req=0
+after:  [conta1] req=3   [conta2] req=3     ← account 2 answered
 ```
 
-**Funciona.** Uma extensão do VSCode pode forçar uma conta específica só mudando a URL base — sem
-mexer em credencial, sem reiniciar nada.
+**It works.** A VSCode extension can force a specific account just by changing the base URL — without
+touching a credential, without restarting anything.
 
-### Quota real capturada dos headers da Anthropic
+### Real quota captured from Anthropic's headers
 
-| Conta | 5h | 7d |
+| Account | 5h | 7d |
 |---|---|---|
 | account-a@example.invalid | 36% | **82%** |
 | account-b@example.invalid | 1% | 2% |
 
-O proxy lê isso passivamente do tráfego, sem chamada extra à API — diferente do claude-swap, que faz
-polling no endpoint `/api/oauth/usage`.
+The proxy reads this passively from the traffic, with no extra API call — unlike claude-swap, which
+polls the `/api/oauth/usage` endpoint.
 
 ---
 
-## 3b. Teste 3 — CC-Router como proxy round-robin
+## 3b. Test 3 — CC-Router as a round-robin proxy
 
-Instalado isolado (`npm i --prefix <scratch>/ccr ai-cc-router`), versão **0.6.2**.
+Installed in isolation (`npm i --prefix <scratch>/ccr ai-cc-router`), version **0.6.2**.
 
-**Cuidado descoberto:** o `cc-router setup` **reescreve o `~/.claude/settings.json` automaticamente**.
-Foi evitado — o teste usou `start --accounts <path> --port 3457`, que permite isolamento total. O md5 do
-`settings.json` foi conferido antes e depois: **inalterado**.
+**Caution discovered:** `cc-router setup` **rewrites `~/.claude/settings.json` automatically**.
+It was avoided — the test used `start --accounts <path> --port 3457`, which allows total isolation. The md5 of
+`settings.json` was checked before and after: **unchanged**.
 
-**Formato do `accounts.json`:** um **array puro**, não um objeto com chave `accounts`. Descoberto na
-marra — a primeira tentativa quebrou com `TypeError: records.map is not a function`. Campos por conta:
+**Format of `accounts.json`:** a **plain array**, not an object with an `accounts` key. Discovered the
+hard way — the first attempt broke with `TypeError: records.map is not a function`. Fields per account:
 `id`, `label`, `provider` (`anthropic_subscription`), `enabled`, `accessToken`, `refreshToken`,
 `expiresAt`, `sessionLimitPercent`, `weeklyLimitPercent`.
 
-**Resultado — round-robin funciona e distribui igualmente:**
+**Result — round-robin works and distributes evenly:**
 
 ```
 2 prompts  →  acct-1 requests=2 errors=0 healthy=true
               acct-2 requests=2 errors=0 healthy=true
 ```
 
-Diferença de comportamento relevante: o teamclaude manda **tudo para uma conta** até ela chegar a 98%
-de quota, enquanto o CC-Router **alterna a cada requisição**. São filosofias opostas — e a do teamclaude
-preserva cache de prompt, a do CC-Router não.
+A relevant difference in behaviour: teamclaude sends **everything to one account** until it reaches 98%
+of quota, while CC-Router **alternates on every request**. They are opposite philosophies — and teamclaude's
+preserves the prompt cache, CC-Router's does not.
 
-### Comparativo de latência (mesmo prompt, mesma máquina)
+### Latency comparison (same prompt, same machine)
 
-| Rota | Tempo | Overhead |
+| Route | Time | Overhead |
 |---|---|---|
-| Direto para `api.anthropic.com` | **5309 ms** | linha de base |
-| Através do **teamclaude** | 5581 ms | **+272 ms (+5%)** |
-| Através do **CC-Router** | 6041 ms | **+732 ms (+14%)** |
+| Direct to `api.anthropic.com` | **5309 ms** | baseline |
+| Through **teamclaude** | 5581 ms | **+272 ms (+5%)** |
+| Through **CC-Router** | 6041 ms | **+732 ms (+14%)** |
 
-O teamclaude é quase três vezes mais leve. Provável explicação: ele usa transporte HTTP/1.1 com pool de
-sockets (mudança feita na issue #106), enquanto o CC-Router acrescenta camadas de tradução de protocolo.
+teamclaude is almost three times lighter. Likely explanation: it uses HTTP/1.1 transport with a socket
+pool (a change made in issue #106), while CC-Router adds layers of protocol translation.
 
 ---
 
-## 3c. Teste 4 — o claude-swap preserva os logins de MCP?
+## 3c. Test 4 — does claude-swap preserve the MCP logins?
 
-**Origem da pergunta:** o README do `MAbbasRaza/claude-code-multi-account-manager` documenta que trocar
-`.credentials.json` por inteiro **destrói os logins de MCP**, porque o arquivo guarda `mcpOAuth` ao lado
-de `claudeAiOauth`. Ele propõe um teste de aceitação: conferir se o bloco `mcpOAuth` continua
-byte-idêntico depois de uma troca.
+**Origin of the question:** the README of `MAbbasRaza/claude-code-multi-account-manager` documents that swapping
+`.credentials.json` wholesale **destroys the MCP logins**, because the file keeps `mcpOAuth` next to
+`claudeAiOauth`. It proposes an acceptance test: check that the `mcpOAuth` block remains
+byte-identical after a swap.
 
-**Aplicado ao claude-swap 0.24.1, com 7 servidores MCP:**
+**Applied to claude-swap 0.24.1, with 7 MCP servers:**
 
 ```
-ANTES          conta=account-a@example.invalid   mcp=7  hash=786d3c8f9cbb7161
-após → 2       conta=account-b@example.invalid     mcp=7  hash=786d3c8f9cbb7161
-de volta → 1   conta=account-a@example.invalid   mcp=7  hash=786d3c8f9cbb7161
+BEFORE          account=account-a@example.invalid   mcp=7  hash=786d3c8f9cbb7161
+after → 2       account=account-b@example.invalid     mcp=7  hash=786d3c8f9cbb7161
+back → 1        account=account-a@example.invalid   mcp=7  hash=786d3c8f9cbb7161
 ```
 
-**PASSA.** Hash idêntico nas três leituras. O claude-swap troca a conta sem tocar num byte do bloco
-`mcpOAuth`.
+**PASSES.** Identical hash in the three readings. claude-swap swaps the account without touching a byte of the
+`mcpOAuth` block.
 
-**Isto encerra a dúvida da seção 8 do [Relatório 4](04-viabilidade-vscode.md):** o dano aos refresh
-tokens de MCP **não** foi causado pelo claude-swap. Foi o `claude auth logout`. As duas hipóteses que eu
-não conseguia separar agora estão separadas por evidência.
+**This settles the doubt in section 8 of [Report 4](04-vscode-feasibility.md):** the damage to the MCP refresh
+tokens was **not** caused by claude-swap. It was `claude auth logout`. The two hypotheses I
+could not separate are now separated by evidence.
 
-> **Use este teste como critério de aceitação** para qualquer ferramenta de troca de credencial, antes
-> de confiar nela com MCP configurados:
+> **Use this test as an acceptance criterion** for any credential swap tool, before
+> trusting it with MCPs configured:
 > ```bash
-> jq -Sc '.mcpOAuth' ~/.claude/.credentials.json | sha256sum   # antes e depois da troca
+> jq -Sc '.mcpOAuth' ~/.claude/.credentials.json | sha256sum   # before and after the swap
 > ```
 
-### ⚠️ [rev.3] Este critério tem falso positivo — corrigido
+### ⚠️ [rev.3] This criterion has a false positive — corrected
 
-**O hash acima só vale numa janela curta.** Descoberto em 2026-08-04, na segunda sessão: os tokens MCP
-**renovam sozinhos**. Os quatro servidores Cloudflare desta máquina têm TTL de **1 hora** e reescrevem
-suas entradas em `mcpOAuth` sem que ninguém faça nada.
+**The hash above only holds within a short window.** Discovered on 2026-08-04, in the second session: the MCP tokens
+**renew on their own**. The four Cloudflare servers on this machine have a TTL of **1 hour** and rewrite
+their entries in `mcpOAuth` without anyone doing anything.
 
-Medido: o hash mudou de `786d3c8f…` para `664fc713…` entre duas verificações, com `mtime` da credencial
-em 21:19:08 — **enquanto nenhuma troca de conta acontecia**. Só a renovação natural da Cloudflare.
+Measured: the hash changed from `786d3c8f…` to `664fc713…` between two checks, with the credential's `mtime`
+at 21:19:08 — **while no account swap was happening**. Only Cloudflare's natural renewal.
 
-Um teste que compara bytes acusa dano onde houve saúde. O que importa não é se o conteúdo mudou, e sim
-se **algum servidor sumiu**:
+A test that compares bytes flags damage where there was health. What matters is not whether the content changed, but
+whether **some server vanished**:
 
 ```bash
-# CORRETO — compara presença, não conteúdo
-jq -S '.mcpOAuth | keys' ~/.claude/.credentials.json    # antes e depois da troca
+# CORRECT — compares presence, not content
+jq -S '.mcpOAuth | keys' ~/.claude/.credentials.json    # before and after the swap
 ```
 
-| Observação | Diagnóstico |
+| Observation | Diagnosis |
 |---|---|
-| Mesmas chaves, valores diferentes | **saudável** — renovação natural |
-| Chave ausente depois | **dano** — foi isso que o `logout` causou |
-| Chave presente mas sem `refreshToken` | **dano parcial** — vale checar também |
+| Same keys, different values | **healthy** — natural renewal |
+| Key missing afterwards | **damage** — this is what `logout` caused |
+| Key present but without `refreshToken` | **partial damage** — worth checking too |
 
-O hash bruto continua útil como **verificação rápida**, desde que as duas leituras fiquem a segundos
-uma da outra. Como **teste automatizado**, use a comparação de chaves.
+The raw hash is still useful as a **quick check**, as long as the two readings are seconds
+apart. As an **automated test**, use the key comparison.
 
 ---
 
-## 3d. Teste 5 — teamclaude-rs (`tcr`), e o custo do padrão
+## 3d. Test 5 — teamclaude-rs (`tcr`), and the cost of the default
 
-Compilado do fonte (`cargo install --root <scratch>/rust-tools --git ... --locked`), versão **0.1.0**.
-Não há binário pronto; cargo 1.97.1 já estava na máquina.
+Compiled from source (`cargo install --root <scratch>/rust-tools --git ... --locked`), version **0.1.0**.
+There is no prebuilt binary; cargo 1.97.1 was already on the machine.
 
-**Reaproveitou a config do teamclaude Node sem alteração** — é drop-in compatível. `tcr --config <path>`
-e `--port` dão isolamento total (o `--config` só vale na forma de servidor, não nos subcomandos).
+**It reused the Node teamclaude config unchanged** — it is drop-in compatible. `tcr --config <path>`
+and `--port` give total isolation (`--config` only applies in server form, not to the subcommands).
 
-### Achado 1 — não tem API de gestão
+### Finding 1 — it has no management API
 
-Sondagens em `/teamclaude/status` foram **encaminhadas para a API real da Anthropic** (HTTP 404), uma por
-conta, alternadamente. Ao contrário do teamclaude Node, o `tcr` **não expõe endpoint de controle** — o
-estado só sai pelos subcomandos `status` / `accounts`, que leem o caminho de config padrão.
-**Isso o torna pior para um seletor no VSCode**, que precisaria de superfície HTTP.
+Probes at `/teamclaude/status` were **forwarded to Anthropic's real API** (HTTP 404), one per
+account, alternately. Unlike Node teamclaude, `tcr` **does not expose a control endpoint** — the
+state only comes out through the `status` / `accounts` subcommands, which read the default config path.
+**That makes it worse for a selector in VSCode**, which would need an HTTP surface.
 
-### Achado 2 — o padrão custa 47% de latência
+### Finding 2 — the default costs 47% in latency
 
-Com a config padrão, ele faz **round-robin estrito, alternando conta a cada chamada** — inclusive dentro
-de um mesmo `claude -p`. Como o cache de prompt da Anthropic é escopado à conta, toda chamada pega cache
-frio.
+With the default config, it does **strict round-robin, alternating account on every call** — even within
+a single `claude -p`. Since Anthropic's prompt cache is scoped to the account, every call gets a cold
+cache.
 
-| Configuração | Latência | Contas que atenderam |
+| Configuration | Latency | Accounts that answered |
 |---|---|---|
-| padrão (`sessionAffinity` desligado) | **9063 ms** | alternando 0,1,0,1… |
-| `"sessionAffinity": true` | **6150 ms** | todas na mesma conta |
+| default (`sessionAffinity` off) | **9063 ms** | alternating 0,1,0,1… |
+| `"sessionAffinity": true` | **6150 ms** | all on the same account |
 
-**Uma única flag de configuração corta 32% do tempo.** É a demonstração empírica mais clara de por que
-a stickiness importa — e o padrão do projeto é o lado errado dela.
+**A single configuration flag cuts 32% of the time.** It is the clearest empirical demonstration of why
+stickiness matters — and the project's default is on the wrong side of it.
 
-### Tabela consolidada de latência (mesmo prompt, mesma máquina)
+### Consolidated latency table (same prompt, same machine)
 
-| Rota | Latência | Overhead |
+| Route | Latency | Overhead |
 |---|---|---|
-| Direto para `api.anthropic.com` | **5309 ms** | linha de base |
+| Direct to `api.anthropic.com` | **5309 ms** | baseline |
 | teamclaude (Node) | 5581 ms | +5% |
 | CC-Router | 6041 ms | +14% |
-| tcr **com** `sessionAffinity` | 6150 ms | +16% |
-| tcr **padrão** | 9063 ms | **+71%** |
+| tcr **with** `sessionAffinity` | 6150 ms | +16% |
+| tcr **default** | 9063 ms | **+71%** |
 
-O teamclaude Node continua o mais leve — provavelmente pelo transporte HTTP/1.1 com pool de sockets
-adotado na issue #106 dele, somado à sua stickiness de 98% por padrão.
+Node teamclaude is still the lightest — probably because of the HTTP/1.1 transport with a socket pool
+adopted in its issue #106, added to its 98% stickiness by default.
 
 ---
 
-## 3e. Teste 6 — clauth (parcial, por limitação de interface)
+## 3e. Test 6 — clauth (partial, because of an interface limitation)
 
-Compilado de crates.io, versão **0.14.0**. Superfície rica: `start` (perfil com `CLAUDE_CONFIG_DIR`
-próprio), `which`, `list`, `status --json`, `daemon`, `resume`, e um **servidor MCP** (`clauth mcp`) que
-expõe os perfis a uma sessão viva do Claude Code.
+Compiled from crates.io, version **0.14.0**. Rich surface: `start` (profile with its own `CLAUDE_CONFIG_DIR`),
+`which`, `list`, `status --json`, `daemon`, `resume`, and an **MCP server** (`clauth mcp`) that
+exposes the profiles to a live Claude Code session.
 
-**Não foi possível executar o teste de aceitação.** Registrar uma conta exige a TUI (ação
-"+ new from current profile") ou `clauth login`, que abre o navegador. Não há caminho de import por CLI —
-`login` só aceita `--base-url`/`--api-key` para contas de API key.
+**It was not possible to run the acceptance test.** Registering an account requires the TUI (action
+"+ new from current profile") or `clauth login`, which opens the browser. There is no import path via the CLI —
+`login` only accepts `--base-url`/`--api-key` for API key accounts.
 
-**O que deu para verificar, por leitura de código:**
+**What could be verified, by reading the code:**
 
-- Ele **conhece e protege o `mcpOAuth` explicitamente**. Comentários em `src/claude.rs`:
-  *"deleting the live file (and its unrelated `mcpOAuth`) outright"* (como risco a evitar) e
-  *"keeping unrelated keys like `mcpOAuth`"*. Em `src/keychain.rs`: *"`account = "unknown"` holds MCP
+- It **knows about and protects `mcpOAuth` explicitly**. Comments in `src/claude.rs`:
+  *"deleting the live file (and its unrelated `mcpOAuth`) outright"* (as a risk to avoid) and
+  *"keeping unrelated keys like `mcpOAuth`"*. In `src/keychain.rs`: *"`account = "unknown"` holds MCP
   tokens (`mcpOAuth`), not the login"*.
-- Documenta o escopo da troca: *"Uma troca substitui esses dois no lugar e deixa o resto de `~/.claude/`
-  intacto"* — os dois sendo `.credentials.json` e o bloco `env` do `settings.json`.
-- **Ponto de atenção não resolvido:** o código usa symlink (`symlink_metadata`,
-  `force_link_profile_credentials`). A issue #76561 do Claude Code relata que escritas de credencial
-  **substituem symlinks** — vale verificar antes de confiar.
+- It documents the scope of the swap: *"A swap replaces those two in place and leaves the rest of `~/.claude/`
+  intact"* — the two being `.credentials.json` and the `env` block of `settings.json`.
+- **Unresolved point of attention:** the code uses a symlink (`symlink_metadata`,
+  `force_link_profile_credentials`). Claude Code issue #76561 reports that credential writes
+  **replace symlinks** — worth checking before trusting it.
 
-**Veredito parcial:** desenho consciente dos riscos certos, e o plugin MCP é o recurso mais interessante
-do levantamento inteiro (trocar de conta de dentro da sessão, sem extensão). Mas o teste de aceitação
-fica pendente de uma sessão interativa.
+**Partial verdict:** a design aware of the right risks, and the MCP plugin is the most interesting feature
+of the whole survey (swapping accounts from inside the session, without an extension). But the acceptance test
+remains pending an interactive session.
 
 ---
 
-## 3f. Teste 7 — better-ccflare (com login de navegador)
+## 3f. Test 7 — better-ccflare (with browser login)
 
-Compilado do fonte (`bun install` + `bun run build`; o binário sai em `apps/cli/dist/`, não em
-`dist/`). Rodado com `BETTER_CCFLARE_DB_PATH` apontando para um banco descartável.
+Compiled from source (`bun install` + `bun run build`; the binary comes out in `apps/cli/dist/`, not in
+`dist/`). Run with `BETTER_CCFLARE_DB_PATH` pointing at a throwaway database.
 
-**Cadastro da conta:** exigiu OAuth no navegador. O caminho de menor atrito foi
-`POST /api/oauth/init` → o usuário abre a URL e autoriza → `POST /api/oauth/callback` com
-`{sessionId, code}`, aceitando o código no formato `código#state`.
+**Account registration:** it required OAuth in the browser. The path of least friction was
+`POST /api/oauth/init` → the user opens the URL and authorises → `POST /api/oauth/callback` with
+`{sessionId, code}`, accepting the code in the `code#state` format.
 
-⚠️ **A sessão OAuth vive 10 minutos.** Duas tentativas expiraram antes de completar. O código também
-queima junto, porque está atrelado ao desafio PKCE daquela sessão.
+⚠️ **The OAuth session lives 10 minutes.** Two attempts expired before completing. The code also
+burns along with it, because it is tied to that session's PKCE challenge.
 
-### Latência — o mais leve de todos
+### Latency — the lightest of all
 
-Medida com linha de base refeita **na mesma conta e no mesmo momento**, para ser justa:
+Measured with the baseline redone **on the same account and at the same moment**, to be fair:
 
-| Rota | Medições | Média |
+| Route | Measurements | Average |
 |---|---|---|
-| Direto (conta 2, agora) | 4615, 5478 ms | **5047 ms** |
-| Através do better-ccflare | 5082, 5166 ms | **5124 ms** |
+| Direct (account 2, now) | 4615, 5478 ms | **5047 ms** |
+| Through better-ccflare | 5082, 5166 ms | **5124 ms** |
 
-**Overhead de ~77 ms (+1,5%)** — dentro do ruído. É o proxy mais leve do conjunto testado.
+**Overhead of ~77 ms (+1.5%)** — within the noise. It is the lightest proxy of the tested set.
 
-### Quatro estratégias, todas funcionais
+### Four strategies, all functional
 
-`GET /api/strategies` devolve `["session","least-used","session-affinity","session-drain-soonest"]`, e
-todas trocam ao vivo por `POST /api/config/strategy`. **O ccflare original tinha só `session`** — o autor
-havia removido as demais alegando risco de banimento. O fork restaurou o leque, confirmando na prática
-que aquela remoção era opinião, não restrição técnica.
+`GET /api/strategies` returns `["session","least-used","session-affinity","session-drain-soonest"]`, and
+all of them switch live via `POST /api/config/strategy`. **The original ccflare had only `session`** — the author
+had removed the others citing ban risk. The fork restored the range, confirming in practice
+that that removal was opinion, not a technical constraint.
 
-### Outros achados
+### Other findings
 
-- **`/health` devolve HTTP 503 quando o pool está vazio.** Quem colocar esse endpoint atrás de um
-  supervisor ou healthcheck de container terá laço de reinício antes do primeiro cadastro.
-- Lê o rate limit real dos headers: `allowed_warning (2076m)`, com `rateLimitReset` em ISO.
-- Contabiliza ~6 requisições por `claude -p`, contra 3 do teamclaude — granularidades diferentes.
-- **Teste de aceitação do `mcpOAuth`: passa trivialmente** (hash `786d3c8f9cbb7161` antes e depois).
-  Esperado: proxies não tocam em `~/.claude/`.
+- **`/health` returns HTTP 503 when the pool is empty.** Whoever puts that endpoint behind a
+  supervisor or container healthcheck will get a restart loop before the first registration.
+- It reads the real rate limit from the headers: `allowed_warning (2076m)`, with `rateLimitReset` in ISO.
+- It counts ~6 requests per `claude -p`, against teamclaude's 3 — different granularities.
+- **`mcpOAuth` acceptance test: passes trivially** (hash `786d3c8f9cbb7161` before and after).
+  Expected: proxies do not touch `~/.claude/`.
 
 ---
 
-## 3g. Correção ao modelo de risco: grant novo ≠ revogação
+## 3g. Correction to the risk model: new grant ≠ revocation
 
-**Descoberta empírica desta rodada.** Depois de mintar uma família de tokens totalmente nova para a
-conta 2 via OAuth no navegador, verifiquei o cofre do claude-swap:
+**Empirical discovery of this round.** After minting a completely new token family for
+account 2 via OAuth in the browser, I checked claude-swap's vault:
 
 ```
 2: account-b@example.invalid
    • stored backup: fresh, refresh token yes, expires 23:53
 ```
 
-**A cópia guardada continuou válida.** Ou seja:
+**The stored copy remained valid.** In other words:
 
-| Ação | Efeito nas outras cópias |
+| Action | Effect on the other copies |
 |---|---|
-| `claude auth logout` | **revoga** a família — todas as cópias morrem |
-| Novo login OAuth (navegador) | **grant paralelo** — as cópias existentes sobrevivem |
-| Uso do refresh token | rotaciona: quem tiver a cópia antiga fica obsoleto |
+| `claude auth logout` | **revokes** the family — all copies die |
+| New OAuth login (browser) | **parallel grant** — the existing copies survive |
+| Use of the refresh token | rotates: whoever holds the old copy becomes obsolete |
 
-Isso corrige o alerta que eu havia dado. O perigo real de registrar uma conta em várias ferramentas
-**não é o cadastro em si** — é duas delas *renovando* o mesmo token concorrentemente. Cadastrar é
-seguro; deixar dois proxies ativos sobre as mesmas contas é que não é.
+That corrects the warning I had given. The real danger of registering an account in several tools
+**is not the registration itself** — it is two of them *renewing* the same token concurrently. Registering is
+safe; leaving two proxies active over the same accounts is what is not.
 
 ---
 
-## 3h. Teste 8 — clauth, completo (semeando o perfil, sem TUI e sem navegador)
+## 3h. Test 8 — clauth, complete (seeding the profile, without TUI and without browser)
 
-A TUI e o `clauth login` exigiam interação. **Contornado semeando o armazenamento direto**, depois de
-descobrir a estrutura no fonte:
+The TUI and `clauth login` required interaction. **Worked around by seeding the storage directly**, after
+discovering the structure in the source:
 
 ```
 ~/.clauth/profiles.toml              →  profiles = ["conta2"]
-~/.clauth/profiles/conta2/credentials.json  →  cópia do cofre do claude-swap
-~/.clauth/profiles/conta2/config.toml       →  vazio (todos os campos são Option/default)
+~/.clauth/profiles/conta2/credentials.json  →  copy from claude-swap's vault
+~/.clauth/profiles/conta2/config.toml       →  empty (all fields are Option/default)
 ```
 
-Reconhecimento imediato, com o plano lido da credencial: `conta2  Max`.
+Immediate recognition, with the plan read from the credential: `conta2  Max`.
 
-### Interface JSON — a melhor do levantamento
+### JSON interface — the best in the survey
 
-`clauth status --json` devolve `schema: 1`, com `active_profile`, `pending_switch`, `wrap_off`,
-`refresh_interval_ms` e, por perfil: `name`, `active`, `provider`, `tier`, `has_live_session`,
+`clauth status --json` returns `schema: 1`, with `active_profile`, `pending_switch`, `wrap_off`,
+`refresh_interval_ms` and, per profile: `name`, `active`, `provider`, `tier`, `has_live_session`,
 `auth_status`, `fetch_status`, `stale`, `fetched_at`, `next_refresh_at`, `auto_start`,
 `bell_threshold`, `fallback`, `windows`, `third_party`.
 
-### Servidor MCP — o recurso mais original do levantamento
+### MCP server — the most original feature in the survey
 
-`clauth mcp` responde JSON-RPC e expõe **cinco ferramentas**:
+`clauth mcp` answers JSON-RPC and exposes **five tools**:
 
-| Ferramenta | O que faz |
+| Tool | What it does |
 |---|---|
-| `list_profiles` | uso em cache, **zero quota** |
-| `which` | qual perfil é dono da credencial da sessão |
-| `switch` | religa o perfil ativo global |
-| **`delegate`** | **manda um prompt headless para outra conta** — gasta a janela dela, trava de profundidade 1 |
-| `delegate_result` | busca resultado de um `delegate` em background |
+| `list_profiles` | cached usage, **zero quota** |
+| `which` | which profile owns the session's credential |
+| `switch` | re-points the global active profile |
+| **`delegate`** | **sends a headless prompt to another account** — spends its window, depth lock of 1 |
+| `delegate_result` | fetches the result of a background `delegate` |
 
-O `delegate` dispensa a troca de conta: você usa a quota da outra conta **de dentro da sessão atual**.
-É uma resposta melhor ao problema original do que um seletor.
+`delegate` makes the account swap unnecessary: you use the other account's quota **from inside the current session**.
+It is a better answer to the original problem than a selector.
 
-### Terceira fonte sobre a sessão viva
+### Third source on the live session
 
-As instruções do MCP afirmam, sobre o `switch`:
+The MCP's instructions state, about `switch`:
 
 > *"repoints the global `~/.claude` credentials THIS session reads; **Claude Code reloads them on its
 > next token refresh**, so this session would start acting as the switched profile mid-task."*
 
-É a afirmação mais precisa que encontrei, porque diz **quando**: na próxima renovação de token, não
-instantaneamente. Alinha com a issue #47 do claude-swap.
+It is the most precise statement I found, because it says **when**: at the next token renewal, not
+instantly. It lines up with claude-swap issue #47.
 
 ---
 
-## 3i. Teste 9 — clankermux
+## 3i. Test 9 — clankermux
 
-Fork de terceira geração (ccflare → better-ccflare → clankermux). Compilado com bun; isolado por
-`CLANKERMUX_DB_PATH` e `CLANKERMUX_CONFIG_PATH`. Cadastro por OAuth de navegador, mesmo fluxo
-`POST /api/oauth/init` → autorizar → `POST /api/oauth/callback`.
+A third-generation fork (ccflare → better-ccflare → clankermux). Compiled with bun; isolated by
+`CLANKERMUX_DB_PATH` and `CLANKERMUX_CONFIG_PATH`. Registration by browser OAuth, the same flow
+`POST /api/oauth/init` → authorise → `POST /api/oauth/callback`.
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| Latência | 4905, 5567 ms → média **5236 ms** |
-| Overhead sobre a base (5047 ms) | **+189 ms (+3,7%)** |
-| Estratégias | **2** — `session`, `least-used` |
-| `/health` | forma idêntica à do better-ccflare (mesma linhagem) |
+| Latency | 4905, 5567 ms → average **5236 ms** |
+| Overhead over the baseline (5047 ms) | **+189 ms (+3.7%)** |
+| Strategies | **2** — `session`, `least-used` |
+| `/health` | identical shape to better-ccflare's (same lineage) |
 
-**Tem menos estratégias que o better-ccflare** (2 contra 4), apesar de ser o fork mais recente.
+**It has fewer strategies than better-ccflare** (2 against 4), despite being the most recent fork.
 
 ---
 
-## 3j. Tabela final de latência
+## 3j. Final latency table
 
-Todas as medições com o mesmo prompt. A base foi refeita na conta 2 no mesmo período dos testes de
-proxy, para comparação justa.
+All measurements with the same prompt. The baseline was redone on account 2 in the same period as the
+proxy tests, for a fair comparison.
 
-| Rota | Média | Overhead |
+| Route | Average | Overhead |
 |---|---|---|
-| **Direto** (base recente, conta 2) | **5047 ms** | — |
-| better-ccflare | 5124 ms | **+1,5%** |
-| clankermux | 5236 ms | +3,7% |
+| **Direct** (recent baseline, account 2) | **5047 ms** | — |
+| better-ccflare | 5124 ms | **+1.5%** |
+| clankermux | 5236 ms | +3.7% |
 | teamclaude (Node) | 5581 ms | +5%¹ |
 | CC-Router | 6041 ms | +14%¹ |
-| tcr **com** `sessionAffinity` | 6150 ms | +16%¹ |
-| tcr **padrão** | 9063 ms | **+71%**¹ |
+| tcr **with** `sessionAffinity` | 6150 ms | +16%¹ |
+| tcr **default** | 9063 ms | **+71%**¹ |
 
-¹ medidos contra a base anterior (5309 ms, conta 1); a diferença entre as duas bases é ~5%, dentro do
-ruído, mas vale saber que não foram simultâneos.
+¹ measured against the earlier baseline (5309 ms, account 1); the difference between the two baselines is ~5%, within the
+noise, but it is worth knowing they were not simultaneous.
 
 ---
 
-## 3k. [rev.3] Teste 10 — a busca de ferramentas MCP atrás de um proxy
+## 3k. [rev.3] Test 10 — MCP tool search behind a proxy
 
-**Pergunta:** um proxy em `ANTHROPIC_BASE_URL` realmente elimina a busca de ferramentas MCP? Essa
-afirmação sustentava a decisão "não use proxy" do [Relatório 6](06-handoff-e-brief-do-projeto.md).
+**Question:** does a proxy in `ANTHROPIC_BASE_URL` really eliminate MCP tool search? That
+claim supported the "do not use a proxy" decision of [Report 6](06-handoff-and-project-brief.md).
 
-**Resposta: não elimina. Vem desligada por padrão e pode ser religada.**
+**Answer: it does not eliminate it. It comes off by default and can be turned back on.**
 
-### O que a documentação oficial diz
+### What the official documentation says
 
-Texto literal da página `env-vars`, sobre `ANTHROPIC_BASE_URL`:
+Literal text from the `env-vars` page, about `ANTHROPIC_BASE_URL`:
 
 > *"When set to a non-first-party host, MCP tool search is disabled by default. **Set
 > `ENABLE_TOOL_SEARCH=true` if your proxy forwards `tool_reference` blocks.** As of v2.1.196, Remote
 > Control is disabled when this points at a host other than `api.anthropic.com`."*
 
-São **duas restrições diferentes**, e só uma tem volta.
+These are **two different restrictions**, and only one can be undone.
 
-### Método — sem risco à credencial
+### Method — without risk to the credential
 
-1. `CLAUDE_CONFIG_DIR` isolado, semeado com credencial **falsa** (o token real nunca sai)
-2. Servidor MCP sintético em stdio expondo **60 ferramentas**
-3. Servidor HTTP local que **só captura** o campo `tools` do corpo e devolve 400
-4. Mesma pergunta nos dois cenários, variando apenas `ENABLE_TOOL_SEARCH`
+1. Isolated `CLAUDE_CONFIG_DIR`, seeded with a **fake** credential (the real token never leaves)
+2. Synthetic stdio MCP server exposing **60 tools**
+3. Local HTTP server that **only captures** the `tools` field of the body and returns 400
+4. The same question in both scenarios, varying only `ENABLE_TOOL_SEARCH`
 
 Claude Code 2.1.222.
 
-### Resultado
+### Result
 
-| Métrica | Padrão | `ENABLE_TOOL_SEARCH=true` |
+| Metric | Default | `ENABLE_TOOL_SEARCH=true` |
 |---|---|---|
-| Ferramentas enviadas no corpo | **81** | **10** |
-| Das 60 sintéticas, quantas foram enviadas | 60 | **0** |
-| Ferramenta `ToolSearch` presente | não | **sim** |
-| `DeferredToolPlaceholder` presente | não | **sim** |
-| Tamanho do corpo | **116.970 bytes** | **73.048 bytes** |
+| Tools sent in the body | **81** | **10** |
+| Of the 60 synthetic ones, how many were sent | 60 | **0** |
+| `ToolSearch` tool present | no | **yes** |
+| `DeferredToolPlaceholder` present | no | **yes** |
+| Body size | **116,970 bytes** | **73,048 bytes** |
 
-Com a variável ligada, as 60 ferramentas ficaram atrás da busca e o corpo encolheu **37%** — o mesmo
-comportamento de uma conexão direta.
+With the variable on, the 60 tools were kept behind the search and the body shrank **37%** — the same
+behaviour as a direct connection.
 
-### Conclusão, e a condição que ela impõe
+### Conclusion, and the condition it imposes
 
-A busca **funciona** atrás de um proxy, mas com um requisito duro: o proxy precisa encaminhar os blocos
-`tool_reference` **sem modificá-los**. A referência de protocolo de gateway é explícita — *"a gateway
+Search **works** behind a proxy, but with a hard requirement: the proxy has to forward the
+`tool_reference` blocks **without modifying them**. The gateway protocol reference is explicit — *"a gateway
 that rewrites or redacts request bodies for content inspection breaks the pairing the same way
 stripping does, so inspect without modifying."*
 
-**O que continua perdido sem volta: o Remote Control.** Desde a v2.1.196, desativado sob base URL
-customizada, sem variável de escape.
+**What remains lost for good: Remote Control.** Since v2.1.196, disabled under a custom base URL,
+with no escape variable.
 
 ---
 
-## 4. O que dá para testar automaticamente
+## 4. What can be tested automatically
 
-| Ferramenta | Automatizável? | Como |
+| Tool | Automatable? | How |
 |---|---|---|
-| **claude-code-profiles** / família config-dir | ✅ **comprovado** | semear `CLAUDE_CONFIG_DIR` com os dois arquivos |
-| **teamclaude** | ✅ **comprovado** | `teamclaude import --from <arquivo do cofre>` |
-| **CC-Router** | ✅ provável | o `setup` dele lê `~/.claude/.credentials.json` no Linux |
-| **caam** | ✅ provável | importa arquivos de auth (`caam auth import`) |
-| **ccs** | ⚠️ parcial | detecta login nativo, mas a superfície é grande |
-| **better-ccflare** | ⚠️ parcial | contas Claude exigem OAuth no navegador |
-| **CliGate** | ⚠️ parcial | tem `/accounts/import`, mas exige Node ≥24 e Electron |
-| **CRS** | ❌ | exige Redis e colagem manual de authorization code |
+| **claude-code-profiles** / config-dir family | ✅ **proven** | seed `CLAUDE_CONFIG_DIR` with both files |
+| **teamclaude** | ✅ **proven** | `teamclaude import --from <vault file>` |
+| **CC-Router** | ✅ likely | its `setup` reads `~/.claude/.credentials.json` on Linux |
+| **caam** | ✅ likely | imports auth files (`caam auth import`) |
+| **ccs** | ⚠️ partial | detects a native login, but the surface is large |
+| **better-ccflare** | ⚠️ partial | Claude accounts require OAuth in the browser |
+| **CliGate** | ⚠️ partial | has `/accounts/import`, but requires Node ≥24 and Electron |
+| **CRS** | ❌ | requires Redis and manual pasting of an authorization code |
 
-**A única não automatizável — agora resolvida pelo usuário:** ✅ **a troca pega numa sessão já aberta do
-VSCode.** Verificado em 2026-08-04 com o painel aberto, trocando de conta por fora e testando uma após a
-outra, **sem recarregar a janela**. Ver [Relatório 4 §4](04-viabilidade-vscode.md).
-
----
-
-## 5. Conclusões
-
-1. **O mecanismo `CLAUDE_CONFIG_DIR` é sólido no CLI** — e continua sendo o caminho documentado pela
-   Anthropic. O problema dele é só dentro da extensão do VSCode (issue #30538).
-2. **Identidade e credencial são coisas separadas.** Qualquer ferramenta que troque só uma das duas
-   deixa o estado inconsistente.
-3. **O overhead de um proxy é pequeno**: 272 ms, ~5%. Não é motivo para descartar a abordagem.
-4. **A fixação de conta por URL funciona** e é o caminho mais limpo para um seletor no VSCode — muito
-   melhor que trocar credencial, porque não há arquivo em disputa nem risco de corrida.
-5. **Um `claude -p` gasta 3 requisições**, não uma. Relevante para quem calcula consumo.
-6. **A conta 1 está em 82% da semana** e a conta 2 em 2%. O limiar de troca automática do claude-swap é
-   90%, o do teamclaude é 98%.
+**The only non-automatable one — now resolved by the user:** ✅ **the swap takes in an already open VSCode
+session.** Verified on 2026-08-04 with the panel open, swapping accounts from outside and testing one after the
+other, **without reloading the window**. See [Report 4 §4](04-vscode-feasibility.md).
 
 ---
 
-## 5b. Conclusão da investigação
+## 5. Conclusions
 
-Com a confirmação de que a troca vale em sessão viva, a decisão fecha:
+1. **The `CLAUDE_CONFIG_DIR` mechanism is solid in the CLI** — and it is still the path documented by
+   Anthropic. Its problem is only inside the VSCode extension (issue #30538).
+2. **Identity and credential are separate things.** Any tool that swaps only one of the two
+   leaves the state inconsistent.
+3. **The overhead of a proxy is small**: 272 ms, ~5%. It is no reason to discard the approach.
+4. **Account pinning by URL works** and is the cleanest path for a selector in VSCode — much
+   better than swapping the credential, because there is no contested file and no race risk.
+5. **A `claude -p` spends 3 requests**, not one. Relevant for whoever calculates consumption.
+6. **Account 1 is at 82% of the week** and account 2 at 2%. claude-swap's automatic swap threshold is
+   90%, teamclaude's is 98%.
 
-**Use o claude-swap, e só ele.** Ele passa no teste de aceitação do `mcpOAuth`, renova contas ociosas,
-implementa o protocolo de lock do próprio Claude Code (importante com vários editores abertos), e a
-troca é assumida pela sessão do VSCode sem reload. Nenhum proxy é necessário — e proxies custam de 1,5%
-a 71% de latência, além de desabilitarem a busca de ferramentas MCP quando usam `ANTHROPIC_BASE_URL`.
+---
 
-> **[rev.3] Correção à última frase.** A busca de ferramentas MCP **não** é perdida: vem desligada por
-> padrão e volta com `ENABLE_TOOL_SEARCH=true`, desde que o proxy encaminhe os blocos `tool_reference`
-> intactos. Medido no [Teste 10](#3k-rev3-teste-10--a-busca-de-ferramentas-mcp-atrás-de-um-proxy).
-> O que um proxy perde mesmo, sem volta, é o **Remote Control** (v2.1.196+).
+## 5b. Conclusion of the investigation
+
+With the confirmation that the swap applies in a live session, the decision closes:
+
+**Use claude-swap, and only it.** It passes the `mcpOAuth` acceptance test, renews idle accounts,
+implements Claude Code's own lock protocol (important with several editors open), and the
+swap is picked up by the VSCode session without a reload. No proxy is needed — and proxies cost from 1.5%
+to 71% in latency, besides disabling MCP tool search when they use `ANTHROPIC_BASE_URL`.
+
+> **[rev.3] Correction to the last sentence.** MCP tool search is **not** lost: it comes off by
+> default and comes back with `ENABLE_TOOL_SEARCH=true`, as long as the proxy forwards the `tool_reference` blocks
+> intact. Measured in [Test 10](#3k-rev3-test-10--mcp-tool-search-behind-a-proxy).
+> What a proxy really loses, for good, is **Remote Control** (v2.1.196+).
 >
-> A conclusão desta seção continua válida **para uso individual** — o argumento de latência basta. Ela
-> não sobrevive ao requisito de equipe, pelo motivo técnico da seção 1 do
-> [Relatório 7](07-catalogo-de-recursos-e-cronograma.md).
+> The conclusion of this section remains valid **for individual use** — the latency argument is enough. It
+> does not survive the team requirement, for the technical reason in section 1 of
+> [Report 7](07-feature-catalogue-and-schedule.md).
 
-**A extensão VSCode que imaginamos no início não precisa existir.** O que restaria dela — um seletor —
-já é resolvido por `cswap switch` num terminal. Se quiser algo mais integrado, o caminho é o **plugin
-MCP do clauth**, cuja ferramenta `delegate` permite usar a quota da outra conta de dentro da conversa,
-sem trocar nada.
+**The VSCode extension we imagined at the start does not need to exist.** What would remain of it — a selector —
+is already solved by `cswap switch` in a terminal. If you want something more integrated, the path is **clauth's
+MCP plugin**, whose `delegate` tool lets you use the other account's quota from inside the conversation,
+without swapping anything.
 
-**Regras operacionais que saíram dos incidentes:**
-1. Nunca `claude auth logout` com contas gerenciadas — revoga a família de tokens.
-2. Feche os editores antes de `cswap add` — a captura não pode competir com uma sessão viva.
-3. Confira com `cswap list --token-status`, não com `cswap list`.
-4. Nunca dois gerenciadores de credencial ao mesmo tempo, nem dois proxies sobre as mesmas contas.
-5. Faça o backup antes: `cp ~/.claude/.credentials.json ~/.claude/.credentials.json.bak-$(date +%F)`.
+**Operating rules that came out of the incidents:**
+1. Never `claude auth logout` with managed accounts — it revokes the token family.
+2. Close the editors before `cswap add` — the capture cannot compete with a live session.
+3. Check with `cswap list --token-status`, not with `cswap list`.
+4. Never two credential managers at the same time, nor two proxies over the same accounts.
+5. Make the backup first: `cp ~/.claude/.credentials.json ~/.claude/.credentials.json.bak-$(date +%F)`.
 
 ---
 
-## 6. Limpeza feita
+## 6. Cleanup done
 
-- Servidor teamclaude encerrado.
-- Arquivos-semente com token em texto puro **apagados com `shred`**.
-- Restam no scratchpad, **contendo tokens**: `cfg-1/`, `cfg-2/` e `teamclaude.json`.
-  Para purgar: `rm -rf <scratchpad>/{cfg-1,cfg-2,teamclaude.json,tc}`
-- Nada foi instalado no sistema: o teamclaude vive só em `<scratchpad>/tc/node_modules`.
-- Estado verificado ao fim: conta viva intacta, as duas do cofre `ok`, 7 MCP presentes,
-  `mtime` da credencial inalterado.
+- teamclaude server shut down.
+- Seed files with plaintext tokens **erased with `shred`**.
+- What remains in the scratchpad, **containing tokens**: `cfg-1/`, `cfg-2/` and `teamclaude.json`.
+  To purge: `rm -rf <scratchpad>/{cfg-1,cfg-2,teamclaude.json,tc}`
+- Nothing was installed on the system: teamclaude lives only in `<scratchpad>/tc/node_modules`.
+- State checked at the end: live account intact, both in the vault `ok`, 7 MCPs present,
+  the credential's `mtime` unchanged.

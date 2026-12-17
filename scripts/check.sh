@@ -9,7 +9,7 @@
 # FAILURE, never a skip (R4.3). A gate that quietly disables the third of itself
 # that is inconvenient is not a gate.
 #
-# The stage list is docs/overview/03-tecnologia.md section 8, "before any push".
+# The stage list is docs/overview/03-technology.md section 8, "before any push".
 #
 # Usage: ./scripts/check.sh    (or `make check`, which runs exactly this)
 
@@ -177,7 +177,7 @@ preflight() {
 #   cgo ON for the build   -> the gate stops proving what actually ships. The
 #                             project builds with cgo OFF; that is what keeps
 #                             the binary static and cross-compilation trivial
-#                             (docs/overview/03-tecnologia.md section 2).
+#                             (docs/overview/03-technology.md section 2).
 #   cgo OFF for the tests  -> `go test -race` refuses to run at all:
 #                             "-race requires cgo; enable cgo by setting
 #                             CGO_ENABLED=1".

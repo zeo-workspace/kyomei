@@ -1249,7 +1249,7 @@ func materialiseCheckTestdataClean(t *testing.T, root string) {
 // Why it lives in a test file and not in internal/fixture
 // ------------------------------------------------------
 //
-// It has exactly one consumer: this file. docs/overview/04-estrutura.md lists
+// It has exactly one consumer: this file. docs/overview/04-structure.md lists
 // the ten internal/ packages this project has, and TestPackageSkeleton asserts
 // there are exactly those ten. Inventing an eleventh for one caller would add
 // a directory the structure document does not list -- which is precisely the

@@ -1,136 +1,136 @@
-# 1 · Produto
+# 1 · Product
 
-## 1. O problema, em três fatos
+## 1. The problem, in three facts
 
-**Fato 1 — o refresh token é de uso único.** A Anthropic rotaciona o *refresh token* a cada uso:
-renovar consome o atual e emite outro. Verificado por três fontes independentes e por incidente próprio
-([R7 §1.1](../briefing/07-catalogo-de-recursos-e-cronograma.md)).
+**Fact 1 — the refresh token is single-use.** Anthropic rotates the *refresh token* on every use:
+renewing consumes the current one and issues another. Verified by three independent sources and by an
+incident of our own ([R7 §1.1](../briefing/07-feature-catalogue-and-schedule.md)).
 
-**Fato 2 — logo, duas cópias da mesma credencial se matam.**
-
-```
-Ana e Bruno, mesma conta, máquinas diferentes.
-t0   ambos com o refresh token R1
-t1   Ana renova   → Ana fica com R2 (vivo), Bruno com R1 (morto)
-t2   Bruno renova → R1 já foi consumido → invalid_grant, a conta cai
-```
-
-Não é corrida rara: é o protocolo funcionando como projetado. A frequência é a da renovação, a cada
-5–8 h por máquina. **O pool se autodestrói em dias**, sem que ninguém erre nada.
-
-**Fato 3 — o lock de arquivo não atravessa máquinas.** É a defesa que funciona para dois processos no
-mesmo sistema de arquivos, e exatamente nada entre computadores diferentes.
-
-> **Portanto:** compartilhar assinaturas entre pessoas exige um serviço de coordenação. Não é
-> preferência de arquitetura — é a única saída para o fato 1.
-
-## 2. A solução, e a assimetria que a torna possível
-
-Só o *refresh token* é de uso único. O *access token* **não rotaciona** e vale 5–8 h.
-
-Isso permite dividir o segredo em dois pedaços com destinos diferentes:
+**Fact 2 — so two copies of the same credential kill each other.**
 
 ```
-coordenador  guarda o refresh token        ← o que rotaciona, nunca sai daqui
-cliente      recebe só o access token      ← o que não rotaciona, vida curta
+Ana and Bruno, same account, different machines.
+t0   both hold refresh token R1
+t1   Ana renews   → Ana now holds R2 (alive), Bruno holds R1 (dead)
+t2   Bruno renews → R1 was already consumed → invalid_grant, the account drops
 ```
 
-**As máquinas ficam estruturalmente incapazes de se destruir**, porque nunca recebem o objeto
-destrutível. É isso que chamamos de **chaveiro** — em oposição ao **porteiro** (relay), em que ninguém
-tem credencial e todo o tráfego passa pelo servidor.
+This is not a rare race: it is the protocol working as designed. It happens as often as renewal does,
+every 5–8 h per machine. **The pool destroys itself within days**, without anyone making a mistake.
 
-Três medições sustentam o chaveiro:
+**Fact 3 — a file lock does not cross machines.** It is the defence that works for two processes on the
+same file system, and does exactly nothing between different computers.
 
-| Pergunta | Resposta | Onde |
+> **Therefore:** sharing subscriptions between people requires a coordination service. This is not an
+> architectural preference — it is the only way out of fact 1.
+
+## 2. The solution, and the asymmetry that makes it possible
+
+Only the *refresh token* is single-use. The *access token* **does not rotate** and lasts 5–8 h.
+
+That allows the secret to be split into two pieces with different destinations:
+
+```
+coordinator  keeps the refresh token          ← the one that rotates, never leaves here
+client       receives only the access token   ← the one that does not rotate, short-lived
+```
+
+**The machines become structurally unable to destroy one another**, because they never receive the
+destructible object. This is what we call the **keyring** — as opposed to the **relay**, where nobody
+holds a credential and all traffic goes through the server.
+
+Three measurements support the keyring:
+
+| Question | Answer | Where |
 |---|---|---|
-| O Claude Code aceita credencial **sem** `refreshToken`? | ✅ sim, e não tenta renovar | [R9](../briefing/09-experimento-da-credencial-sem-refresh-token.md) |
-| A Anthropic **de verdade** aceita esse crachá? | ✅ sim, contra `api.anthropic.com` | [R15 §2.4](../briefing/15-as-tres-portas-medidas.md) |
-| Uma credencial serve **duas origens simultâneas**? | ✅ sim, 22/22 disparos, sobreposição medida | [R15 §4](../briefing/15-as-tres-portas-medidas.md) |
+| Does Claude Code accept a credential **without** `refreshToken`? | ✅ yes, and it does not try to renew | [R9](../briefing/09-credential-without-refresh-token-experiment.md) |
+| Does Anthropic **really** accept that badge? | ✅ yes, against `api.anthropic.com` | [R15 §2.4](../briefing/15-the-three-doors-measured.md) |
+| Can one credential serve **two origins at once**? | ✅ yes, 22/22 shots, overlap measured | [R15 §4](../briefing/15-the-three-doors-measured.md) |
 
-## 3. Para quem
+## 3. Who it is for
 
-**3 pessoas hoje, menos de 10 adiante.** Esse número não muda *o que* precisa existir — muda o
-tamanho. Identidade para dez pessoas conhecidas cabe num arquivo versionado; não justifica LDAP nem
-banco de usuários ([R7 §7](../briefing/07-catalogo-de-recursos-e-cronograma.md)).
+**3 people today, fewer than 10 later.** That number does not change *what* needs to exist — it changes
+the size. Identity for ten known people fits in a versioned file; it does not justify LDAP or a user
+database ([R7 §7](../briefing/07-feature-catalogue-and-schedule.md)).
 
-Cada pessoa na sua máquina. **Linux e Windows 11 nativo** — não WSL2. macOS está fora de escopo, porque
-lá a credencial vive no Keychain e o formato de arquivo não se aplica
-([R14 §3](../briefing/14-superficies-nativas-do-claude-code.md)).
+Each person on their own machine. **Linux and native Windows 11** — not WSL2. macOS is out of scope,
+because there the credential lives in the Keychain and the file format does not apply
+([R14 §3](../briefing/14-claude-code-native-surfaces.md)).
 
-## 4. O que o produto faz
+## 4. What the product does
 
-Em ordem de valor, não de implementação:
+In order of value, not of implementation:
 
-1. **Não perde contas.** Renova as ociosas antes que o refresh token apodreça; põe em quarentena a que
-   deu `invalid_grant` em vez de falhar em silêncio.
-2. **Decide com informação.** Lê quota das N contas, projeta o consumo semanal, e **sugere** a troca —
-   sem executá-la sozinha.
-3. **Troca sem interromper.** A troca pega em sessão viva do VSCode, sem reload
-   ([R4](../briefing/04-viabilidade-vscode.md)).
-4. **Coordena a equipe.** Uma máquina designada detém os refresh tokens; os clientes recebem crachás —
-   e os recebem **de novo antes de vencerem**, porque o Claude Code não tem timer e não renova sozinho
-   ([R11](../briefing/11-sessao-longa-e-a-margem-de-renovacao.md), [I-18](05-invariantes.md)).
-5. **Revoga uma pessoa** sem derrubar as demais.
-6. **Se expõe à sessão.** Servidor MCP com `delegate`: usar a quota de outra conta de dentro da
-   sessão, sem trocar nada — o recurso mais valioso de todo o levantamento
-   ([R7 §2 G](../briefing/07-catalogo-de-recursos-e-cronograma.md), R-63).
+1. **Does not lose accounts.** Renews idle ones before the refresh token goes stale; quarantines the one
+   that returned `invalid_grant` instead of failing silently.
+2. **Decides with information.** Reads the quota of the N accounts, projects weekly usage, and
+   **suggests** the swap — without carrying it out on its own.
+3. **Swaps without interrupting.** The swap takes effect in a live VSCode session, with no reload
+   ([R4](../briefing/04-vscode-feasibility.md)).
+4. **Coordinates the team.** One designated machine holds the refresh tokens; clients receive badges —
+   and receive them **again before they expire**, because Claude Code has no timer and does not renew on
+   its own ([R11](../briefing/11-long-session-and-renewal-margin.md), [I-18](05-invariants.md)).
+5. **Revokes one person** without taking down the others.
+6. **Exposes itself to the session.** An MCP server with `delegate`: use another account's quota from
+   inside the session, without swapping anything — the most valuable feature in the whole survey
+   ([R7 §2 G](../briefing/07-feature-catalogue-and-schedule.md), R-63).
 
-## 5. O que o produto **não** faz
+## 5. What the product does **not** do
 
-Decidido aqui para não virar discussão a cada fase
-([R7 §5](../briefing/07-catalogo-de-recursos-e-cronograma.md)).
+Decided here so it does not become a debate at every phase
+([R7 §5](../briefing/07-feature-catalogue-and-schedule.md)).
 
-| Não fazer | Por quê |
+| Not doing | Why |
 |---|---|
-| Rotação de IP de saída, proxy residencial | O propósito é parecer outra pessoa. Não reduz risco — muda a violação de *compartilhar* para *ocultar* |
-| Falsificar Device ID, fingerprint TLS ou versão de cliente | Mesmo motivo. E o inverso é o correto: **manter a telemetria ligada** deixa o tráfego menos anômalo |
-| MITM sobre o Claude Desktop | Superfície grande, benefício pequeno |
-| **Troca de conta** autônoma, sem humano na decisão | É o único padrão presente em **todos** os desfechos ruins documentados. Note o recorte: **renovar** é automático e 24/7 (é o item 1 do §4) — o que exige humano é **decidir trocar de conta**. Ver [Glossário: rotação](08-glossario.md) |
-| Revenda, cobrança, ou pool fora da equipe | Consumer Terms §3.2, explícito |
-| Histórico de conteúdo de prompt | O antimodelo é o ccflare: transcrições completas em SQLite sem autenticação. Auditoria propaga **metadado**, nunca conteúdo |
+| Outbound IP rotation, residential proxy | The purpose is to look like someone else. It does not reduce risk — it changes the violation from *sharing* to *hiding* |
+| Spoofing the Device ID, TLS fingerprint or client version | Same reason. And the opposite is correct: **keeping telemetry on** makes the traffic less anomalous |
+| MITM on Claude Desktop | Large surface, small benefit |
+| Autonomous **account swap**, with no human in the decision | It is the only pattern present in **every** documented bad outcome. Note the distinction: **renewing** is automatic and 24/7 (it is item 1 of §4) — what requires a human is **deciding to swap accounts**. See [Glossary: rotation](08-glossary.md) |
+| Resale, billing, or a pool outside the team | Consumer Terms §3.2, explicitly |
+| Prompt content history | The anti-model is ccflare: full transcripts in SQLite with no authentication. Auditing carries **metadata**, never content |
 
-## 6. Postura de risco
+## 6. Risk posture
 
-Registrado uma vez, com honestidade, e não repetido adiante.
+Recorded once, honestly, and not repeated further on.
 
 - **Consumer Terms §2:** *"You may not share your Account login information, Anthropic API key, or
-  Account credentials with anyone else."* Compartilhar assinatura entre pessoas está fora dos termos.
-- **19 casos de banimento** levantados no campo. O eixo que separa quem caiu de quem sobreviveu **não é
-  infraestrutura nem fingerprint — é quantas pessoas por conta.** Um caso tinha as quatro defesas
-  ligadas, conta própria, banda residencial, menos de US$ 10 de consumo, e caiu no dia em que a segunda
-  pessoa entrou. Recuperação documentada: uma apelação, negada.
-  [R13 §1](../briefing/13-achados-da-comunidade.md)
-- **A configuração de menor risco para três pessoas é três assinaturas, uma por pessoa.** Nesse mundo o
-  kyōmei continua valendo: vira a ferramenta com que cada pessoa rotaciona entre as **próprias** contas
-  — sem coordenador, sem nenhuma das lacunas de equipe (F-1 a F-5), risco baixo.
+  Account credentials with anyone else."* Sharing a subscription between people is outside the terms.
+- **19 ban cases** gathered in the field. The axis separating those who were banned from those who
+  survived **is not infrastructure or fingerprint — it is how many people per account.** One case had
+  all four defences on, its own account, a residential connection, under US$ 10 of usage, and was banned
+  the day the second person joined. Documented recovery: one appeal, denied.
+  [R13 §1](../briefing/13-community-findings.md)
+- **The lowest-risk setup for three people is three subscriptions, one per person.** In that world
+  kyōmei is still worth it: it becomes the tool each person uses to rotate between their **own**
+  accounts — no coordinator, none of the team gaps (F-1 to F-5), low risk.
 
-**A decisão é do dono das assinaturas, e foi tomada com esse dado à vista.** O que este projeto faz é
-construir o pedido e ser explícito sobre o que não constrói (§5).
+**The decision belongs to the owner of the subscriptions, and it was made with this data in view.** What
+this project does is build what was asked for and be explicit about what it does not build (§5).
 
-**O que reduz risco de verdade, e está no roteiro:** uniformizar a versão de cliente entre as máquinas
-(managed settings), detectar ban cedo e pausar, avisar sobre sessão concorrente, e manter a decisão de
-troca com um humano.
+**What actually reduces risk, and is on the roadmap:** making the client version uniform across machines
+(managed settings), detecting a ban early and pausing, warning about a concurrent session, and keeping
+the swap decision with a human.
 
-## 7. Critério de sucesso
+## 7. Success criteria
 
-O produto está pronto para uso interno quando:
+The product is ready for internal use when:
 
-1. **Fase 0** — 100 trocas em laço, com sessão do Claude Code aberta, e o invariante do `mcpOAuth`
-   intacto: mesmas chaves **e** nenhum valor vazio.
-2. **Fase 2** — supera o `claude-swap` para uso individual. Se a equipe não for adiante, é aqui que se
-   para, e o projeto ainda valeu.
-3. **Fase 3** — três máquinas, uma semana, **zero `invalid_grant`**. É a prova de que o fato 2 foi
-   neutralizado.
-4. Uma pessoa perde o acesso em menos de 8 h **sem que as demais sejam afetadas** — o limite é a vida
-   de um crachá já entregue; a emissão de novos para de valer na hora.
+1. **Phase 0** — 100 swaps in a loop, with a Claude Code session open, and the `mcpOAuth` invariant
+   intact: the same keys **and** no empty value.
+2. **Phase 2** — it outperforms `claude-swap` for individual use. If the team does not go ahead, this is
+   where it stops, and the project was still worth it.
+3. **Phase 3** — three machines, one week, **zero `invalid_grant`**. That is the proof that fact 2 has
+   been neutralised.
+4. A person loses access in under 8 h **without the others being affected** — the limit is the lifetime
+   of a badge already issued; issuing new ones stops immediately.
 
-### 7.1 O que ainda não é critério
+### 7.1 What is not a criterion yet
 
-Honestidade sobre o que este documento **não** fixa. Nenhum destes bloqueia a fase 0, mas todos
-precisam de número antes de "pronto para a equipe":
+Honesty about what this document does **not** pin down. None of these blocks phase 0, but all of them
+need a number before "ready for the team":
 
-| Em aberto | Por que importa |
+| Open | Why it matters |
 |---|---|
-| Orçamento de latência da troca | "pega em sessão viva" é qualitativo. Sem teto, a troca pode ficar lenta sem reprovar em nada |
-| Migração do formato do cofre | o formato vai mudar entre fases; sem política, uma atualização vira perda de credencial |
-| Frequência e retenção do backup do cofre | o *prazo* já está fixado em 8 h ([I-19](05-invariantes.md)); falta dizer de quanto em quanto tempo se copia e por quanto tempo se guarda |
+| Latency budget for the swap | "takes effect in a live session" is qualitative. Without a ceiling, the swap can become slow without failing anything |
+| Vault format migration | the format will change between phases; without a policy, an upgrade turns into a lost credential |
+| Vault backup frequency and retention | the *deadline* is already fixed at 8 h ([I-19](05-invariants.md)); what is missing is how often a copy is taken and how long it is kept |

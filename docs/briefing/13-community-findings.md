@@ -1,329 +1,329 @@
-# Relatório 13 — Achados da comunidade: issues, PRs e código dos 13 projetos
+# Report 13 — Community findings: issues, PRs and code of the 13 projects
 
-> **Data:** 2026-08-07 · Levantamento por **seis agentes de pesquisa** em paralelo, com `gh` CLI
-> autenticado e clone raso de cada repositório. Cada afirmação carrega número de issue/PR, caminho de
-> arquivo ou constante — para que nada precise ser repesquisado.
+> **Date:** 2026-08-07 · Survey by **six research agents** in parallel, with an authenticated `gh` CLI
+> and a shallow clone of each repository. Every claim carries an issue/PR number, a file path
+> or a constant — so that nothing needs to be researched again.
 >
-> **Escopo:** o que a comunidade reporta e o que o código faz, **além** do que os relatórios 1–3 e 5 já
-> registravam. Complementa o [R12](12-fichas-tecnicas-e-catalogo.md), que é a ficha de cada projeto.
+> **Scope:** what the community reports and what the code does, **beyond** what reports 1–3 and 5 already
+> recorded. Complements [R12](12-technical-sheets-and-catalogue.md), which is each project's data sheet.
 >
-> **Organização por tema, não por projeto** — os problemas atravessam projetos, e é assim que eles
-> chegam para quem constrói.
+> **Organised by theme, not by project** — the problems cut across projects, and that is how they
+> reach whoever builds.
 
 ---
 
-## Índice
+## Index
 
-| § | Tema |
+| § | Theme |
 |---|---|
-| 1 | [Enforcement: 19 casos, e o que separa quem caiu de quem não caiu](#1) |
-| 2 | [Fingerprint: o que a Anthropic observa, medido](#2) |
-| 3 | [O ciclo de vida do token: como as contas morrem](#3) |
-| 4 | [Coalescência de renovação: quatro implementações, um padrão](#4) |
-| 5 | [A credencial em disco: locks, escrita, merge](#5) |
+| 1 | [Enforcement: 19 cases, and what separates those who fell from those who did not](#1) |
+| 2 | [Fingerprint: what Anthropic observes, measured](#2) |
+| 3 | [The token life cycle: how accounts die](#3) |
+| 4 | [Renewal coalescing: four implementations, one pattern](#4) |
+| 5 | [The credential on disk: locks, writing, merge](#5) |
 | 6 | [Windows](#6) |
-| 7 | [Autenticação e distribuição](#7) |
-| 8 | [Padrões de código reutilizáveis](#8) |
-| 9 | [Armadilhas operacionais](#9) |
-| 10 | [Correções aos relatórios anteriores](#10) |
+| 7 | [Authentication and distribution](#7) |
+| 8 | [Reusable code patterns](#8) |
+| 9 | [Operational traps](#9) |
+| 10 | [Corrections to earlier reports](#10) |
 
 ---
 
 <a id="1"></a>
-## 1. Enforcement: 19 casos, e o que separa quem caiu de quem não caiu
+## 1. Enforcement: 19 cases, and what separates those who fell from those who did not
 
-Fonte: `Wei-Shaw/claude-relay-service` (CRS), o único repositório do levantamento com banimentos
-confirmados. Todos os relatos são **auto-declarados por usuários**; nenhum tem confirmação da Anthropic.
-Provam associação temporal, não causa.
+Source: `Wei-Shaw/claude-relay-service` (CRS), the only repository in the survey with confirmed
+bans. All reports are **self-declared by users**; none has confirmation from Anthropic.
+They prove temporal association, not cause.
 
-### 1.1 A tabela dos casos
+### 1.1 The table of cases
 
-| Issue | Data | Contas caídas | Tempo até cair | Topologia declarada | Pessoas | Recuperação |
+| Issue | Date | Accounts lost | Time until it fell | Declared topology | People | Recovery |
 |---|---|---|---|---|---|---|
-| **#587** (`viktorcao`) | 2025-10-17 | 2 Max 20x, em sequência | — | — | — | Reembolso automático só via Stripe/web; App Store/Google Play exige pedido manual e a Apple nega reincidência |
-| **#587** (`fenbie`) | 2025-10-20 e 2025-11-16 | múltiplas, ao longo de semanas | "poucos dias", depois "Max cai no dia seguinte" | (a) VPS com IP estático → banido · (b) vários IPs residenciais US → **também banido** | "multi-pessoa, alta frequência" | nenhuma |
-| **#587** (`CaesarC`, `wangxiaobo775`) | 2025-10/11 | +1 cada | — | — | — | — |
-| **#1048** (`liliie`) | 2026-03-03 | **5 contas na mesma noite** | 4 contas com 3 dias de uso, 1 com 1 dia | — | — | nenhuma |
-| **#1048** (`WooHao`) | 2026-03-18 | 3 em sequência | — | excluiu "IP rotativo / login estrangeiro" como causa | multi-pessoa | nenhuma |
-| **#1048** (`Yifan-D`) | 2026-04-03 | 1 | **poucas horas** | seguiu o tutorial "estável" (Cloudflare + Vultr) | — | conta comprada no Taobao |
-| **#1048** (`zen010101`, `GreatAuk`) | 2026-03-03/04 | +1 cada | — | — | — | — |
-| **#1147** (`taoso`) | 2026-04-12 | 1 | **1 dia**, logo após a 2ª pessoa | registro por pessoa real no exterior, banda larga residencial, **as 4 mitigações do CRS ligadas** | **2** | nenhuma. Consumo **< US$ 10** |
-| **#1147** (`xyz-zz`) | 2026-04-16 | 2 | 5 dias sem pagar OK; caiu ao ativar 5x e rodar código | banda larga residencial | — | — |
-| **#1115** (`butler-85`) | 2026-04-03 | 1+ | **1 dia** | IP residencial US "limpo" comprado no Xianyu + navegador anti-fingerprint | — | **apelou, negado sem justificativa**. > US$ 200/dia |
-| **#1115** (`xxvcxxvc`) | 2026-03-27 | 1 | "usei um dia e caiu" | AWS Lightsail | — | — |
-| **#1115** (`sgyy`) | 2026-03-27 | **0** | — | AWS Lightsail | — | **contradiz o anterior, mesmo provedor, 24 h de diferença** |
-| **#1108** | 2026-03-21 | 1 | **estável > 6 meses**, caiu de repente | — | "só escrevo código" (`AndrewC776`) | `zlove2017`: "caiu logo depois que o Claude atualizou de versão" |
-| **#927** | 2026-01-27 | 2+ (`lucasofxxf` confirma 2) | **segundos** | registrar → conversar 20 min → autorizar OAuth + fazer upgrade → **banido no ato do pagamento** | 1 | nenhuma |
-| **#917** | 2026-01-22 | 1 | 1 dia (erro 400) | `wangxinxx`: banido **entre o pagamento e o redirect de login**. Proxies US/UK/SG, todos | — | nenhuma |
-| **#907** | 2026-01-18 | **todas do pool, simultâneas** | — | — | — | nenhuma |
-| **#1116** | 2026-03-26 | 1 | 2 dias após a compra | — | — | — |
-| **#1052** (`qsirwyk`) | 2026-03-04 | 1 (Codex/OpenAI) | "2 mensagens, no dia seguinte não funcionava" | VPS US | — | — |
-| **#1052** (`RedBlackTreei`) | 2026-04-28 | 2 | — | atribui à **troca de nó de VPN** | — | — |
-| **#804** | 2025-12-15 | recorrente | — | cartão de crédito US próprio | — | — |
-| **#1245** | 2026-07-29 | **0** — 403 `限流控制` | — | — | — | não é banimento, é rate limit |
+| **#587** (`viktorcao`) | 2025-10-17 | 2 Max 20x, one after the other | — | — | — | Automatic refund only via Stripe/web; App Store/Google Play requires a manual request and Apple denies repeat cases |
+| **#587** (`fenbie`) | 2025-10-20 and 2025-11-16 | multiple, over weeks | "a few days", then "Max falls the next day" | (a) VPS with a static IP → banned · (b) several US residential IPs → **also banned** | "multi-person, high frequency" | none |
+| **#587** (`CaesarC`, `wangxiaobo775`) | 2025-10/11 | +1 each | — | — | — | — |
+| **#1048** (`liliie`) | 2026-03-03 | **5 accounts on the same night** | 4 accounts with 3 days of use, 1 with 1 day | — | — | none |
+| **#1048** (`WooHao`) | 2026-03-18 | 3 one after the other | — | ruled out "rotating IP / foreign login" as the cause | multi-person | none |
+| **#1048** (`Yifan-D`) | 2026-04-03 | 1 | **a few hours** | followed the "stable" tutorial (Cloudflare + Vultr) | — | account bought on Taobao |
+| **#1048** (`zen010101`, `GreatAuk`) | 2026-03-03/04 | +1 each | — | — | — | — |
+| **#1147** (`taoso`) | 2026-04-12 | 1 | **1 day**, right after the 2nd person | registered by a real person abroad, residential broadband, **all 4 CRS mitigations on** | **2** | none. Consumption **< US$ 10** |
+| **#1147** (`xyz-zz`) | 2026-04-16 | 2 | 5 days without paying OK; fell on activating 5x and running code | residential broadband | — | — |
+| **#1115** (`butler-85`) | 2026-04-03 | 1+ | **1 day** | "clean" US residential IP bought on Xianyu + anti-fingerprint browser | — | **appealed, denied without justification**. > US$ 200/day |
+| **#1115** (`xxvcxxvc`) | 2026-03-27 | 1 | "used it one day and it fell" | AWS Lightsail | — | — |
+| **#1115** (`sgyy`) | 2026-03-27 | **0** | — | AWS Lightsail | — | **contradicts the previous one, same provider, 24 h apart** |
+| **#1108** | 2026-03-21 | 1 | **stable > 6 months**, fell suddenly | — | "I only write code" (`AndrewC776`) | `zlove2017`: "fell right after Claude updated its version" |
+| **#927** | 2026-01-27 | 2+ (`lucasofxxf` confirms 2) | **seconds** | register → chat 20 min → authorise OAuth + upgrade → **banned at the moment of payment** | 1 | none |
+| **#917** | 2026-01-22 | 1 | 1 day (error 400) | `wangxinxx`: banned **between payment and the login redirect**. US/UK/SG proxies, all of them | — | none |
+| **#907** | 2026-01-18 | **the whole pool, simultaneously** | — | — | — | none |
+| **#1116** | 2026-03-26 | 1 | 2 days after the purchase | — | — | — |
+| **#1052** (`qsirwyk`) | 2026-03-04 | 1 (Codex/OpenAI) | "2 messages, the next day it did not work" | US VPS | — | — |
+| **#1052** (`RedBlackTreei`) | 2026-04-28 | 2 | — | attributes it to **switching VPN node** | — | — |
+| **#804** | 2025-12-15 | recurring | — | own US credit card | — | — |
+| **#1245** | 2026-07-29 | **0** — 403 `限流控制` | — | — | — | not a ban, it is a rate limit |
 
-**Descartar como evidência:** a issue **#1134** e o comentário longo de `AlvinTorres4` em **#587**
-(2026-06-17) são **spam de afiliado de VPN**. O texto sobre "KYC Persona" que aparece ali não tem
-corroboração em nenhum outro relato do repositório.
+**Discard as evidence:** issue **#1134** and the long comment by `AlvinTorres4` in **#587**
+(2026-06-17) are **VPN affiliate spam**. The text about "KYC Persona" that appears there has no
+corroboration in any other report in the repository.
 
-### 1.2 Os três casos de sobrevivência longa
+### 1.2 The three cases of long survival
 
-| Quem | Duração | Configuração |
+| Who | Duration | Configuration |
 |---|---|---|
-| `yunjun199321` (#587, #1048) | **~8 meses** (2025-10 a 2026-04), consumindo a cota Max semanal **por completo** | Vultr Singapura + **Cloudflare nuvem laranja** (esconde o IP real do servidor) + **Nginx removendo os headers que vazam o IP real** + CRS. **Sem CF WARP** — a proteção é só na perna cliente→VPS, não VPS→Anthropic (confirmado por ele em #587, 2026-03-20). **Uma pessoa só**, mas de 3 regiões (China continental, Singapura, Hong Kong) e até **5 terminais simultâneos**. Credita ao "IP do servidor estar limpo" e recomenda acrescentar um IP residencial limpo (#587, 2026-04-02) |
-| `Pyroflux` (#1147, 2026-04-15) | 6 meses | **conta SG + cartão SG + VPS SG** — coerência total de jurisdição entre registro, pagamento e saída de rede |
-| `xxvcxxvc` (#1115, 2026-04-03) | sobreviveu após ter caído antes | pagou com **vale-presente iOS da App Store US**, conta US, e **todo o tráfego saindo pelo mesmo IP** |
+| `yunjun199321` (#587, #1048) | **~8 months** (2025-10 to 2026-04), consuming the weekly Max quota **in full** | Vultr Singapore + **Cloudflare orange cloud** (hides the server's real IP) + **Nginx stripping the headers that leak the real IP** + CRS. **No CF WARP** — the protection is only on the client→VPS leg, not VPS→Anthropic (confirmed by him in #587, 2026-03-20). **A single person**, but from 3 regions (mainland China, Singapore, Hong Kong) and up to **5 simultaneous terminals**. Credits it to "the server IP being clean" and recommends adding a clean residential IP (#587, 2026-04-02) |
+| `Pyroflux` (#1147, 2026-04-15) | 6 months | **SG account + SG card + SG VPS** — total jurisdictional coherence between registration, payment and network egress |
+| `xxvcxxvc` (#1115, 2026-04-03) | survived after having fallen before | paid with a **US App Store iOS gift card**, US account, and **all traffic leaving through the same IP** |
 
-### 1.3 O que os dados descartam
+### 1.3 What the data rules out
 
-| Explicação | Contraexemplo |
+| Explanation | Counterexample |
 |---|---|
-| **Infraestrutura** | AWS Lightsail aparece em #1115 como "muito estável" (`sgyy`) **e** "caí no primeiro dia" (`xxvcxxvc`), com 24 h de diferença |
-| **Fingerprint mal feito** | o autor de **#1147** tinha as **quatro mitigações do CRS ligadas**, conta real registrada no exterior, banda larga residencial, **menos de US$ 10 de consumo** — e caiu no dia em que adicionou a **segunda pessoa** |
-| **Rede limpa basta** | `Yifan-D` (#1048) seguiu o tutorial do sobrevivente mais longo e caiu em poucas horas — mas a conta era **comprada no Taobao**. A variável que mudou foi a **procedência da conta** |
+| **Infrastructure** | AWS Lightsail appears in #1115 as "very stable" (`sgyy`) **and** "I fell on the first day" (`xxvcxxvc`), 24 h apart |
+| **Badly done fingerprint** | the author of **#1147** had **all four CRS mitigations on**, a real account registered abroad, residential broadband, **less than US$ 10 of consumption** — and fell on the day they added the **second person** |
+| **A clean network is enough** | `Yifan-D` (#1048) followed the longest survivor's tutorial and fell within a few hours — but the account was **bought on Taobao**. The variable that changed was the **account's provenance** |
 
-**O único eixo que os três sobreviventes compartilham e nenhum dos casos de queda tem:**
+**The only axis that the three survivors share and none of the fallen cases has:**
 
-> **uma pessoa só · conta de procedência própria · jurisdição coerente**
+> **a single person · an account of one's own provenance · coherent jurisdiction**
 
-Rede limpa parece **necessária e claramente insuficiente**.
+A clean network seems **necessary and clearly insufficient**.
 
-### 1.4 A teoria do volume
+### 1.4 The volume theory
 
-`WooHao` (#1048, 2026-03-18), que queimou três contas:
+`WooHao` (#1048, 2026-03-18), who burned three accounts:
 
-> *"Pro, x5 e x20 são todos contas **pessoais**. Se você consome mais de ~US$ 100/dia de forma
-> sustentada, não é 'uma pessoa'."*
+> *"Pro, x5 and x20 are all **personal** accounts. If you consume more than ~US$ 100/day in a
+> sustained way, you are not 'one person'."*
 
-Regra prática dele: teto de **US$ 80–100/dia por conta**, dividido pelo número de chaves de API
-(`80 ÷ nº de keys`); dias de folga deliberada depois de estourar; e
+His rule of thumb: a ceiling of **US$ 80–100/day per account**, divided by the number of API keys
+(`80 ÷ no. of keys`); deliberate days off after exceeding it; and
 
-> *"**Compre x5 para uma pessoa em vez de x20 para várias**, porque Pro quase nunca cai — uma pessoa
-> *consegue* esgotar um Pro."*
+> *"**Buy x5 for one person instead of x20 for several**, because Pro almost never falls — one person
+> *can* exhaust a Pro."*
 
-Corroboram: `butler-85` (#1115), banido no dia em que passou de US$ 200; e `fenbie` (#587), que observa
-**probabilidade maior de cair aos sábados e domingos** — padrão de uso que não dorme.
+Corroborated by: `butler-85` (#1115), banned on the day they went past US$ 200; and `fenbie` (#587), who observes
+a **higher probability of falling on Saturdays and Sundays** — a usage pattern that never sleeps.
 
-### 1.5 Recuperação
+### 1.5 Recovery
 
-**Uma única apelação documentada em todo o repositório** (#1115, `butler-85`), **negada sem
-justificativa**. Nenhuma conta reativada. O reembolso, discutido só em #587, é sobre cobrança e não
-sobre reativação.
+**A single documented appeal in the whole repository** (#1115, `butler-85`), **denied without
+justification**. No account reactivated. The refund, discussed only in #587, is about billing and not
+about reactivation.
 
-### 1.6 O segundo vetor, do ccs
+### 1.6 The second vector, from ccs
 
-Independente do CRS, e sobre Google/Antigravity — não sobre a Anthropic. Registrado porque a mecânica é
-transferível.
+Independent of CRS, and about Google/Antigravity — not about Anthropic. Recorded because the mechanics are
+transferable.
 
-**Issue #509 do ccs** (aberto 2026-02-11, fechado 2026-02-21, resolvido na v7.47.0):
+**ccs issue #509** (opened 2026-02-11, closed 2026-02-21, resolved in v7.47.0):
 
-- **Causa:** uso concorrente de Gemini e Antigravity **na mesma conta Google**. Erro upstream literal:
+- **Cause:** concurrent use of Gemini and Antigravity **on the same Google account**. Literal upstream error:
   `Failed to login. Message: Gemini has been disabled in this account for violation of Terms of Service.`
-- **Segundo vetor, do próprio mantenedor (`kaitranntt`):**
+- **Second vector, from the maintainer himself (`kaitranntt`):**
   > *"When an account hit 0% quota (429 error), please pause it and wait for the quota to be back then
   > resume. **Keep requesting when quota already exhausted will get your account marked by upstream.**"*
-- **Como distinguir ban de verificação** (comentário de `CwithW`): abrir o painel Output → Antigravity.
-  Se disser *"disabled … contact Google Cloud Support"* → banido. Se disser *"click this link to verify
-  your account"* → só verificação de conta.
-- **Escala:** `josephyooo` — *"~300 requests e 16M tokens com Sonnet 4.6 em 3 dias e minha conta foi
-  desabilitada"*. `ruan-cat` (contribuidor) — 3 contas. `anaughtyboy` — 2 contas.
+- **How to tell a ban from a verification** (comment by `CwithW`): open the Output panel → Antigravity.
+  If it says *"disabled … contact Google Cloud Support"* → banned. If it says *"click this link to verify
+  your account"* → just an account verification.
+- **Scale:** `josephyooo` — *"~300 requests and 16M tokens with Sonnet 4.6 in 3 days and my account was
+  disabled"*. `ruan-cat` (contributor) — 3 accounts. `anaughtyboy` — 2 accounts.
 
-**Issue #524** (2026-02-11) formaliza:
+**Issue #524** (2026-02-11) formalises it:
 
 > *"Community reports confirm a **second** account ban vector beyond cross-provider overlap: repeated
 > rate limit hits without backing off cause the provider to interpret usage as abuse."*
 
-**Issue #622** (2026-02-24 → 2026-02-26), *"[CRITICAL] Do not use Agr OAuth in CCS"*: o Antigravity
-retirou oficialmente o suporte a OAuth de terceiros. A resposta do projeto **não** foi remover o
-provedor — foi um **portão de responsabilidade**: `src/cliproxy/auth/antigravity-responsibility.ts`,
-confirmação interativa de 4 passos terminando em digitar exatamente `I ACCEPT RISK`, ack versionado
-(`ANTIGRAVITY_ACK_VERSION = '2026-02-24-antigravity-oauth-v2'`), bypass por `CCS_ACCEPT_AGY_RISK=1` ou
+**Issue #622** (2026-02-24 → 2026-02-26), *"[CRITICAL] Do not use Agr OAuth in CCS"*: Antigravity
+officially withdrew support for third-party OAuth. The project's response was **not** to remove the
+provider — it was a **responsibility gate**: `src/cliproxy/auth/antigravity-responsibility.ts`,
+an interactive 4-step confirmation ending in typing exactly `I ACCEPT RISK`, a versioned ack
+(`ANTIGRAVITY_ACK_VERSION = '2026-02-24-antigravity-oauth-v2'`), bypass via `CCS_ACCEPT_AGY_RISK=1` or
 `--accept-agr-risk`.
 
-### 1.7 Zero banimentos nos projetos de troca de credencial
+### 1.7 Zero bans in the credential-swap projects
 
-No `claude-swap`, busca por `ban|banned|suspend|enforce|terms of service|ToS|violat|flagged|account
-closed` em **217 issues e 398 comentários** retorna apenas #31 e #58 (perguntas) e um comentário de ToS.
-**Nenhum incidente.**
+In `claude-swap`, a search for `ban|banned|suspend|enforce|terms of service|ToS|violat|flagged|account
+closed` across **217 issues and 398 comments** returns only #31 and #58 (questions) and one ToS comment.
+**No incident.**
 
-No `CliGate`, nenhuma menção a ban/封号/风控 — mas a base de usuários é minúscula (271 downloads npm/mês),
-então a ausência não é evidência.
+In `CliGate`, no mention of ban/封号/风控 — but the user base is tiny (271 npm downloads/month),
+so the absence is not evidence.
 
-No `better-ccflare`, nada de incidente real — mas dois **avisos preventivos** do próprio projeto:
+In `better-ccflare`, no real incident — but two **preventive warnings** from the project itself:
 
-- `bcf/README.md:403` — contas Claude OAuth são **automaticamente excluídas** do tráfego do Codex CLI
-  porque *"Anthropic bans these when used outside Claude CLI"*.
-- `bcf/docs/api-http.md:1124` e `docs/index.md:27` — *"⚠️ **WARNING:** Only use the session strategy.
+- `bcf/README.md:403` — Claude OAuth accounts are **automatically excluded** from Codex CLI traffic
+  because *"Anthropic bans these when used outside Claude CLI"*.
+- `bcf/docs/api-http.md:1124` and `docs/index.md:27` — *"⚠️ **WARNING:** Only use the session strategy.
   Other strategies can trigger Claude's anti-abuse systems and result in account bans."*
 
 ---
 
 <a id="2"></a>
-## 2. Fingerprint: o que a Anthropic observa, medido
+## 2. Fingerprint: what Anthropic observes, measured
 
-### 2.1 O diagnóstico mais citado da comunidade
+### 2.1 The community's most cited diagnosis
 
 `qyb` (CRS #1048, 2026-03-06):
 
-> *"Lutar contra o risk-control não tem futuro. **O ponto em que o CRS mais claramente perde para o
-> sub2api é que o fingerprint de header não foi normalizado.** Com vários clientes CC de versões
-> diferentes servidos pelo CRS, do lado do servidor parece o *mesmo device/account* fazendo upgrade e
-> downgrade do CC repetidamente. […] Acho que o uso correto do CRS hoje é rachar uma conta Ultra entre
-> poucas pessoas, **amarrando estritamente um cliente CC a um cliente OAuth do servidor**."*
+> *"Fighting risk control has no future. **The point where CRS most clearly loses to
+> sub2api is that the header fingerprint was not normalised.** With several CC clients of different
+> versions served by CRS, from the server side it looks like the *same device/account* upgrading and
+> downgrading CC repeatedly. […] I think the correct use of CRS today is to split an Ultra account among
+> a few people, **strictly tying one CC client to one server OAuth client**."*
 
-Nota importante: esse comentário é de **março de 2026**, **três meses depois** de o CRS ter implementado
-a normalização (commit `49645e8`, 2025-11-28) — ou ele não conhecia a feature, ou a considera
-insuficiente.
+An important note: this comment is from **March 2026**, **three months after** CRS implemented
+normalisation (commit `49645e8`, 2025-11-28) — either he did not know about the feature, or he considers it
+insufficient.
 
-### 2.2 A versão do cliente viaja no corpo da requisição
+### 2.2 The client version travels in the request body
 
-Descoberto por acidente (CRS #913 → commit `645ab43` de 2026-01-22; também #1103 e #972). A partir do
-Claude Code **2.1.76**, em modo `-p`, o cliente injeta no array `system` uma entrada de texto:
+Discovered by accident (CRS #913 → commit `645ab43` of 2026-01-22; also #1103 and #972). From
+Claude Code **2.1.76** on, in `-p` mode, the client injects a text entry into the `system` array:
 
 ```
 x-anthropic-billing-header: cc_version=2.1.76.b57; cc_entrypoint=cli; cch=00000;
 ```
 
-**A versão exata do cliente não vai só no User-Agent — vai no corpo.** O CRS a remove antes de
-encaminhar (`_removeBillingHeaderFromSystem`, `claudeRelayService.js:1250`), mas o `cc_version` está
-**hardcoded como `2.1.15.c5a`** no validador — o autor de #972 aponta que isso não escala.
+**The exact client version does not travel only in the User-Agent — it travels in the body.** CRS removes it before
+forwarding (`_removeBillingHeaderFromSystem`, `claudeRelayService.js:1250`), but `cc_version` is
+**hardcoded as `2.1.15.c5a`** in the validator — the author of #972 points out that this does not scale.
 
-Em #913, `next68` menciona `CLAUDE_CODE_ATTRIBUTION_HEADER: "0"`, variável **não documentada** extraída
-do código do CC, e pergunta se afeta o risk-control. **Sem resposta.**
+In #913, `next68` mentions `CLAUDE_CODE_ATTRIBUTION_HEADER: "0"`, an **undocumented** variable extracted
+from CC's code, and asks whether it affects risk control. **No answer.**
 
-### 2.3 O User-Agent exato compra um rate limit mais permissivo
+### 2.3 The exact User-Agent buys a more permissive rate limit
 
 `realiti4` (claude-swap #103, 2026-07-11):
 
 > *"If we send the exact User-Agent used by Claude Code, we don't seem to have this rate-limit problem.
 > **Anything other than that exact Claude Code User-Agent gets a much stricter limit.**"*
 
-Ele **recusou implementar**, por *"possible ToS concerns"*, e entregou polling adaptativo na v0.20.0.
-Testes longos: o limite mais estrito se comporta como **orçamento de requisições deslizante em escala de
-hora**, não como penalidade curta de retry.
+He **refused to implement it**, over *"possible ToS concerns"*, and shipped adaptive polling in v0.20.0.
+Long tests: the stricter limit behaves like a **sliding request budget on an hourly
+scale**, not like a short retry penalty.
 
-### 2.4 O que o CRS de fato normaliza
+### 2.4 What CRS actually normalises
 
-`src/services/requestIdentityService.js`, aplicado **incondicionalmente** em
-`_applyRequestIdentityTransform()` (`claudeRelayService.js:1596`, **sem toggle**):
+`src/services/requestIdentityService.js`, applied **unconditionally** in
+`_applyRequestIdentityTransform()` (`claudeRelayService.js:1596`, **no toggle**):
 
-**(1) Pinning dos headers Stainless por conta.** Os 8 headers do SDK Anthropic —
-`x-stainless-{retry-count, timeout, lang, package-version, os, arch, runtime, runtime-version}` — do
-**primeiro** cliente a usar a conta são gravados no Redis com `SET key NX`
-(`fmt_claude_req:stainless_headers:<accountId>`, linha 165).
+**(1) Pinning of the Stainless headers per account.** The 8 headers of the Anthropic SDK —
+`x-stainless-{retry-count, timeout, lang, package-version, os, arch, runtime, runtime-version}` — of the
+**first** client to use the account are written to Redis with `SET key NX`
+(`fmt_claude_req:stainless_headers:<accountId>`, line 165).
 
-> `NX` = grava-uma-vez-só, **sem TTL, jamais atualizado**.
+> `NX` = write-once-only, **no TTL, never updated**.
 
-Todas as requisições seguintes têm esses headers **sobrescritos** pelo conjunto gravado
-(`applyFingerprintToHeaders`). Exige ≥ 4 campos (`MIN_FINGERPRINT_FIELDS`); abaixo disso passa cru com
-um aviso. Reemite com a capitalização correta (`X-Stainless-OS` etc.) via `STAINLESS_HEADER_CASE_MAP` —
-o Node normaliza headers de entrada para minúsculas, e restaurar o casing importa.
+All following requests have these headers **overwritten** by the stored set
+(`applyFingerprintToHeaders`). Requires ≥ 4 fields (`MIN_FINGERPRINT_FIELDS`); below that it passes raw with
+a warning. Re-emits with the correct capitalisation (`X-Stainless-OS` etc.) via `STAINLESS_HEADER_CASE_MAP` —
+Node lowercases incoming headers, and restoring the casing matters.
 
-**Efeito prático:** um único par SO/arquitetura/runtime por conta, **congelado no primeiro usuário**.
+**Practical effect:** a single OS/architecture/runtime pair per account, **frozen at the first user**.
 
-**(2) Normalização do `metadata.user_id`.** `rewriteUserId()` (linha 303): mantém o `deviceId` do
-cliente, injeta o `account_uuid` **real** da conta, e substitui a sessão por
-`sha256(accountId + '::' + sessionId)` formatado como UUIDv4 (`formatUuidFromSeed`). Suporta os dois
-formatos — o antigo `user_{deviceId64hex}_account_{uuid}_session_{uuid}` e o JSON
-`{"device_id","account_uuid","session_id"}` do CC v2.1.78+ (`metadataUserIdHelper.js`).
+**(2) Normalisation of `metadata.user_id`.** `rewriteUserId()` (line 303): keeps the client's `deviceId`,
+injects the account's **real** `account_uuid`, and replaces the session with
+`sha256(accountId + '::' + sessionId)` formatted as a UUIDv4 (`formatUuidFromSeed`). Supports both
+formats — the old `user_{deviceId64hex}_account_{uuid}_session_{uuid}` and the JSON
+`{"device_id","account_uuid","session_id"}` of CC v2.1.78+ (`metadataUserIdHelper.js`).
 
-> **Buraco:** o `deviceId` do cliente **passa intacto**. N usuários = N device IDs na mesma conta.
-> Só o toggle **opt-in** `useUnifiedClientId` fecha isso — e era justamente ele que o autor de #1147
-> já tinha ligado quando caiu.
+> **Hole:** the client's `deviceId` **passes through intact**. N users = N device IDs on the same account.
+> Only the **opt-in** toggle `useUnifiedClientId` closes this — and it was precisely the one the author of #1147
+> already had on when they fell.
 
-**(3) Whitelist de headers, não blacklist.** `headerFilter.filterForClaude()`
-(`src/utils/headerFilter.js`) deixa passar **18 headers**. Tudo mais é descartado, incluindo
+**(3) A header whitelist, not a blacklist.** `headerFilter.filterForClaude()`
+(`src/utils/headerFilter.js`) lets **18 headers** through. Everything else is dropped, including
 `x-forwarded-for`, `x-real-ip`, `cf-ray`, `cf-connecting-ip`, `cf-ipcountry`, `true-client-ip`,
-`cdn-loop` — exatamente o que `yunjun199321` mandava tirar no Nginx. `accept-encoding` é
-deliberadamente **não** repassado (o `zstd` do cliente quebra o axios no Node 18).
+`cdn-loop` — exactly what `yunjun199321` had Nginx strip. `accept-encoding` is
+deliberately **not** passed on (the client's `zstd` breaks axios on Node 18).
 
-**(4) Fallback de UA:** `unifiedUA || headers['user-agent'] || 'claude-cli/1.0.119 (external, cli)'`
-(`claudeRelayService.js:1645`). Defaults em `claudeCodeHeadersService.js:16-30`:
+**(4) UA fallback:** `unifiedUA || headers['user-agent'] || 'claude-cli/1.0.119 (external, cli)'`
+(`claudeRelayService.js:1645`). Defaults in `claudeCodeHeadersService.js:16-30`:
 `claude-cli/1.0.57 (external, cli)`, `x-stainless-os: Windows`, `arch: x64`,
 `runtime-version: v20.19.2`, `package-version: 0.55.1`.
 
-### 2.5 O que ninguém tratou
+### 2.5 What nobody has dealt with
 
-- **HTTP/1.1 downgrade** — CRS #654 (`GongLe`, 2025-11-18): *"Uma opção é rebaixar a conexão upstream
-  para HTTP/1.1 e apagar o máximo de fingerprint possível."* **Nunca implementado.**
-- **TLS / JA3 / JA4 — nada, em nenhum projeto.** Nenhuma issue, PR ou linha de código no CRS. O CRS usa
-  axios/Node, então a assinatura TLS é a do Node, que não é a do Claude Code real. Ninguém levantou.
-  (O teamclaude **perdeu** o fingerprint TLS deliberadamente no PR #65 — ver [R12 §2.5](12-fichas-tecnicas-e-catalogo.md).)
-- **Geo:** teamclaude PR #151 (merged 2026-08-04) nasceu porque o upstream responde
-  **403 `Request not allowed`** a requisição de região inesperada, citando `anthropics/claude-code#30318`
-  (requisição direta redirecionada a `app-unavailable-in-region`, a mesma via proxy tendo sucesso).
-  **A Anthropic chaveia algo no IP de origem** — é checagem geográfica, não throttle, mas é o dado duro
-  mais próximo.
+- **HTTP/1.1 downgrade** — CRS #654 (`GongLe`, 2025-11-18): *"One option is to downgrade the upstream connection
+  to HTTP/1.1 and erase as much fingerprint as possible."* **Never implemented.**
+- **TLS / JA3 / JA4 — nothing, in any project.** No issue, PR or line of code in CRS. CRS uses
+  axios/Node, so the TLS signature is Node's, which is not the real Claude Code's. Nobody raised it.
+  (teamclaude **lost** the TLS fingerprint deliberately in PR #65 — see [R12 §2.5](12-technical-sheets-and-catalogue.md).)
+- **Geo:** teamclaude PR #151 (merged 2026-08-04) was born because the upstream answers
+  **403 `Request not allowed`** to a request from an unexpected region, citing `anthropics/claude-code#30318`
+  (a direct request redirected to `app-unavailable-in-region`, the same one via a proxy succeeding).
+  **Anthropic keys something on the source IP** — it is a geographic check, not a throttle, but it is the closest
+  hard data point.
 
-### 2.6 Segregação por modelo
+### 2.6 Segregation by model
 
-CRS #1199 (2026-06-01, 11 comentários): o upstream devolve
-`anthropic-ratelimit-unified-overage-disabled-reason: org_level_disabled` e 429 constantes; o relator
-conclui que a requisição do CRS está sendo classificada como **chamada de ferramenta externa**.
+CRS #1199 (2026-06-01, 11 comments): the upstream returns
+`anthropic-ratelimit-unified-overage-disabled-reason: org_level_disabled` and constant 429s; the reporter
+concludes that CRS's request is being classified as an **external tool call**.
 
-Achado dos comentaristas (`liugang`, `zhaozhonglei`): escolher **Sonnet com contexto de 1M** dispara 429
-imediato, enquanto default/Sonnet/Haiku funcionam. Sinal de que a Anthropic **segrega o tratamento por
-modelo/janela** para tráfego OAuth.
+The commenters' finding (`liugang`, `zhaozhonglei`): choosing **Sonnet with a 1M context** triggers an immediate
+429, while default/Sonnet/Haiku work. A sign that Anthropic **segregates treatment by
+model/window** for OAuth traffic.
 
-### 2.7 As mitigações que o CRS construiu, em ordem cronológica
+### 2.7 The mitigations CRS built, in chronological order
 
-| Data | Commit | O que faz |
+| Date | Commit | What it does |
 |---|---|---|
-| 2025-07-22 | `dabf3bf` | `claudeCodeHeadersService` — captura headers de um Claude Code real **por conta** e reaplica. `claude_code_headers:<accountId>`, TTL 7 dias. **Catraca monotônica de versão**: só sobrescreve se a versão do UA for *maior* (`compareVersions(...) <= 0 → return`), impedindo o efeito "cliente sobe e desce de versão" |
-| 2025-09-03 | `39c49fe` | `useUnifiedUserAgent` — cache global `claude_code_user_agent:daily` (TTL 25 h) com o UA mais **novo** já visto. `captureAndGetUnifiedUserAgent()` em `claudeAccountService.js:3249` |
-| 2025-09-08 | `e824858` | `useUnifiedClientId` — substitui a parte **deviceId** do `metadata.user_id` por um ID fixo por conta. `_replaceClientId()`, `claudeRelayService.js:1302`. Preserva a parte de sessão para sticky |
-| 2025-11-28 | **`49645e8`** | **A central** — cria `requestIdentityService.js`, substituindo um addon binário fechado (`runtimeAddon.emitSync('fmtClaudeReq')`) por código aberto |
-| 2025-12-09 → 12-19 | `f5d1c25`, `3b9c96d`, `638d2ff` | **Fila serial de mensagens de usuário** — serializa requisições em que a última mensagem é input humano de verdade (`isUserMessageRequest()` **exclui `tool_result`**), com **delay entre requisições**. `638d2ff` traz o toggle por conta |
-| 2025-12-21 | `8ec8a59` | `interceptWarmup` — responde localmente a requisições de baixo valor. Detecção literal em `warmupInterceptor.js:56`: texto `=== 'Warmup'` ou contendo `Please write a 5-10 word title for the following conversation:` |
-| 2026-02-18 | `ce7df12` (issue #990, PR #991) | Reconhece **403 + `permission_error`** como banimento permanente. Antes, `_isOrganizationDisabledError` só olhava HTTP 400 e o ramo genérico de 403 vinha antes no `else if` → conta banida entrava em **loop infinito** de "indisponível por 1800 s → volta → 403" |
-| 2026-03-18 | `4b34717` | Compatibilidade com o formato JSON novo de `metadata.user_id` do CC v2.1.78+ |
+| 2025-07-22 | `dabf3bf` | `claudeCodeHeadersService` — captures the headers of a real Claude Code **per account** and reapplies them. `claude_code_headers:<accountId>`, 7-day TTL. **Monotonic version ratchet**: only overwrites if the UA version is *higher* (`compareVersions(...) <= 0 → return`), preventing the "client goes up and down in version" effect |
+| 2025-09-03 | `39c49fe` | `useUnifiedUserAgent` — global cache `claude_code_user_agent:daily` (25 h TTL) with the **newest** UA ever seen. `captureAndGetUnifiedUserAgent()` in `claudeAccountService.js:3249` |
+| 2025-09-08 | `e824858` | `useUnifiedClientId` — replaces the **deviceId** part of `metadata.user_id` with a fixed ID per account. `_replaceClientId()`, `claudeRelayService.js:1302`. Preserves the session part for sticky |
+| 2025-11-28 | **`49645e8`** | **The central one** — creates `requestIdentityService.js`, replacing a closed binary addon (`runtimeAddon.emitSync('fmtClaudeReq')`) with open code |
+| 2025-12-09 → 12-19 | `f5d1c25`, `3b9c96d`, `638d2ff` | **Serial queue of user messages** — serialises requests whose last message is genuine human input (`isUserMessageRequest()` **excludes `tool_result`**), with a **delay between requests**. `638d2ff` brings the per-account toggle |
+| 2025-12-21 | `8ec8a59` | `interceptWarmup` — answers low-value requests locally. Literal detection in `warmupInterceptor.js:56`: text `=== 'Warmup'` or containing `Please write a 5-10 word title for the following conversation:` |
+| 2026-02-18 | `ce7df12` (issue #990, PR #991) | Recognises **403 + `permission_error`** as a permanent ban. Before, `_isOrganizationDisabledError` only looked at HTTP 400 and the generic 403 branch came first in the `else if` → a banned account went into an **infinite loop** of "unavailable for 1800 s → comes back → 403" |
+| 2026-03-18 | `4b34717` | Compatibility with the new JSON format of `metadata.user_id` in CC v2.1.78+ |
 
-**Todos os toggles anti-ban vêm desligados por padrão:** `useUnifiedUserAgent = false`,
+**All the anti-ban toggles ship off by default:** `useUnifiedUserAgent = false`,
 `useUnifiedClientId = false`, `interceptWarmup = false`, `maxConcurrency = 0`,
-`USER_MESSAGE_QUEUE_ENABLED = false`. **Só o pinning de Stainless é incondicional.**
+`USER_MESSAGE_QUEUE_ENABLED = false`. **Only Stainless pinning is unconditional.**
 
-**Não existe limite de concorrência por conta OAuth oficial no CRS.** O pedido é a issue **#459**
-(2025-09-20), **aberta e sem resposta**. `maxConcurrentTasks` existe apenas para contas Claude
-**Console** (`unifiedClaudeScheduler.js:897`). E o contador tem vazamento: **#744** — subagentes
-paralelos do Claude Code não liberam o slot, a conta trava em 5/5 e **sobrevive a restart** (fica no
-Redis); o workaround do relator foi limpar o Redis por cron.
+**There is no per-account concurrency limit for official OAuth accounts in CRS.** The request is issue **#459**
+(2025-09-20), **open and unanswered**. `maxConcurrentTasks` exists only for Claude
+**Console** accounts (`unifiedClaudeScheduler.js:897`). And the counter leaks: **#744** — parallel
+Claude Code subagents do not release the slot, the account locks at 5/5 and **survives a restart** (it stays in
+Redis); the reporter's workaround was to clear Redis by cron.
 
 ---
 
 <a id="3"></a>
-## 3. O ciclo de vida do token: como as contas morrem
+## 3. The token life cycle: how accounts die
 
-### 3.1 Os parâmetros reais do OAuth, confirmados por três implementações
+### 3.1 The real OAuth parameters, confirmed by three implementations
 
-| Parâmetro | Valor | Fonte |
+| Parameter | Value | Source |
 |---|---|---|
-| Endpoint de token | `https://platform.claude.com/v1/oauth/token` | claude-swap `oauth.py:18`; clauth `src/oauth.rs:25` |
+| Token endpoint | `https://platform.claude.com/v1/oauth/token` | claude-swap `oauth.py:18`; clauth `src/oauth.rs:25` |
 | Client ID | `9d1c250a-e61b-44d9-88ed-5944d1962f5e` | claude-swap `oauth.py:19`; clauth `src/oauth.rs:125` |
-| Corpo | **JSON**, não form-encoded: `{grant_type, refresh_token, client_id[, scope]}` | claude-swap; clauth `refresh_body` `:337` |
+| Body | **JSON**, not form-encoded: `{grant_type, refresh_token, client_id[, scope]}` | claude-swap; clauth `refresh_body` `:337` |
 | User-Agent (clauth) | `axios/1.15.2` + `Accept: application/json, text/plain, */*` | clauth `TOKEN_USER_AGENT` `:83` |
-| Escopos (clauth) | reordenados em **ordem canônica fixa** de 6 tokens, só para bater byte a byte com o cliente | clauth `CANONICAL_SCOPE_ORDER` `:96` |
-| Buffer de expiração | **5 min** — considera expirado antes | claude-swap `OAUTH_EXPIRY_BUFFER_MS = 5*60*1000` (`oauth.py:17`) |
+| Scopes (clauth) | reordered into a **fixed canonical order** of 6 tokens, only to match the client byte for byte | clauth `CANONICAL_SCOPE_ORDER` `:96` |
+| Expiry buffer | **5 min** — treats it as expired earlier | claude-swap `OAUTH_EXPIRY_BUFFER_MS = 5*60*1000` (`oauth.py:17`) |
 
-O clauth chegou a esses valores por captura de tráfego contra as versões **2.1.209 / 2.1.219**,
-referenciada em um `docs/wire-parity.md` que **não está no repositório público**.
+clauth arrived at these values by traffic capture against versions **2.1.209 / 2.1.219**,
+referenced in a `docs/wire-parity.md` that **is not in the public repository**.
 
-> **O refresh token rotaciona**, confirmado no código: claude-swap `oauth.py:135-138` (`if
+> **The refresh token rotates**, confirmed in the code: claude-swap `oauth.py:135-138` (`if
 > resp_data.get("refresh_token"): oauth["refreshToken"] = resp_data["refresh_token"]`), teamclaude
-> `oauth.js:86` (cai de volta para o antigo se o upstream não devolver um), CC-Router
+> `oauth.js:86` (falls back to the old one if the upstream does not return one), CC-Router
 > `token-refresher.ts:71` (*"CRITICAL: refresh_token ROTATES — save the new one immediately or lose
 > access permanently"*).
 
-**Bônus não explorado:** a resposta de refresh pode trazer `account`/`organization` — **fonte de
-identidade sem requisição extra** (claude-swap `_parse_token_account`, `oauth.py:163-188`; exige
-`account.uuid` string não-vazia, o resto normalizado para str-ou-None).
+**An unexplored bonus:** the refresh response may carry `account`/`organization` — **a source of
+identity with no extra request** (claude-swap `_parse_token_account`, `oauth.py:163-188`; requires
+`account.uuid` as a non-empty string, the rest normalised to str-or-None).
 
-### 3.2 Por que o caam desistiu de renovar — e por que isso não é evidência
+### 3.2 Why caam gave up on renewing — and why that is not evidence
 
 Commit **`1ca325c`**, *"caam-g8mv: Disable Claude token refresh (CLAUDE-006)"*, 2026-01-21. Doc:
-`docs/CLAUDE_AUTH_INVENTORY.md`, entrada **CLAUDE-006**, da auditoria "caam-nqjf".
+`docs/CLAUDE_AUTH_INVENTORY.md`, entry **CLAUDE-006**, from the "caam-nqjf" audit.
 
-**Nunca foi tentado de verdade.** O código removido carregava `TODO: Reverse engineer or find official
-docs`, e as duas constantes estão marcadas no próprio arquivo
+**It was never really tried.** The removed code carried `TODO: Reverse engineer or find official
+docs`, and the two constants are marked in the file itself
 (`internal/refresh/claude.go:26-31`):
 
 ```go
@@ -331,369 +331,369 @@ ClaudeTokenURL = "https://api.anthropic.com/oauth/token"  // SPECULATIVE - do no
 ClaudeClientID = "claude-code-cli"                        // SPECULATIVE - do not use
 ```
 
-Grant era **form-encoded** (`url.Values` + `application/x-www-form-urlencoded`).
+The grant was **form-encoded** (`url.Values` + `application/x-www-form-urlencoded`).
 
-**Ambas estão erradas** — host errado e client ID errado, e o corpo errado. O clauth renova em produção
-com os valores da §3.1.
+**Both are wrong** — wrong host and wrong client ID, and the wrong body. clauth renews in production
+with the values from §3.1.
 
-Razão declarada (`internal/refresh/refresh.go:99-113`): endpoint indocumentado, o Claude Code faz
-refresh internamente, e refresh externo *"may cause auth corruption or undefined behavior"*. Ficou o
-sentinela `ClaudeRefreshDisabled = true`. Virou política na issue #53 (commit `65f1e17`): o caam não
-dirige a autenticação do Claude Code.
+Stated reason (`internal/refresh/refresh.go:99-113`): an undocumented endpoint, Claude Code refreshes
+internally, and an external refresh *"may cause auth corruption or undefined behavior"*. What remained was the
+sentinel `ClaudeRefreshDisabled = true`. It became policy in issue #53 (commit `65f1e17`): caam does not
+drive Claude Code's authentication.
 
-Contexto da mesma auditoria: **CLAUDE-002** removido porque *"Claude tokens are OPAQUE, not JWTs"*;
-**CLAUDE-001** porque `email`/`accountId` sumiram do bloco `claudeAiOauth`.
+Context from the same audit: **CLAUDE-002** removed because *"Claude tokens are OPAQUE, not JWTs"*;
+**CLAUDE-001** because `email`/`accountId` disappeared from the `claudeAiOauth` block.
 
-### 3.3 O caso clauth #52 — o mais importante de todos os seis relatórios
+### 3.3 The clauth #52 case — the most important of all six reports
 
-**Três contas morreram em série em dois dias.** Issue #52, fechada pelo PR #53.
+**Three accounts died one after another in two days.** Issue #52, closed by PR #53.
 
-**Mecanismo diagnosticado:**
+**Diagnosed mechanism:**
 
-> Uma **sessão longa do Claude Code segura a cadeia de tokens da conta em memória** e só relê o store
-> nos limites de token (~8 h). Depois de um switch, ela continua rotacionando a cadeia da conta
-> **antiga** por até um ciclo inteiro, escrevendo no slot vivo, enquanto o refresher do clauth rotaciona
-> as cópias armazenadas. **Dois escritores, uma cadeia de uso único: quem refrescar em segundo mata para
-> os dois.**
+> A **long Claude Code session holds the account's token chain in memory** and only re-reads the store
+> at token boundaries (~8 h). After a switch, it keeps rotating the chain of the **old**
+> account for up to a whole cycle, writing to the live slot, while clauth's refresher rotates
+> the stored copies. **Two writers, one single-use chain: whoever refreshes second kills it for
+> both.**
 
-**Solução adotada — dividir a credencial:**
+**Solution adopted — split the credential:**
 
 ```
-claude setup-token  →  token estático de ~1 ano, SEM refresh token
-                    →  é ESTE que os switches instalam no slot vivo
-                    →  as sessões rodam em algo que NÃO PODE rotacionar
+claude setup-token  →  static token of ~1 year, WITHOUT a refresh token
+                    →  THIS is what the switches install in the live slot
+                    →  the sessions run on something that CANNOT rotate
 
-o par OAuth rotativo →  fica privado do clauth, só para polling de uso
-                     →  escritor único restaurado
+the rotating OAuth pair →  stays private to clauth, only for usage polling
+                        →  single writer restored
 ```
 
-**Detalhe crítico, verificado ao vivo:** o `setup-token` **não substitui o par OAuth** — carrega apenas
-`user:inference` e `user:sessions:claude_code`, então **`/api/oauth/usage` responde 403** para ele.
+**Critical detail, verified live:** `setup-token` **does not replace the OAuth pair** — it carries only
+`user:inference` and `user:sessions:claude_code`, so **`/api/oauth/usage` answers 403** for it.
 
-> Isso encaixa com o achado da §5.6: uma requisição mínima a `/v1/messages` devolve os headers de rate
-> limit mesmo assim. Token de 1 ano nas máquinas + quota por requisição mínima é um par coerente.
+> This fits with the finding in §5.6: a minimal request to `/v1/messages` returns the rate
+> limit headers anyway. A 1-year token on the machines + quota via a minimal request is a coherent pair.
 
-### 3.4 O caso caam #19 — o guard não basta
+### 3.4 The caam #19 case — the guard is not enough
 
-Já registrávamos que a issue #19 mostrava uma conta Codex revogada permanentemente. **O follow-up é
-novo, e é a lição:**
+We already recorded that issue #19 showed a Codex account permanently revoked. **The follow-up is
+new, and it is the lesson:**
 
-> O relator **re-quebrou uma conta com o fix já aplicado.** O guard só inspeciona o único arquivo vivo
-> que o caam vai sobrescrever; **não enxerga outros processos segurando cópias divergentes da mesma
-> família de token.**
+> The reporter **broke an account again with the fix already applied.** The guard only inspects the single live file
+> that caam is going to overwrite; **it does not see other processes holding divergent copies of the same
+> token family.**
 
-Invariante que sai daí:
+The invariant that comes out of it:
 
-> **Uma cadeia rotativa precisa de exatamente um portador em processo.**
-> Cópias de um login são o perigo; logins distintos não são.
+> **A rotating chain needs exactly one in-process holder.**
+> Copies of one login are the danger; distinct logins are not.
 
-### 3.5 A objeção arquitetural: caam #66, aberta
+### 3.5 The architectural objection: caam #66, open
 
-Conclusão do autor, e é uma objeção direta a um coordenador central:
+The author's conclusion, and it is a direct objection to a central coordinator:
 
-> Convergência por **mtime/expiry é insegura** para OAuth rotativo usado em duas máquinas.
+> Convergence by **mtime/expiry is unsafe** for rotating OAuth used on two machines.
 
-Propõe três modos, escolhidos **pelo método de autenticação, não pelo nome do provedor**:
+It proposes three modes, chosen **by authentication method, not by provider name**:
 
-| Modo | O que faz |
+| Mode | What it does |
 |---|---|
-| `replicate` | sincroniza tudo — só para credencial que não rotaciona |
-| `host-local` | sincroniza **metadados, nunca o payload** — **default proposto para OAuth rotativo** |
-| `handoff` | transferência exclusiva em **duas fases**, com lease e rollback |
+| `replicate` | syncs everything — only for a credential that does not rotate |
+| `host-local` | syncs **metadata, never the payload** — **proposed default for rotating OAuth** |
+| `handoff` | exclusive transfer in **two phases**, with a lease and rollback |
 
-E **rejeita explicitamente um coordenador central de refresh**, com o argumento de que *o Claude Code é
-dono do ciclo de vida do próprio refresh, e serializar isso significaria arrendar o processo inteiro*.
+And it **explicitly rejects a central refresh coordinator**, on the argument that *Claude Code
+owns its own refresh life cycle, and serialising that would mean leasing the entire process*.
 
-**Ler antes de fechar o desenho do servidor.**
+**Read before closing the server design.**
 
-### 3.6 Processo longo cacheia credencial em memória — três instâncias independentes
+### 3.6 A long-running process caches the credential in memory — three independent instances
 
-| Caso | O que acontece |
+| Case | What happens |
 |---|---|
-| `codex app-server` (caam #21) | troca correta em disco é **no-op silencioso por dias** |
-| supervisor do Agent View do Claude Code (caam #49) | daemon fora de qualquer HOME de perfil, vaza requisições para a conta errada. Fix injeta `CLAUDE_CODE_DISABLE_AGENT_VIEW=1` |
-| sessão longa do CC (clauth #52) | relê só nos limites de token (~8 h) |
+| `codex app-server` (caam #21) | a correct swap on disk is a **silent no-op for days** |
+| Claude Code's Agent View supervisor (caam #49) | a daemon outside any profile HOME, leaks requests to the wrong account. The fix injects `CLAUDE_CODE_DISABLE_AGENT_VIEW=1` |
+| a long CC session (clauth #52) | re-reads only at token boundaries (~8 h) |
 
-> **O agente local não pode assumir que escrever o arquivo é o mesmo que trocar a conta.**
+> **The local agent cannot assume that writing the file is the same as swapping the account.**
 
-### 3.7 Como uma conta morta se apresenta — e por que 403 não conta
+### 3.7 How a dead account presents itself — and why 403 does not count
 
-**clauth PR #25:** uma conta morta **muitas vezes devolve 429, não 401**. Um poller que trata todo 429
-como "endpoint ocupado, sirvo o cache" **esconde um login morto para sempre**. Um 429 sobre um token já
-vencido no relógio passa a perseguir o refresh; revogação confirmada põe a conta em quarentena
-`auth_broken` — porque **instalar um token morto desloga toda sessão `claude` em execução**.
+**clauth PR #25:** a dead account **often returns 429, not 401**. A poller that treats every 429
+as "endpoint busy, I serve the cache" **hides a dead login forever**. A 429 on a token already
+expired by the clock now chases the refresh; a confirmed revocation puts the account in the `auth_broken`
+quarantine — because **installing a dead token logs out every running `claude` session**.
 
-**clauth #47 (aberta)** propõe sonda tri-estado:
+**clauth #47 (open)** proposes a tri-state probe:
 
-- **Só 401 significa token morto.**
-- **403 fica indeterminado** — WAF e checagem geográfica respondem 403 para tokens vivos.
-- **Falha de sonda nunca é memoizada.**
-- Se o refresh de confirmação der certo, **o par novo tem de ser gravado de volta na hora** (a sonda
-  consumiu o refresh de uso único), via **update cirúrgico de JSON preservando chaves estranhas como
+- **Only 401 means a dead token.**
+- **403 stays indeterminate** — WAF and the geographic check answer 403 for live tokens.
+- **A probe failure is never memoised.**
+- If the confirmation refresh succeeds, **the new pair has to be written back immediately** (the probe
+  consumed the single-use refresh), via a **surgical JSON update preserving foreign keys such as
   `mcpOAuth`**.
 
-A mesma issue documenta um **deadlock em máquina headless**: enquanto o link vivo classifica
-`Diverged`, a escrita de rotação é (corretamente) recusada **e** todo auto-switch adia para uma TUI que
-ninguém vai abrir. Se o login vivo morre, a máquina trava.
+The same issue documents a **deadlock on a headless machine**: while the live link classifies as
+`Diverged`, the rotation write is (correctly) refused **and** every auto-switch defers to a TUI that
+nobody is going to open. If the live login dies, the machine gets stuck.
 
-### 3.8 Classificação de `invalid_grant` — a regra estreita do claude-swap
+### 3.8 Classifying `invalid_grant` — claude-swap's narrow rule
 
-`oauth.py:144-158`. Permanente **só se** `code ∈ {400, 401, 403}` **E** o corpo contém `invalid_grant`
-ou `invalid_client`. Qualquer ambiguidade fica **transiente**.
+`oauth.py:144-158`. Permanent **only if** `code ∈ {400, 401, 403}` **AND** the body contains `invalid_grant`
+or `invalid_client`. Any ambiguity stays **transient**.
 
 > *"A misclassified transient costs one retry, a misclassified permanent would wrongly quarantine a
 > live token."*
 
-O better-ccflare faz o equivalente com regex, mas com duas defesas contra falso positivo que valem
-copiar (`bcf/packages/proxy/src/handlers/token-manager.ts:130-210`):
+better-ccflare does the equivalent with a regex, but with two defences against false positives worth
+copying (`bcf/packages/proxy/src/handlers/token-manager.ts:130-210`):
 
 ```
 DEFINITIVE_AUTH_FAILURE_RE = /invalid_grant|invalid_refresh_token|refresh_token_reused/i
 ```
 
-aplicada **apenas ao segmento do código de erro OAuth**, nunca à mensagem inteira, mais:
+applied **only to the OAuth error-code segment**, never to the whole message, plus:
 
-- `stripAccountFraming()` — uma conta chamada `test_invalid_grant` derrubaria a si mesma em qualquer falha
-- `extractCodeSegment()` — um `error_description` não conforme não pode fabricar match
+- `stripAccountFraming()` — an account named `test_invalid_grant` would take itself down on any failure
+- `extractCodeSegment()` — a non-conforming `error_description` cannot fabricate a match
 
-### 3.9 A regra de saúde correta — caam #22
+### 3.9 The correct health rule — caam #22
 
-| Estado | Diagnóstico |
+| State | Diagnosis |
 |---|---|
-| timestamp expirado **+ refresh token não vazio** | **saudável / renovável** |
-| timestamp expirado **sem** refresh token | **crítico** |
+| expired timestamp **+ non-empty refresh token** | **healthy / renewable** |
+| expired timestamp **without** a refresh token | **critical** |
 
-O caam forçava crítico só por `TokenExpiresAt` no passado (`internal/health/status.go`) e emitia aviso
-de re-login sem checar `HasRefreshToken` (`internal/warnings/warnings.go`).
+caam forced critical solely on a `TokenExpiresAt` in the past (`internal/health/status.go`) and issued a re-login
+warning without checking `HasRefreshToken` (`internal/warnings/warnings.go`).
 
-### 3.10 O 429 "sem janela" — better-ccflare #301
+### 3.10 The "windowless" 429 — better-ccflare #301
 
-Instrumentado por um usuário, com medições. **É um 429 escopado à requisição, não à conta.**
+Instrumented by a user, with measurements. **It is a 429 scoped to the request, not to the account.**
 
-| Observação | |
+| Observation | |
 |---|---|
-| Headers | **apenas** `x-robots-tag: none` e `x-should-retry: true`. **Zero** `anthropic-ratelimit-*`, sem `retry-after` |
-| A mesma conta | serviu **HTTP 200 dois segundos antes e 38 segundos depois**, mesmo modelo |
-| Retry | 3 tentativas em 11,2 s → **3 respostas 429 byte-idênticas**. Nunca uma passou |
-| Trocar de conta | **não ajuda** — 85 linhas com `failover_attempts=1`; a conta seguinte rejeita **a mesma requisição** |
-| Quem é rejeitado | as requisições **sem atribuição de projeto**, chegando segundos depois do ping `/api/hello` de startup do cliente — **requisições de inicialização de sessão**. Turnos normais passam |
-| Armadilha | `x-should-retry: true` **não** serve como discriminador — uma janela de 5 h genuinamente esgotada também manda isso |
+| Headers | **only** `x-robots-tag: none` and `x-should-retry: true`. **Zero** `anthropic-ratelimit-*`, no `retry-after` |
+| The same account | served **HTTP 200 two seconds before and 38 seconds after**, same model |
+| Retry | 3 attempts in 11.2 s → **3 byte-identical 429 responses**. Not one ever passed |
+| Swapping accounts | **does not help** — 85 lines with `failover_attempts=1`; the next account rejects **the same request** |
+| Who is rejected | the requests **without project attribution**, arriving seconds after the client's startup `/api/hello` ping — **session initialisation requests**. Normal turns go through |
+| Trap | `x-should-retry: true` does **not** work as a discriminator — a genuinely exhausted 5 h window also sends it |
 
-**Tem cara de sinal anti-proxy no handshake de sessão.** O dano real não era a requisição falha (o
-cliente aguenta) — era cada tentativa **bancar uma conta até o pool esvaziar**, até o tráfego normal
-bater em `All accounts are temporarily unavailable`. Correção (PR #375, commits `aef70165`/`99d7ad33`):
-parar de aplicar cooldown nesse caso (`windowless_429`).
+**It looks like an anti-proxy signal in the session handshake.** The real damage was not the failed request (the
+client copes) — it was each attempt **benching an account until the pool emptied**, until normal traffic
+hit `All accounts are temporarily unavailable`. Fix (PR #375, commits `aef70165`/`99d7ad33`):
+stop applying a cooldown in this case (`windowless_429`).
 
-### 3.11 O 529 é um terceiro caso, e ninguém trata
+### 3.11 The 529 is a third case, and nobody handles it
 
-**teamclaude #156** (aberta 2026-08-04, **zero comentários**): um **529 Overloaded** é superficializado
-ao cliente em vez de disparar failover. O pedido é explícito:
+**teamclaude #156** (opened 2026-08-04, **zero comments**): a **529 Overloaded** is surfaced
+to the client instead of triggering failover. The request is explicit:
 
-- marcar falha transiente **em nível de conta**
-- backoff exponencial **limitado**
-- rotacionar para a próxima disponível
-- limitar retries internos
-- **manter o estado transiente observável e separado do estado de quota**
+- mark a transient failure **at account level**
+- **bounded** exponential backoff
+- rotate to the next available one
+- limit internal retries
+- **keep the transient state observable and separate from the quota state**
 
-Cita um fork (`jung-wan-kim/teamclaude`) que já implementa, e o PR #21 fechado sem merge.
+It cites a fork (`jung-wan-kim/teamclaude`) that already implements it, and PR #21 closed without a merge.
 
-### 3.12 A regra dos dois 429, repetida em três projetos
+### 3.12 The rule of the two 429s, repeated in three projects
 
-Do mantenedor do teamclaude, dita literalmente ao autor do tcr (issue #111, 2026-07-27):
+From the teamclaude maintainer, said literally to the author of tcr (issue #111, 2026-07-27):
 
 > *"**The two kinds of 429 need opposite responses**, and getting that wrong burns through every account
 > on what was only a momentary throttle."*
 
-| Tipo | Escopo | Reação |
+| Kind | Scope | Reaction |
 |---|---|---|
-| **Rejeição de quota** (`unified-…-status: rejected`) | inequivocamente **por conta** | **rotacionar** |
-| **429 de rate limit transiente** (balde RPM/ITPM/OTPM) | **duvidoso** — ver §3.13 | **nunca rotacionar**: absorver e retentar na mesma conta |
+| **Quota rejection** (`unified-…-status: rejected`) | unequivocally **per account** | **rotate** |
+| **Transient rate-limit 429** (RPM/ITPM/OTPM bucket) | **doubtful** — see §3.13 | **never rotate**: absorb and retry on the same account |
 
-Implementação: `pauseAccount(index, retryAfterSeconds)` seta `pausedUntil` **sem** setar
-`status='throttled'`, então `_isAvailable()` segue verdadeiro e a seleção **nunca sai da conta**.
+Implementation: `pauseAccount(index, retryAfterSeconds)` sets `pausedUntil` **without** setting
+`status='throttled'`, so `_isAvailable()` stays true and the selection **never leaves the account**.
 
-O fork `pondzikk/teamclaude` tem o outro lado, em commit de 2026-07-20: *"don't bench a healthy account
+The fork `pondzikk/teamclaude` has the other side, in a commit of 2026-07-20: *"don't bench a healthy account
 on a low-utilization 'rejected' 429"*.
 
-### 3.13 Por conta ou por IP? A pergunta segue aberta
+### 3.13 Per account or per IP? The question remains open
 
-**Ninguém rodou o teste decisivo.** Verificado via `gh api repos/KarpelesLab/teamclaude/issues/137/timeline`:
-após o corpo há exatamente **dois eventos** — o comentário do mantenedor em **2026-07-27** e uma
-cross-reference em 2026-08-04 (issue #156, que só cita #137 para delimitar escopo). **Total de
-comentários: 1. Reações: 0.** Nenhum PR referencia #137 ou `failoverOnRateLimit`. A issue segue
-**aberta**, com 11 dias de silêncio até 2026-08-07.
+**Nobody has run the decisive test.** Verified via `gh api repos/KarpelesLab/teamclaude/issues/137/timeline`:
+after the body there are exactly **two events** — the maintainer's comment on **2026-07-27** and a
+cross-reference on 2026-08-04 (issue #156, which only cites #137 to delimit scope). **Total
+comments: 1. Reactions: 0.** No PR references #137 or `failoverOnRateLimit`. The issue remains
+**open**, with 11 days of silence as of 2026-08-07.
 
-O relator (`@lawrns`) nunca voltou; roda o patch como transform de fonte ESM via `module.register()` e
-ofereceu PR. O mantenedor aceitaria, com `failoverOnRateLimit` **desligado por padrão**.
+The reporter (`@lawrns`) never came back; runs the patch as an ESM source transform via `module.register()` and
+offered a PR. The maintainer would accept it, with `failoverOnRateLimit` **off by default**.
 
-**Correção de atribuição:** a teoria do escopo por IP **não está na issue #84**. A #84 (`@roderik`,
-fechada 2026-07-08) tem três frases — 30 agentes a todo vapor, uma conta acabou, todos foram jogados na
-próxima ao mesmo tempo, throttle, cascata; resposta: *"I'll see to add a storm detection / ramp up."*
-**O argumento de escopo por IP vive no corpo do PR #90 e em `docs/proxy-modes.md`.** O que a #84
-sustenta é o argumento de **cache**: *"Rotating just moves the same burst to the next account
+**Attribution correction:** the per-IP scope theory **is not in issue #84**. #84 (`@roderik`,
+closed 2026-07-08) has three sentences — 30 agents at full throttle, one account ran out, they were all thrown onto
+the next one at the same time, throttle, cascade; answer: *"I'll see to add a storm detection / ramp up."*
+**The per-IP scope argument lives in the body of PR #90 and in `docs/proxy-modes.md`.** What #84
+supports is the **cache** argument: *"Rotating just moves the same burst to the next account
 (thundering herd, #84) and throws away the first account's KV cache."*
 
-**Contradição documental interna:** `docs/proxy-modes.md:82` afirma escopo por IP **como fato** —
+**Internal documentation contradiction:** `docs/proxy-modes.md:82` states per-IP scope **as fact** —
 *"Some transient 429s key on the proxy's outbound IP, not the account, so rotating accounts doesn't
-help"* — e `:91` (modo sx.org) reforça: *"on a 429 (**which is IP-based**), immediately retry that
-request through sx.org's fresh egress IP."* Enquanto isso o mantenedor, em #137, diz que *"no longer
+help"* — and `:91` (sx.org mode) reinforces it: *"on a 429 (**which is IP-based**), immediately retry that
+request through sx.org's fresh egress IP."* Meanwhile the maintainer, in #137, says to *"no longer
 treat it as settled — it was last confirmed here in June"*.
 
-**O curl do teste ainda funciona.** A forma de path `/tc-acct/` está deprecada em favor de `TC_ACCT`
-(`docs/routing.md`), mas continua implementada para chamadas diretas ao proxy.
+**The test curl still works.** The `/tc-acct/` path form is deprecated in favour of `TC_ACCT`
+(`docs/routing.md`), but it remains implemented for direct calls to the proxy.
 
 ---
 
 <a id="4"></a>
-## 4. Coalescência de renovação: quatro implementações, um padrão
+## 4. Renewal coalescing: four implementations, one pattern
 
-### 4.1 O que `singleflight` sozinho não resolve
+### 4.1 What `singleflight` alone does not solve
 
 **teamclaude** — `src/account-manager.js:1157-1215` (`ensureTokenFresh`) + `src/oauth.js:37-102`
-(`refreshAccessToken`). Três camadas:
+(`refreshAccessToken`). Three layers:
 
-**A · Portões, antes de qualquer trava**
-- `:1164` — sai se conta inexistente, `type !== 'oauth'`, ou sem `refreshToken`
-- `:1166` — se `!force && !isTokenExpiringSoon(expiresAt)` → sai. Limiar de **5 min** (`oauth.js:118-121`)
-- `:1178-1181` — **piso de refresh forçado**: `force && Date.now() - account._lastRefreshAt < FORCED_REFRESH_FLOOR_MS` (**10 000 ms**, `:13`) → retorna sem renovar
+**A · Gates, before any lock**
+- `:1164` — exits if the account does not exist, `type !== 'oauth'`, or there is no `refreshToken`
+- `:1166` — if `!force && !isTokenExpiringSoon(expiresAt)` → exits. Threshold of **5 min** (`oauth.js:118-121`)
+- `:1178-1181` — **forced-refresh floor**: `force && Date.now() - account._lastRefreshAt < FORCED_REFRESH_FLOOR_MS` (**10 000 ms**, `:13`) → returns without renewing
 
-**B · Coalescência**
+**B · Coalescing**
 - `:1184` — `if (account._refreshPromise) return account._refreshPromise;`
-- `:1186` — o líder atribui `account._refreshPromise = (async () => {...})()` **sincronamente**; o loop de eventos single-thread do Node torna o check-then-set atômico. **Um port em Go não pode copiar isso** — precisa de mutex ou `singleflight.Group`
-- `:1210` (`finally`) — `_refreshPromise = null` **incondicionalmente**, sucesso ou falha
+- `:1186` — the leader assigns `account._refreshPromise = (async () => {...})()` **synchronously**; Node's single-threaded event loop makes the check-then-set atomic. **A Go port cannot copy this** — it needs a mutex or a `singleflight.Group`
+- `:1210` (`finally`) — `_refreshPromise = null` **unconditionally**, success or failure
 
-**C · Aplicação do resultado**
-- Sucesso `:1190-1195` — grava `credential`, `refreshToken`, `expiresAt`, **depois** `_lastRefreshAt = Date.now()` (arma o piso), depois `_onTokenRefresh(idx, tokens)` → persistência
-- Falha `:1196-1208` — `err.status ∈ {400,401,403}` → `status = 'error'` (fora da rotação até re-login). Qualquer outra (rede, 5xx após retries, timeout) → **mantém o token atual, status intocado**, retenta na próxima requisição. **Nenhum backoff no caminho transiente** — lacuna
+**C · Applying the result**
+- Success `:1190-1195` — writes `credential`, `refreshToken`, `expiresAt`, **then** `_lastRefreshAt = Date.now()` (arms the floor), then `_onTokenRefresh(idx, tokens)` → persistence
+- Failure `:1196-1208` — `err.status ∈ {400,401,403}` → `status = 'error'` (out of rotation until re-login). Any other (network, 5xx after retries, timeout) → **keeps the current token, status untouched**, retries on the next request. **No backoff on the transient path** — a gap
 
-**Retry, dentro de `refreshAccessToken`:**
-- `maxRetries = 2` (até 3 tentativas), `baseDelayMs = 500`, atrasos 0 / 500 / 1000 ms. Exponencial, **sem jitter**
-- Timeout por tentativa: `AbortSignal.timeout(TEAMCLAUDE_REFRESH_TIMEOUT_MS || 30_000)`. Comentário `oauth.js:40-43`: como os chamadores coalescem num único `_refreshPromise`, **um refresh travado trava todas as requisições daquela conta até reiniciar**
-- Retenta **só** em 5xx (`:69`) e erros de rede (`:90-97`: `TimeoutError`, `AbortError`, `fetch failed`, `ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`, `UND_ERR_CONNECT_TIMEOUT`). **4xx nunca é retentado**
-- **Cada retry re-POSTa o MESMO refresh token.** Só é seguro porque 5xx/rede provavelmente não o consumiram. **Sem chave de idempotência**
+**Retry, inside `refreshAccessToken`:**
+- `maxRetries = 2` (up to 3 attempts), `baseDelayMs = 500`, delays 0 / 500 / 1000 ms. Exponential, **no jitter**
+- Per-attempt timeout: `AbortSignal.timeout(TEAMCLAUDE_REFRESH_TIMEOUT_MS || 30_000)`. Comment `oauth.js:40-43`: since callers coalesce on a single `_refreshPromise`, **a stuck refresh stalls every request for that account until restart**
+- Retries **only** on 5xx (`:69`) and network errors (`:90-97`: `TimeoutError`, `AbortError`, `fetch failed`, `ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`, `UND_ERR_CONNECT_TIMEOUT`). **4xx is never retried**
+- **Each retry re-POSTs the SAME refresh token.** It is only safe because 5xx/network probably did not consume it. **No idempotency key**
 
-**A lacuna, declarada no corpo do PR #139** (merged 2026-07-27):
+**The gap, stated in the body of PR #139** (merged 2026-07-27):
 
-> `if (account._refreshPromise)` só funde renovações que **se sobrepõem no tempo**. Quando o token vira,
-> os 401 das requisições em voo chegam **escalonados**; o 401 de B chega depois de A ter terminado e
-> limpado `_refreshPromise` → B não vê promessa, força a própria renovação, **rotaciona a família de
-> novo**. N 401 obsoletos → **N rotações**.
+> `if (account._refreshPromise)` only merges renewals that **overlap in time**. When the token turns over,
+> the 401s of in-flight requests arrive **staggered**; B's 401 arrives after A has finished and
+> cleared `_refreshPromise` → B sees no promise, forces its own renewal, **rotates the family
+> again**. N stale 401s → **N rotations**.
 
-**O piso de 10 s é um remendo temporal sobre esse buraco, não um conserto da coalescência.**
+**The 10 s floor is a temporal patch over that hole, not a fix to the coalescing.**
 
-### 4.2 A persistência precisa da própria serialização
+### 4.2 Persistence needs its own serialisation
 
-**teamclaude PR #96** (merged 2026-07-09), `src/config.js:120-146`. `atomicConfigUpdate` é um
-read-modify-write de `~/.config/teamclaude.json`. Antes do PR **nada o serializava**:
+**teamclaude PR #96** (merged 2026-07-09), `src/config.js:120-146`. `atomicConfigUpdate` is a
+read-modify-write of `~/.config/teamclaude.json`. Before the PR **nothing serialised it**:
 
-> quando várias contas renovavam juntas, cada uma lia o mesmo arquivo e salvava por vez → **só o último
-> gravador persistia seu refresh token rotacionado**; as demais ficavam com tokens já rotacionados e
-> falhavam com `invalid_grant` no restart.
+> when several accounts renewed together, each one read the same file and saved in turn → **only the last
+> writer persisted its rotated refresh token**; the others were left with already-rotated tokens and
+> failed with `invalid_grant` on restart.
 
-Correção: cadeia de promessas em nível de módulo (`configUpdateChain`). **Detalhe a copiar:**
-`configUpdateChain.then(run, run)` — falha **não bloqueia a fila**.
+Fix: a module-level promise chain (`configUpdateChain`). **A detail to copy:**
+`configUpdateChain.then(run, run)` — a failure **does not block the queue**.
 
-> **Singleflight no refresh não basta; a escrita de persistência precisa da própria serialização.**
+> **Singleflight on the refresh is not enough; the persistence write needs its own serialisation.**
 
-### 4.3 O padrão correto — tcr `src/manager/refresh.rs`
+### 4.3 The correct pattern — tcr `src/manager/refresh.rs`
 
-- `Arc<tokio::sync::Mutex<()>>` **por conta** em `Manager.refresh_locks` (`mod.rs:386`)
-- `refresh_plan(idx, force, now)` (`refresh.rs:132-163`) decide **antes** da trava e devolve
-  `(refresh_token, access_before)` — **um snapshot do access token que pretende substituir**
-- Após adquirir a trava (`:36`), **re-checa**:
+- `Arc<tokio::sync::Mutex<()>>` **per account** in `Manager.refresh_locks` (`mod.rs:386`)
+- `refresh_plan(idx, force, now)` (`refresh.rs:132-163`) decides **before** the lock and returns
+  `(refresh_token, access_before)` — **a snapshot of the access token it intends to replace**
+- After acquiring the lock (`:36`), it **re-checks**:
   ```rust
   if self.access_token(idx) != Some(access_before) { return false; }   // :43-45
   ```
-  É o **compare-and-swap** que falta no teamclaude: um seguidor enfileirado atrás do líder vê um token
-  *diferente* e **pula a chamada upstream inteira** — logo nunca re-POSTa o refresh token já
-  rotacionado. **Fecha o buraco dos 401 escalonados estruturalmente, não por timer.**
-  (O tcr chama isso de "bug #10" na numeração interna de `DESIGN.md`; o repo tem zero issues.)
-- **Guarda para o caso que o CAS não pega:** uma falha **transiente** do líder deixa o access token
-  *inalterado*, então o CAS passa. Por isso o líder carimba
-  `refresh_retry_after_ms = now + REFRESH_RETRY_COOLDOWN_MS` (**2000 ms**, `mod.rs:88`) **ainda
-  segurando a trava**, e os seguidores o checam **depois** do CAS (`:51-58`). Auto-expira
-- Um **sucesso forçado re-arma** o mesmo cooldown (`cooldown_after = force.then(Self::cooldown_deadline)`,
-  `:82`), colapsando uma manada de force-refreshes por 401 a uma rotação. **Dobrado na mesma escrita
-  atômica** da instalação do token (`apply_refresh`, `:178-194`), para que limpar-vs-rearmar não possa
-  ser sobrescrito por um deslize de ordenação
-- `refresh_plan:159` deixa `force && is_expired` **sobrepor** o cooldown — um token morto na mão nunca
-  fica preso sem poder renovar
-- Rejeição de auth (400/401/403) → `status = Error` **mais `grow_error_backoff`** (`:201-214`): primeira
-  rejeição arma `ERROR_REPROBE_BASE_MS = 60 s`, cada seguinte **dobra até `ERROR_REPROBE_CAP_MS = 30 min`**.
-  Falha transiente deliberadamente **não** faz backoff (não prova nada)
-- **`ensure_fresh_force` retorna `bool`** — `true` só se um token novo foi realmente aplicado. `false`
-  (coalescido / suprimido por cooldown / falhou) diz ao braço de 401 do proxy para **rotacionar de conta
-  em vez de retentar um token morto** (`proxy.rs:1084`, `:3683`). O equivalente do teamclaude não
-  retorna nada, e o caminho de 401 retenta às cegas
-- `oauth.rs:236-249` — **refresher offline** que nunca contata o endpoint, usado por `tcr status`,
-  porque um segundo processo renovando **rotacionaria e portanto revogaria** a cópia do servidor em
-  execução. **Relevante direto: apenas UM processo pode segurar o refresh token**
+  It is the **compare-and-swap** that teamclaude lacks: a follower queued behind the leader sees a
+  *different* token and **skips the whole upstream call** — so it never re-POSTs the already-rotated
+  refresh token. **It closes the staggered-401s hole structurally, not by a timer.**
+  (tcr calls this "bug #10" in `DESIGN.md`'s internal numbering; the repo has zero issues.)
+- **A guard for the case the CAS does not catch:** a **transient** failure of the leader leaves the access token
+  *unchanged*, so the CAS passes. That is why the leader stamps
+  `refresh_retry_after_ms = now + REFRESH_RETRY_COOLDOWN_MS` (**2000 ms**, `mod.rs:88`) **while still
+  holding the lock**, and the followers check it **after** the CAS (`:51-58`). It self-expires
+- A **forced success re-arms** the same cooldown (`cooldown_after = force.then(Self::cooldown_deadline)`,
+  `:82`), collapsing a herd of force-refreshes on 401 into one rotation. **Folded into the same atomic
+  write** as the token installation (`apply_refresh`, `:178-194`), so that clear-vs-rearm cannot
+  be overwritten by an ordering slip
+- `refresh_plan:159` lets `force && is_expired` **override** the cooldown — a dead token in hand is never
+  stuck unable to renew
+- Auth rejection (400/401/403) → `status = Error` **plus `grow_error_backoff`** (`:201-214`): the first
+  rejection arms `ERROR_REPROBE_BASE_MS = 60 s`, each following one **doubles up to `ERROR_REPROBE_CAP_MS = 30 min`**.
+  A transient failure deliberately does **not** back off (it proves nothing)
+- **`ensure_fresh_force` returns a `bool`** — `true` only if a new token was really applied. `false`
+  (coalesced / suppressed by cooldown / failed) tells the proxy's 401 arm to **rotate account
+  instead of retrying a dead token** (`proxy.rs:1084`, `:3683`). teamclaude's equivalent returns
+  nothing, and the 401 path retries blindly
+- `oauth.rs:236-249` — an **offline refresher** that never contacts the endpoint, used by `tcr status`,
+  because a second process renewing **would rotate and therefore revoke** the running server's
+  copy. **Directly relevant: only ONE process can hold the refresh token**
 
-### 4.4 As outras duas implementações
+### 4.4 The other two implementations
 
 **better-ccflare** — `refreshAccessTokenSafe`
-(`bcf/packages/proxy/src/handlers/token-manager.ts:~310-415`) usa
-`ctx.refreshInFlight: Map<accountId, Promise<string>>` (`proxy-types.ts:15`, instanciado em
-`apps/server/src/server.ts:1106`). Constantes: `TOKEN_SAFETY_WINDOW_MS = 30 min`,
+(`bcf/packages/proxy/src/handlers/token-manager.ts:~310-415`) uses
+`ctx.refreshInFlight: Map<accountId, Promise<string>>` (`proxy-types.ts:15`, instantiated in
+`apps/server/src/server.ts:1106`). Constants: `TOKEN_SAFETY_WINDOW_MS = 30 min`,
 `TOKEN_REFRESH_BACKOFF_MS = 60 s`, `MAX_BACKOFF_RETRIES = 10`.
 
-**Agravante próprio:** a escrita no banco é **assíncrona** (`ctx.asyncWriter.enqueue(...)`, `~330`) e as
-contas são relidas do banco **por requisição** (`account-selector.ts:191`, `getAllAccounts()`):
+**Its own aggravating factor:** the database write is **asynchronous** (`ctx.asyncWriter.enqueue(...)`, `~330`) and
+accounts are re-read from the database **per request** (`account-selector.ts:191`, `getAllAccounts()`):
 
 ```
-1. Req A renova → Anthropic rotaciona (providers/anthropic/oauth.ts:162)
-                → .finally() apaga a entrada do Map
-                → escrita no banco fica ENFILEIRADA
-2. Req B chega ms depois, lê as contas do banco — ainda com o refresh token VELHO
-3. Req B dispara segunda rotação com token invalidado → invalid_grant / refresh_token_reused
-4. setRequiresReauth(true) persistido, conta sai do roteamento (core/src/strategy.ts:57)
+1. Req A renews → Anthropic rotates (providers/anthropic/oauth.ts:162)
+                → .finally() deletes the Map entry
+                → the database write is QUEUED
+2. Req B arrives ms later, reads the accounts from the database — still with the OLD refresh token
+3. Req B fires a second rotation with an invalidated token → invalid_grant / refresh_token_reused
+4. setRequiresReauth(true) persisted, the account leaves routing (core/src/strategy.ts:57)
 ```
 
-O próprio código documenta uma corrida adjacente como *"accepted race (documented, not synchronized)"*.
+The code itself documents an adjacent race as an *"accepted race (documented, not synchronized)"*.
 
-**clankermux fecha essa janela** (`cm/packages/proxy/src/handlers/token-manager.ts:118-172, 302-337`):
+**clankermux closes that window** (`cm/packages/proxy/src/handlers/token-manager.ts:118-172, 302-337`):
 
 - `recentRefreshes: Map<accountId, {accessToken, expiresAt, at}>`, `REFRESH_COALESCE_WINDOW_MS = 10_000`,
   `RECENT_REFRESH_MIN_HEADROOM_MS = 60_000`
-- **Ordem deliberada:** junta o in-flight **primeiro**, só depois consulta o cache de coalescência (o
-  in-flight é sempre mais fresco)
-- **Guarda contra servir token morto:** `getCoalescibleRecentRefresh` só devolve um token **diferente**
-  do que o chamador já tem — então quem acabou de tomar 401 com o próprio token ainda força um refresh real
-- Comentário nomeando a causa: *"two near-simultaneous refresh triggers each holding a stale `account`
+- **Deliberate order:** joins the in-flight one **first**, only then consults the coalescing cache (the
+  in-flight one is always fresher)
+- **A guard against serving a dead token:** `getCoalescibleRecentRefresh` only returns a token **different**
+  from the one the caller already has — so whoever just took a 401 with their own token still forces a real refresh
+- A comment naming the cause: *"two near-simultaneous refresh triggers each holding a stale `account`
   snapshot would race: the first wins and rotates, the second runs with the now-invalidated old token
   and fails with invalid_grant / refresh_token_reused."*
-- **`pauseAccountIfActive(accountId, reason, expectedRefreshToken)`** — compare-and-swap no refresh
-  token, para não sobrescrever um re-auth recém-feito. É a corrida que o pai declara aceita
-- `OAUTH_REACTIVE_REFRESH_PROVIDERS` — **allowlist** (`anthropic`, `claude-oauth`, `codex`) para o
-  refresh reativo pós-401, porque provedores OpenAI-compatible herdam um `refreshToken()` que só ecoa o
-  refresh token como access token (caso Qwen); uma **denylist esquecida corromperia a credencial**
+- **`pauseAccountIfActive(accountId, reason, expectedRefreshToken)`** — compare-and-swap on the refresh
+  token, so as not to overwrite a just-done re-auth. It is the race that the parent declares accepted
+- `OAUTH_REACTIVE_REFRESH_PROVIDERS` — an **allowlist** (`anthropic`, `claude-oauth`, `codex`) for the
+  reactive post-401 refresh, because OpenAI-compatible providers inherit a `refreshToken()` that just echoes the
+  refresh token as the access token (the Qwen case); a **forgotten denylist would corrupt the credential**
 
-**CC-Router** — `src/proxy/token-refresher.ts:25-44`: a forma ingênua.
-`const refreshLocks = new Map<string, Promise<boolean>>()` por `account.id`, `.get` / criar+`.set` /
-`.delete` no `finally`. Mesma fraqueza de só-sobreposição, **sem** piso temporal e **sem** CAS.
+**CC-Router** — `src/proxy/token-refresher.ts:25-44`: the naive form.
+`const refreshLocks = new Map<string, Promise<boolean>>()` per `account.id`, `.get` / create+`.set` /
+`.delete` in the `finally`. The same overlap-only weakness, **without** a temporal floor and **without** CAS.
 
-**CliGate** — `src/account-manager.js:33` tem `refreshInFlight` por e-mail (`:457-471`) **só para
-ChatGPT/Codex**. Claude (`src/claude-account-manager.js:256`) e Antigravity
-(`src/antigravity-account-manager.js:225`) **não têm guarda nenhuma**: duas requisições concorrentes
-disparam dois POSTs e dois `writeFileSync` (**não-atômicos, sem temp+rename**) sobre um refresh token
-rotativo. Que o autor já tenha se queimado está no código: `src/account-manager.js:429-450` trata
-`refresh_token_reused`. Um timer de auto-refresh de 10 min
-(`src/claude-account-manager.js:335-346`) roda em paralelo com o caminho de requisição, **ampliando a
-janela**.
+**CliGate** — `src/account-manager.js:33` has `refreshInFlight` per e-mail (`:457-471`) **only for
+ChatGPT/Codex**. Claude (`src/claude-account-manager.js:256`) and Antigravity
+(`src/antigravity-account-manager.js:225`) **have no guard at all**: two concurrent requests
+fire two POSTs and two `writeFileSync` (**non-atomic, no temp+rename**) over a rotating
+refresh token. That the author has already been burned is in the code: `src/account-manager.js:429-450` handles
+`refresh_token_reused`. A 10-min auto-refresh timer
+(`src/claude-account-manager.js:335-346`) runs in parallel with the request path, **widening the
+window**.
 
-### 4.5 O lock distribuído do CRS — correto, com dois furos
+### 4.5 CRS's distributed lock — correct, with two holes
 
-`src/services/tokenRefreshService.js` (143 linhas), chamado de `claudeAccountService.js:280`.
+`src/services/tokenRefreshService.js` (143 lines), called from `claudeAccountService.js:280`.
 
-**Correto:**
-- `SET token_refresh_lock:claude:<accountId> <uuid> NX EX 60` — atômico, valor único por tentativa,
-  TTL 60 s (linha 23)
-- Liberação por **script Lua** compare-and-delete (linhas 52-58): só apaga se o valor bater, evitando
-  que um processo lento apague o lock de outro
-- `finally` garante a liberação (linha 465)
-- Mesmo mecanismo para `gemini` e `openai`, namespaces separados
+**Correct:**
+- `SET token_refresh_lock:claude:<accountId> <uuid> NX EX 60` — atomic, a unique value per attempt,
+  60 s TTL (line 23)
+- Release by a compare-and-delete **Lua script** (lines 52-58): only deletes if the value matches, preventing
+  a slow process from deleting another's lock
+- `finally` guarantees the release (line 465)
+- The same mechanism for `gemini` and `openai`, separate namespaces
 
-**Furo 1 — o perdedor não espera, chuta** (`claudeAccountService.js:282-304`):
+**Hole 1 — the loser does not wait, it guesses** (`claudeAccountService.js:282-304`):
 
 ```js
 if (!lockAcquired) {
@@ -706,784 +706,784 @@ if (!lockAcquired) {
 }
 ```
 
-Sem polling, **sem verificação de `expiresAt`**. Se o refresh do vencedor demorar > 2 s, o perdedor lê o
-**access token velho** e o devolve como sucesso — não checa se ainda é válido, só se existe. **Lock de
-60 s contra espera de 2 s: descasamento de 30×.**
+No polling, **no check of `expiresAt`**. If the winner's refresh takes > 2 s, the loser reads the
+**old access token** and returns it as a success — it does not check whether it is still valid, only whether it exists. **A
+60 s lock against a 2 s wait: a 30× mismatch.**
 
-**Furo 2 — `this.lockValue` é um `Map` em memória do processo** (linha 12). Se o processo cair entre
-adquirir e liberar, o lock só sai pelo TTL de 60 s, e **nenhuma outra instância consegue liberá-lo**,
-porque só o processo original conhece o UUID.
+**Hole 2 — `this.lockValue` is an in-memory `Map` of the process** (line 12). If the process dies between
+acquiring and releasing, the lock only goes away through the 60 s TTL, and **no other instance can release it**,
+because only the original process knows the UUID.
 
-**Inconsistência que ninguém notou:** o POST de refresh do CRS vai para `platform.claude.com` com UA
-**hardcoded** `claude-cli/1.0.56 (external, cli)` + `Referer: https://claude.ai/` +
-`Origin: https://claude.ai` (linhas 313-321) — uma versão de 2025 congelada, que **não acompanha nem o
-UA unificado nem o pinning de Stainless**. Dois perfis de identidade para a mesma conta.
+**An inconsistency nobody noticed:** CRS's refresh POST goes to `platform.claude.com` with a
+**hardcoded** UA `claude-cli/1.0.56 (external, cli)` + `Referer: https://claude.ai/` +
+`Origin: https://claude.ai` (lines 313-321) — a frozen 2025 version, which **follows neither the
+unified UA nor the Stainless pinning**. Two identity profiles for the same account.
 
-### 4.6 Ninguém resolve multi-processo
+### 4.6 Nobody solves multi-process
 
-**better-ccflare #351** (fechada) enumera 7 categorias de estado por processo; o item 5 é literalmente o
-mutex de refresh:
+**better-ccflare #351** (closed) enumerates 7 categories of per-process state; item 5 is literally the
+refresh mutex:
 
 > *"Two instances can refresh the same account's OAuth token concurrently. **That is a token-refresh
 > race against the provider.**"*
 
-**A resolução foi tornar barulhento, não seguro:** PR #376 (heartbeat em `instance_heartbeats`, tick
-5 s, expiry 30 s, `BETTER_CCFLARE_MULTI_INSTANCE=refuse` para falhar duro) + PR #377 (docs). Regra
-operacional publicada: **uma instância por banco.**
+**The resolution was to make it noisy, not safe:** PR #376 (heartbeat in `instance_heartbeats`, 5 s
+tick, 30 s expiry, `BETTER_CCFLARE_MULTI_INSTANCE=refuse` to fail hard) + PR #377 (docs). Published operational
+rule: **one instance per database.**
 
-**E a implementação virou bug encadeado** (`bcf/docs/reports/guard-phantom-heartbeat.md`): o cleanup do
-caminho `refuse` **engole falhas de `DELETE`** (só loga aviso). A linha órfã carrega o `instance_id` do
-processo anterior, e o filtro é `WHERE instance_id != THIS_INSTANCE_ID` — então o novo processo
-**enxerga o próprio cadáver como par vivo e se recusa a subir por 30 s**. Encadeia com #383 (§9.1): o
-crash loop gera as órfãs que o cleanup não consegue remover.
+**And the implementation became a chained bug** (`bcf/docs/reports/guard-phantom-heartbeat.md`): the cleanup of the
+`refuse` path **swallows `DELETE` failures** (it only logs a warning). The orphan row carries the `instance_id` of the
+previous process, and the filter is `WHERE instance_id != THIS_INSTANCE_ID` — so the new process
+**sees its own corpse as a live peer and refuses to start for 30 s**. It chains with #383 (§9.1): the
+crash loop generates the orphans that the cleanup cannot remove.
 
-### 4.7 A receita para Go
+### 4.7 The recipe for Go
 
 ```
-sync.Mutex por conta                       ← não singleflight sozinho
-  ↓ antes de travar: snapshot do access token
-  ↓ adquire
-  ↓ RE-COMPARA: token mudou? → retorna sem tocar na rede
-  ↓ não mudou (falha transiente do líder)? → respeita cooldown curto
-     que o líder carimbou AINDA SEGURANDO a trava
-  ↓ força + expirado SOBREPÕE o cooldown
-  ↓ rejeição de auth → backoff exponencial 60 s → 30 min
-  ↓ transiente → SEM backoff
-retorna bool: false = "não renovei, rotacione de conta"
+sync.Mutex per account                     ← not singleflight alone
+  ↓ before locking: snapshot of the access token
+  ↓ acquire
+  ↓ RE-COMPARE: did the token change? → return without touching the network
+  ↓ it did not change (transient failure of the leader)? → respect the short cooldown
+     that the leader stamped WHILE STILL HOLDING the lock
+  ↓ force + expired OVERRIDES the cooldown
+  ↓ auth rejection → exponential backoff 60 s → 30 min
+  ↓ transient → NO backoff
+return bool: false = "I did not renew, rotate account"
 
-+ fila de persistência separada, que não trava quando um item falha
++ a separate persistence queue, which does not stall when one item fails
 ```
 
-`golang.org/x/sync/singleflight` cobre **apenas** a camada B. Tem `Forget()`, **não tem CAS** — o CAS é
-seu.
+`golang.org/x/sync/singleflight` covers **only** layer B. It has `Forget()`, **it does not have CAS** — the CAS is
+yours.
 
 ---
 
 <a id="5"></a>
-## 5. A credencial em disco: locks, escrita, merge
+## 5. The credential on disk: locks, writing, merge
 
-### 5.1 O protocolo de lock do Claude Code — semântica exata
+### 5.1 Claude Code's lock protocol — exact semantics
 
-Fonte única: `src/claude_swap/claude_locks.py` (187 linhas). Origem: commit `55b21ae` / **PR #167**
-(merged), **verificado contra o bundle do Claude Code 2.1.218**, helpers `uKi` (opções) e `CKi`
-(aquisição dupla).
+Single source: `src/claude_swap/claude_locks.py` (187 lines). Origin: commit `55b21ae` / **PR #167**
+(merged), **verified against the Claude Code 2.1.218 bundle**, helpers `uKi` (options) and `CKi`
+(double acquisition).
 
-> **Os três artefatos são DIRETÓRIOS. A atomicidade do `mkdir` é o mutex** — compatível com o
-> `proper-lockfile` do npm, que é o que o Claude Code usa.
+> **The three artefacts are DIRECTORIES. The atomicity of `mkdir` is the mutex** — compatible with
+> npm's `proper-lockfile`, which is what Claude Code uses.
 
-| # | Função | Caminho | Staleness |
+| # | Function | Path | Staleness |
 |---|---|---|---|
 | 1 | `oauth_refresh_lock_dir()` | `<config_home>/.oauth_refresh.lock` | **60 s** |
 | 2 | `credentials_lock_dir()` | `home.parent / (home.name + ".lock")` → `~/.claude.lock` | **60 s** |
 | 3 | `config_lock_dir()` | `<global_config_path> + ".lock"` → `~/.claude.json.lock` | **10 s** |
 
-`config_home` = `CLAUDE_CONFIG_DIR` ou `~/.claude`. O lock 3 segue o caminho legado se
-`<config_home>/.config.json` existir.
+`config_home` = `CLAUDE_CONFIG_DIR` or `~/.claude`. Lock 3 follows the legacy path if
+`<config_home>/.config.json` exists.
 
-**Constantes** (`claude_locks.py:46-61`):
+**Constants** (`claude_locks.py:46-61`):
 
 ```python
-CREDENTIALS_STALENESS_S = 60.0   # o CC usa stale: 60000
+CREDENTIALS_STALENESS_S = 60.0   # CC uses stale: 60000
 CONFIG_STALENESS_S      = 10.0
-TOUCH_INTERVAL_S        =  3.0   # o CC toca a cada 5000 ms; o cswap toca mais rápido por margem
-DEFAULT_TIMEOUT_S       =  9.0   # POR LOCK → claude_credentials_lock tem pior caso ≈ 18 s
+TOUCH_INTERVAL_S        =  3.0   # CC touches every 5000 ms; cswap touches faster for margin
+DEFAULT_TIMEOUT_S       =  9.0   # PER LOCK → claude_credentials_lock has a worst case ≈ 18 s
 ```
 
-**Loop de aquisição** (`claude_locks.py:102-129`), ordem exata:
+**Acquisition loop** (`claude_locks.py:102-129`), exact order:
 
 1. `lock_dir.parent.mkdir(parents=True, exist_ok=True)`; `start = time.monotonic()`
-2. `os.mkdir(lock_dir)` → sucesso = adquirido, sai do loop
-3. `FileExistsError` → **checa o timeout ANTES da staleness**; se `monotonic() - start > timeout` →
-   levanta `ClaudeCodeLockTimeout`
-4. `os.stat(lock_dir).st_mtime`. `FileNotFoundError` → `continue` **imediato**, sem dormir (o dono
-   liberou entre o `mkdir` e o `stat`)
-5. Se `time.time() - held_mtime > staleness` → `os.rmdir(lock_dir)`; se o `rmdir` der `OSError`,
-   `sleep(0.05)` para não girar quente; `continue`. Perder a corrida `rmdir`/`mkdir` para outro
-   pretendente só significa outra volta
-6. Senão, `sleep(0.25 + random()*0.25)` — jitter de 250–500 ms — e volta ao passo 2
+2. `os.mkdir(lock_dir)` → success = acquired, leaves the loop
+3. `FileExistsError` → **checks the timeout BEFORE the staleness**; if `monotonic() - start > timeout` →
+   raises `ClaudeCodeLockTimeout`
+4. `os.stat(lock_dir).st_mtime`. `FileNotFoundError` → **immediate** `continue`, without sleeping (the owner
+   released between the `mkdir` and the `stat`)
+5. If `time.time() - held_mtime > staleness` → `os.rmdir(lock_dir)`; if the `rmdir` raises `OSError`,
+   `sleep(0.05)` so as not to spin hot; `continue`. Losing the `rmdir`/`mkdir` race to another
+   contender just means another round
+6. Otherwise, `sleep(0.25 + random()*0.25)` — 250–500 ms of jitter — and back to step 2
 
-> ⚠️ **Armadilha:** a staleness usa **`time.time()` (relógio de parede)** enquanto o timeout usa
-> **`time.monotonic()`**. Um salto de NTP ou um suspend distorce o julgamento de lock morto.
+> ⚠️ **Trap:** the staleness uses **`time.time()` (wall clock)** while the timeout uses
+> **`time.monotonic()`**. An NTP jump or a suspend distorts the dead-lock judgement.
 
-**Enquanto segurado:** thread daemon fazendo `os.utime(lock_dir)` a cada **3,0 s**, controlada por
-`threading.Event`; em `OSError` a thread retorna em silêncio (lock roubado ou removido).
+**While held:** a daemon thread doing `os.utime(lock_dir)` every **3.0 s**, controlled by a
+`threading.Event`; on `OSError` the thread returns silently (lock stolen or removed).
 
-**Liberação** (`claude_locks.py:144-154`): seta o event, `toucher.join(timeout=1.0)`, `os.rmdir`.
-`FileNotFoundError` → aviso *"Lock %s vanished while held (taken over as stale?)"*. Outro `OSError` →
-aviso. **A liberação nunca levanta exceção.**
+**Release** (`claude_locks.py:144-154`): sets the event, `toucher.join(timeout=1.0)`, `os.rmdir`.
+`FileNotFoundError` → warning *"Lock %s vanished while held (taken over as stale?)"*. Any other `OSError` →
+warning. **The release never raises an exception.**
 
-**`claude_credentials_lock()`** (`claude_locks.py:157-180`): adquire `.oauth_refresh.lock`
-**primeiro**, depois o legado `~/.claude.lock`, ambos a 60 s. Espelha o `CKi` do Claude Code, que em
-contenção no legado **libera o primário e retenta** (telemetria
-`tengu_oauth_refresh_legacy_lock_contended`). **Espelhar par e ordem é o que impede deadlock
-cswap ↔ Claude Code.** Testes: `tests/test_claude_locks.py:134-158`.
+**`claude_credentials_lock()`** (`claude_locks.py:157-180`): acquires `.oauth_refresh.lock`
+**first**, then the legacy `~/.claude.lock`, both at 60 s. Mirrors Claude Code's `CKi`, which under
+contention on the legacy one **releases the primary and retries** (telemetry
+`tengu_oauth_refresh_legacy_lock_contended`). **Mirroring the pair and the order is what prevents a
+cswap ↔ Claude Code deadlock.** Tests: `tests/test_claude_locks.py:134-158`.
 
-**Comportamento do Claude Code sob contenção:** retenta um lock de credenciais segurado **5 vezes** com
-sleeps jitterados de 1–2 s antes de desistir (`claude_locks.py:16-17`). Segurar brevemente é totalmente
-cooperativo.
+**Claude Code's behaviour under contention:** it retries a held credentials lock **5 times** with
+jittered sleeps of 1–2 s before giving up (`claude_locks.py:16-17`). Holding briefly is entirely
+cooperative.
 
-**Por que segurar** (`claude_locks.py:19-25`): o refresh do Claude Code lê credenciais → POST → salva,
-tudo sob os dois locks de credencial. Um swap dentro dessa janela seria **sobrescrito pelo token
-refrescado da conta antiga**, e o backup recém-tirado ficaria com um refresh token pré-rotação. **Sob o
-lock, o re-read double-checked do próprio Claude Code vê a credencial trocada (não-expirada) e aborta o
+**Why hold it** (`claude_locks.py:19-25`): Claude Code's refresh reads credentials → POST → saves,
+all under the two credential locks. A swap inside that window would be **overwritten by the refreshed token
+of the old account**, and the backup just taken would be left with a pre-rotation refresh token. **Under the
+lock, Claude Code's own double-checked re-read sees the swapped (non-expired) credential and aborts the
 refresh.**
 
-### 5.2 A armadilha de timing dos locks, medida no Windows
+### 5.2 The lock timing trap, measured on Windows
 
-PR #210, comentário `a966b0d`. Com orçamento de aquisição de 9,0 s contra staleness de 10,0 s, o runner
-Windows gasta > 1 s entre o `os.mkdir` e a primeira tentativa, e **a própria espera envelhece o
-diretório até o limiar** — o pretendente **rouba um lock vivo** em vez de recusar.
+PR #210, comment `a966b0d`. With an acquisition budget of 9.0 s against a staleness of 10.0 s, the Windows
+runner spends > 1 s between the `os.mkdir` and the first attempt, and **the wait itself ages the
+directory up to the threshold** — the contender **steals a live lock** instead of refusing.
 
-| Orçamento | Idade do lock ao início | Resultado |
+| Budget | Lock age at the start | Result |
 |---:|---:|---|
-| 4,5 s | 0,0 s | recusado após 4,5 s |
-| 4,5 s | 1,5 s | recusado após 4,5 s |
-| 9,0 s | 0,0 s | recusado após 9,0 s |
-| **9,0 s** | **1,5 s** | **ROUBADO após 8,8 s** |
+| 4.5 s | 0.0 s | refused after 4.5 s |
+| 4.5 s | 1.5 s | refused after 4.5 s |
+| 9.0 s | 0.0 s | refused after 9.0 s |
+| **9.0 s** | **1.5 s** | **STOLEN after 8.8 s** |
 
-> **Regra derivada:** o takeover ocorre **se e somente se** `idade_inicial + timeout > staleness`.
-> O timeout por lock precisa de margem folgada contra a staleness, **e o Windows é onde a margem some**.
+> **Derived rule:** the takeover happens **if and only if** `initial_age + timeout > staleness`.
+> The per-lock timeout needs a generous margin against the staleness, **and Windows is where the margin disappears**.
 
-### 5.3 O lock próprio do claude-swap — eixo separado
+### 5.3 claude-swap's own lock — a separate axis
 
-`locking.py:FileLock` sobre `<backup_dir>/.lock` (`switcher.py:291`).
+`locking.py:FileLock` over `<backup_dir>/.lock` (`switcher.py:291`).
 
 | | |
 |---|---|
 | POSIX | `fcntl.flock(LOCK_EX \| LOCK_NB)` — **advisory** |
-| Windows | `msvcrt.locking(fd, LK_NBLCK, 1)` — 1 byte, **MANDATÓRIO** (`locking.py:46-48`) |
-| Timeout | 10 s, poll de 0,1 s |
-| Reentrância | **NÃO é reentrante** (`switcher.py:846`, `1225-1228`, `1689`) — re-adquirir no mesmo processo trava |
-| Erro | `__enter__` levanta `LockError` no timeout |
+| Windows | `msvcrt.locking(fd, LK_NBLCK, 1)` — 1 byte, **MANDATORY** (`locking.py:46-48`) |
+| Timeout | 10 s, polling every 0.1 s |
+| Reentrancy | **NOT reentrant** (`switcher.py:846`, `1225-1228`, `1689`) — re-acquiring in the same process deadlocks |
+| Error | `__enter__` raises `LockError` on timeout |
 
-> **Divergência semântica a tratar explicitamente em Go:** advisory no POSIX, mandatório no Windows.
+> **A semantic divergence to handle explicitly in Go:** advisory on POSIX, mandatory on Windows.
 
-### 5.4 A ordem de lock, invariante em todo o código
+### 5.4 The lock order, invariant across the whole code
 
 ```
 FileLock  →  claude_credentials_lock()  →  claude_config_lock()
 ```
 
-- **Switch completo:** `with FileLock(self.lock_file), claude_credentials_lock(), claude_config_lock():`
-  (`switcher.py:5092`). **Nenhuma I/O de rede sob os locks** (`switcher.py:5090`)
-- **Refresh do token ativo:** só `FileLock + claude_credentials_lock()` (`switcher.py:2915-2916`); o
-  **config lock é estreitado** para envolver apenas a chamada `_write_credentials` (`switcher.py:3175`).
-  Razão em `switcher.py:2907-2914`: o Claude Code segura só os locks de credencial durante seu POST, e o
-  config lock protege um read-modify-write local com orçamento de retry de ~10 s do lado dele —
-  segurá-lo através de um POST lento esgotaria esses retries
-- O POST nesse caminho roda **sob os locks**, mas com **`timeout_s = 6.0` explícito**, dentro do
-  orçamento de 10 s do `FileLock` de um switch concorrente (`switcher.py:3113-3117`)
-- **Perfil de sessão:** `session.py:863` usa `proper_lockfile(<session>/.claude.json.lock)` no splice de
-  `mcpServers`, com **re-leitura de ambos os lados após adquirir**, para que um pretendente não
-  sobrescreva com seu snapshot pré-lock
+- **Full switch:** `with FileLock(self.lock_file), claude_credentials_lock(), claude_config_lock():`
+  (`switcher.py:5092`). **No network I/O under the locks** (`switcher.py:5090`)
+- **Refresh of the active token:** only `FileLock + claude_credentials_lock()` (`switcher.py:2915-2916`); the
+  **config lock is narrowed** to wrap only the `_write_credentials` call (`switcher.py:3175`).
+  Reason in `switcher.py:2907-2914`: Claude Code holds only the credential locks during its POST, and the
+  config lock protects a local read-modify-write with a retry budget of ~10 s on its side —
+  holding it through a slow POST would exhaust those retries
+- The POST on this path runs **under the locks**, but with an **explicit `timeout_s = 6.0`**, within the
+  10 s budget of a concurrent switch's `FileLock` (`switcher.py:3113-3117`)
+- **Session profile:** `session.py:863` uses `proper_lockfile(<session>/.claude.json.lock)` on the
+  `mcpServers` splice, with a **re-read of both sides after acquiring**, so that a contender does not
+  overwrite with its pre-lock snapshot
 
-### 5.5 Os guardas TOCTOU do refresh travado
+### 5.5 The TOCTOU guards of the locked refresh
 
-`switcher.py:2900-3200`. **Copiar literalmente:**
+`switcher.py:2900-3200`. **Copy literally:**
 
-1. **Sequência do próprio Claude Code:** locks → re-read → decidir → POST → **persistir
-   incondicionalmente** → liberar
-2. **Dois guardas TOCTOU independentes sob o lock**, porque rotação e switch movem marcadores
-   diferentes:
-   - **identidade** — `oauthAccount` do `~/.claude.json`, comparando **e-mail *e* `organizationUuid`**
-     (dois slots podem compartilhar e-mail em organizações diferentes)
-   - **linhagem** — fingerprint do refresh token
-3. **Recusar adotar um blob vivo com `accessToken` mas sem `refreshToken`**: um wipe de `invalid_grant`
-   do Claude Code esvazia os campos de token mantendo os metadados (observado em **2.1.181**)
-4. **Depois do POST a grant está consumida**, então o sucessor **tem** que sobreviver em pelo menos um
-   store: tenta backup e live, tolera qualquer um falhar sozinho; se o **live** falhar, retorna
-   sentinela `token expired` em vez de servir usage de uma credencial que o Claude Code não consegue usar
-5. **Timeout de rede curto sob lock** (6 s), para não estourar o orçamento de aquisição de um switch
-   concorrente
+1. **Claude Code's own sequence:** locks → re-read → decide → POST → **persist
+   unconditionally** → release
+2. **Two independent TOCTOU guards under the lock**, because rotation and switch move different
+   markers:
+   - **identity** — `oauthAccount` from `~/.claude.json`, comparing **e-mail *and* `organizationUuid`**
+     (two slots may share an e-mail in different organisations)
+   - **lineage** — fingerprint of the refresh token
+3. **Refuse to adopt a live blob with an `accessToken` but no `refreshToken`**: a Claude Code `invalid_grant` wipe
+   empties the token fields while keeping the metadata (observed in **2.1.181**)
+4. **After the POST the grant is consumed**, so the successor **has** to survive in at least one
+   store: it tries backup and live, tolerates either failing on its own; if the **live** one fails, it returns
+   the sentinel `token expired` instead of serving usage from a credential Claude Code cannot use
+5. **Short network timeout under the lock** (6 s), so as not to blow the acquisition budget of a concurrent
+   switch
 
-**Fingerprint de credencial** (`oauth.py:43-59`):
+**Credential fingerprint** (`oauth.py:43-59`):
 
 ```python
-"sha256:"      + sha256(refreshToken)   # quando há refresh token
-                                        # sobrevive à rotação do access token,
-                                        # então duas gerações da mesma linhagem comparam iguais
-"sha256-full:" + sha256(conteúdo)       # quando não há
+"sha256:"      + sha256(refreshToken)   # when there is a refresh token
+                                        # survives access token rotation,
+                                        # so two generations of the same lineage compare equal
+"sha256-full:" + sha256(content)        # when there is none
 ```
 
-### 5.6 O merge de `mcpOAuth` — são CINCO chaves, e há uma sexta do lado do slot
+### 5.6 The `mcpOAuth` merge — there are FIVE keys, and a sixth on the slot side
 
-Origem: **claude-swap #135** (fechada) — *"Account switch clobbers live MCP OAuth tokens (`mcpOAuth`)
-with the target slot's stale snapshot"*, **PR #145** merged (#144 substituída). Código:
-`credentials.py:115-198` + `switcher.py:_prepare_credentials_for_activation` (~linha 545). Testes:
+Origin: **claude-swap #135** (closed) — *"Account switch clobbers live MCP OAuth tokens (`mcpOAuth`)
+with the target slot's stale snapshot"*, **PR #145** merged (#144 superseded). Code:
+`credentials.py:115-198` + `switcher.py:_prepare_credentials_for_activation` (~line 545). Tests:
 `tests/test_switcher.py:7520-7770`.
 
 ```python
 # credentials.py:125-138
 SHARED_CREDENTIAL_KEYS = {
     "mcpOAuth", "mcpOAuthClientConfig", "mcpXaaIdp", "mcpXaaIdpConfig", "pluginSecrets"
-}   # integrações OAuth DA MÁQUINA — rotacionam independentemente de qualquer slot;
-    # na ativação, a cópia VIVA é a autoritativa
+}   # THE MACHINE'S OAuth integrations — they rotate independently of any slot;
+    # on activation, the LIVE copy is authoritative
 
 ACCOUNT_CREDENTIAL_KEYS = { "claudeAiOauth", "trustedDeviceToken" }
-    # do slot. trustedDeviceToken é enrolado por (dispositivo, conta)
-    # e re-enrolado a cada /login
+    # the slot's. trustedDeviceToken is enrolled per (device, account)
+    # and re-enrolled on every /login
 ```
 
-**O merge** (`merge_shared_credential_fields`, `credentials.py:168-198`):
+**The merge** (`merge_shared_credential_fields`, `credentials.py:168-198`):
 
 ```python
 composed = {k: v for k, v in target.items() if k not in SHARED_CREDENTIAL_KEYS}
-composed.update(shared_fields)   # shared_fields vem da credencial VIVA
+composed.update(shared_fields)   # shared_fields comes from the LIVE credential
 ```
 
-Ou seja: o slot alvo fornece **tudo exceto** as cinco chaves compartilhadas; a credencial viva fornece
-**as cinco, presença *e* ausência** — uma chave compartilhada que a máquina não tem mais **não é
-ressuscitada** do snapshot do slot.
+In other words: the target slot provides **everything except** the five shared keys; the live credential provides
+**the five, presence *and* absence** — a shared key the machine no longer has **is not
+resurrected** from the slot's snapshot.
 
-**Casos de escape:**
+**Escape cases:**
 
-- `shared_credential_fields(live)` retorna `None` se a credencial viva não for um objeto JSON de
-  credencial (ausente, malformada, ou uma API key `sk-ant-api…` crua) → o blob armazenado é ativado
-  **verbatim, sem alteração** (`switcher.py:558-566`)
-- `merge_shared_credential_fields` devolve o target intocado se o target não for objeto JSON com
-  `claudeAiOauth` — API keys gerenciadas e formatos legados opacos permanecem ativáveis literalmente
-- **Chaves-irmãs desconhecidas ficam com o slot (fail-safe)**, mas com log em nível debug
-  (*"a newer Claude Code?"*), para que uma chave compartilhada nova seja notada em vez de reintroduzir o
-  bug silenciosamente (`credentials.py:154-166`)
+- `shared_credential_fields(live)` returns `None` if the live credential is not a JSON credential
+  object (absent, malformed, or a raw `sk-ant-api…` API key) → the stored blob is activated
+  **verbatim, unchanged** (`switcher.py:558-566`)
+- `merge_shared_credential_fields` returns the target untouched if the target is not a JSON object with
+  `claudeAiOauth` — managed API keys and opaque legacy formats remain activatable literally
+- **Unknown sibling keys stay with the slot (fail-safe)**, but with a debug-level log
+  (*"a newer Claude Code?"*), so that a new shared key is noticed instead of silently reintroducing the
+  bug (`credentials.py:154-166`)
 
-**Racional** (`credentials.py:115-122`): restaurar uma chave compartilhada velha apenas re-pede
-autenticação; carregar um campo vivo **ligado à conta** através de um switch apresentaria a credencial
-de uma conta sob outra.
+**Rationale** (`credentials.py:115-122`): restoring an old shared key merely asks for
+authentication again; carrying a live field **tied to the account** through a switch would present one account's
+credential under another.
 
-**O clauth protege `mcpOAuth` estruturalmente, não por caso especial:** ele nunca reescreve o arquivo
-vivo campo a campo — ou substitui inteiro por um store, ou adota inteiro. As menções no código
-(`src/claude.rs:271`, `:363`, `src/keychain.rs:147`) são guardas contra *apagar* o arquivo vivo (o que
-levaria o `mcpOAuth` junto) e contra ler o registro macOS `-a "unknown"`, **que guarda `mcpOAuth` e não
-o login**.
+**clauth protects `mcpOAuth` structurally, not by a special case:** it never rewrites the live
+file field by field — it either replaces it whole with a store, or adopts it whole. The mentions in the code
+(`src/claude.rs:271`, `:363`, `src/keychain.rs:147`) are guards against *deleting* the live file (which
+would take `mcpOAuth` with it) and against reading the macOS `-a "unknown"` entry, **which holds `mcpOAuth` and not
+the login**.
 
-### 5.7 O hot-reload: mtime é o gatilho
+### 5.7 Hot reload: the mtime is the trigger
 
 `credentials.py:692-700`:
 
 > *"Claude Code invalidates its memoized OAuth token only when this file's **mtime changes** or the file
 > is absent."*
 
-Confirmado pelo mantenedor em #47 e #37 (*"Windows and Linux actually don't even need to restart the
-extension"*) e em `README:202`. **`os.replace` bumpa o mtime mesmo com conteúdo idêntico.**
+Confirmed by the maintainer in #47 and #37 (*"Windows and Linux actually don't even need to restart the
+extension"*) and in `README:202`. **`os.replace` bumps the mtime even with identical content.**
 
-### 5.8 O Claude Code SUBSTITUI o arquivo, não escreve através dele
+### 5.8 Claude Code REPLACES the file, it does not write through it
 
-clauth **#9** (fechada, rejeitando hardlinks): o Claude Code **não escreve através** do caminho — ele
-faz **unlink + escrita nova, com inode novo**, tanto no re-login quanto no espelho do Keychain.
-Hardlink foi rejeitado justamente porque **um symlink clobbado é visível e readotável, enquanto um
-hardlink quebrado para de rastrear em silêncio**.
+clauth **#9** (closed, rejecting hardlinks): Claude Code **does not write through** the path — it
+does an **unlink + a fresh write, with a new inode**, both on re-login and on the Keychain mirror.
+Hardlinks were rejected precisely because **a clobbered symlink is visible and re-adoptable, whereas a broken
+hardlink silently stops tracking**.
 
-**Consequência para qualquer observador de arquivo** (`src/watchdog.rs` + `src/runtime.rs:2607`):
+**Consequence for any file watcher** (`src/watchdog.rs` + `src/runtime.rs:2607`):
 
-> **Observe o diretório pai, nunca o arquivo.** Todo publish é `rename(2)`, que desfaz o link do inode
-> observado; o inotify então derruba o watch (`IN_DELETE_SELF` / `IN_IGNORED`) sem nada rearmar —
-> **um watch de arquivo sobrevive a exatamente uma escrita**.
+> **Watch the parent directory, never the file.** Every publish is a `rename(2)`, which unlinks the watched
+> inode; inotify then drops the watch (`IN_DELETE_SELF` / `IN_IGNORED`) with nothing re-arming it —
+> **a file watch survives exactly one write**.
 
-**Como saber que a escrita terminou:** parseie e **pule se `claudeAiOauth` for `None`` — `{}`
-desserializa sem erro porque o campo é opcional, então **exigir presença é o teste de "escrita do Claude
-Code concluída"**.
+**How to know the write has finished:** parse and **skip if `claudeAiOauth` is `None`` — `{}`
+deserialises without error because the field is optional, so **requiring presence is the test for "Claude
+Code's write has finished"**.
 
-**Quem vence quando os dois lados divergem** (`resolve_credential_winner`, `:2702`):
+**Who wins when the two sides diverge** (`resolve_credential_winner`, `:2702`):
 
-> **mtime é o sinal primário; `expires_at` só desempata.**
+> **mtime is the primary signal; `expires_at` only breaks ties.**
 >
-> Racional documentado: *expiry é propriedade do token, não de qual login o usuário fez por último* — um
-> rotate-all forçado carimbaria um `expires_at` marginalmente maior e **descartaria em silêncio o login
-> fresco do Claude Code**, queimando a cadeia dele.
+> Documented rationale: *expiry is a property of the token, not of which login the user made last* — a
+> forced rotate-all would stamp a marginally larger `expires_at` and **silently discard Claude Code's fresh
+> login**, burning its chain.
 
-**Exceção:** se a fonte de instalação é `session-token.json` (o mint estático de ~1 ano do
-`claude setup-token`), **um runtime divergente nunca é adotado** — mantém o canônico e relinka.
+**Exception:** if the installation source is `session-token.json` (the static ~1-year mint from
+`claude setup-token`), **a divergent runtime is never adopted** — it keeps the canonical one and relinks.
 
-**Timings de produção do clauth:** debounce 200 ms · cooldown 500 ms medido **do fim** do último
-reconcile (senão o reconcile se re-dispara sozinho, porque escreve dentro do diretório observado) ·
-fallback 30 s. No modo sem symlink, espelho byte a byte com poll de **1 s** — e o comentário diz o
-porquê do 1 s: *cada segundo a mais é outra janela em que um 401 poderia revogar uma cadeia já
-rotacionada*.
+**clauth's production timings:** 200 ms debounce · 500 ms cooldown measured **from the end** of the last
+reconcile (otherwise the reconcile re-triggers itself, because it writes inside the watched directory) ·
+30 s fallback. In no-symlink mode, a byte-for-byte mirror with a **1 s** poll — and the comment says
+why 1 s: *every extra second is another window in which a 401 could revoke an already-rotated
+chain*.
 
-**Recusa na instalação** (`src/claude.rs:445`, sob o state lock): se o caminho vivo é arquivo regular e
-os bytes **diferem** do alvo:
+**Refusal on installation** (`src/claude.rs:445`, under the state lock): if the live path is a regular file and
+the bytes **differ** from the target:
 
 ```
 bail!("refusing to replace .credentials.json: live file differs from profile '{name}'; resolve in TUI first")
 ```
 
-**Nunca sobrescreve às cegas.**
+**It never overwrites blindly.**
 
-**Classificação que tolera o clobber** (`src/claude.rs:212`, `classify_link_at`): se não é symlink,
-**não** chama de divergência — compara o **access token** OAuth do arquivo vivo contra o armazenado.
-Igual → considerado ligado. Foi o fix do PR #4 (o macOS pedia "credenciais não capturadas" a cada
-switch). `live_login_is_stored` (`:318`) formaliza os dois lados: metade **estrutural** (symlink no slot
-vivo é do clauth por construção) + metade **por conteúdo** (token igual a um dos stores) — e o
-comentário diz que **a metade de conteúdo é o que carrega o Windows**, onde o slot vivo é sempre cópia.
+**A classification that tolerates the clobber** (`src/claude.rs:212`, `classify_link_at`): if it is not a symlink,
+it does **not** call it divergence — it compares the live file's OAuth **access token** against the stored one.
+Equal → considered linked. That was the fix in PR #4 (macOS asked for "credentials not captured" on every
+switch). `live_login_is_stored` (`:318`) formalises both sides: a **structural** half (a symlink in the live
+slot belongs to clauth by construction) + a **content** half (token equal to one of the stores) — and the
+comment says that **the content half is what carries Windows**, where the live slot is always a copy.
 
-### 5.9 A escrita atômica falha 44 % das vezes no Windows
+### 5.9 The atomic write fails 44 % of the time on Windows
 
-**claude-swap PR #158.** 4000 ciclos de `tmpfile → replace` num diretório escaneado pelo Defender:
+**claude-swap PR #158.** 4000 cycles of `tmpfile → replace` in a directory scanned by Defender:
 
 | | |
 |---|---|
-| **Falhas** | **1779 de 4000 (~44 %)** |
-| Códigos | 5× `ERROR_ACCESS_DENIED` · 32× `ERROR_SHARING_VIOLATION` · 33× `ERROR_LOCK_VIOLATION` |
-| Latência de pior caso | 33 ms |
-| Correlação | com carga da máquina |
+| **Failures** | **1779 of 4000 (~44 %)** |
+| Codes | 5× `ERROR_ACCESS_DENIED` · 32× `ERROR_SHARING_VIOLATION` · 33× `ERROR_LOCK_VIOLATION` |
+| Worst-case latency | 33 ms |
+| Correlation | with machine load |
 
-**Correção** (`fsutil.py:22-58`, `replace_with_retry`): 10 tentativas, backoff de 2 ms dobrando até teto
-de 250 ms, **só no win32**; erros genuínos (source ausente, cross-device) sobem na primeira tentativa.
-Commit de follow-up `c6ce266` estendeu à transferência.
+**Fix** (`fsutil.py:22-58`, `replace_with_retry`): 10 attempts, a 2 ms backoff doubling up to a ceiling
+of 250 ms, **on win32 only**; genuine errors (missing source, cross-device) surface on the first attempt.
+Follow-up commit `c6ce266` extended it to the transfer.
 
-> **Ainda aberto lá:** os `os.replace` de **diretórios** em `switcher.py` não foram cobertos (PR #158,
-> "Deliberately out of scope"). `os.Rename` do Go tem exatamente o mesmo problema.
+> **Still open there:** the `os.replace` of **directories** in `switcher.py` were not covered (PR #158,
+> "Deliberately out of scope"). Go's `os.Rename` has exactly the same problem.
 
-### 5.10 `~/.claude.json` é armadilha nas duas direções
+### 5.10 `~/.claude.json` is a trap in both directions
 
-- **Campos voláteis quebram identidade por hash de arquivo inteiro.** `changelogLastFetched` é reescrito
-  a cada sessão (caam #11 / #13). Fix `c4d61bc`: passar a hashear **só `oauthAccount` / `userID` + os
+- **Volatile fields break identity by whole-file hash.** `changelogLastFetched` is rewritten
+  on every session (caam #11 / #13). Fix `c4d61bc`: hash **only `oauthAccount` / `userID` + the
   tokens**
-- **Um bloco `oauthAccount` em cache faz o Claude Code reportar a conta errada *depois* de um switch
-  correto** (clauth #17). Fix `f3b754a`: **apagar o bloco a cada switch** para o CC re-derivar
-- **claude-swap #43:** trocar só o token não bastava — a extensão lê `oauthAccount` de `~/.claude.json`,
-  viu divergência e **abriu a tela de login, revertendo para o slot anterior**. A resposta atual do
-  cswap é emendar o bloco `oauthAccount` no `~/.claude.json` (`switcher.py:5227` e `5483`)
-  **sob `claude_config_lock()`**. Para Windows + VSCode isso é obrigatório: **credencial e identidade no
-  mesmo passo travado**
-- **Em Claude Code v2.1.81, `~/.claude/.credentials.json` pode não existir** — a autenticação mora no
-  `~/.claude.json`, que é "opcional" (relator do caam #11)
-- **caam #16:** `.credentials.lock` **tem de ser arquivo real por perfil** — symlinká-lo faz duas
-  sessões Claude fazerem flock no mesmo caminho e serializarem, matando o propósito. E `.claude.json`
-  **tem de ser real** porque o Claude Code o reescreve a cada execução
+- **A cached `oauthAccount` block makes Claude Code report the wrong account *after* a correct
+  switch** (clauth #17). Fix `f3b754a`: **delete the block on every switch** so that CC re-derives it
+- **claude-swap #43:** swapping only the token was not enough — the extension reads `oauthAccount` from `~/.claude.json`,
+  saw a divergence and **opened the login screen, reverting to the previous slot**. cswap's current
+  answer is to splice the `oauthAccount` block into `~/.claude.json` (`switcher.py:5227` and `5483`)
+  **under `claude_config_lock()`**. For Windows + VSCode this is mandatory: **credential and identity in the
+  same locked step**
+- **In Claude Code v2.1.81, `~/.claude/.credentials.json` may not exist** — authentication lives in
+  `~/.claude.json`, which is "optional" (reporter of caam #11)
+- **caam #16:** `.credentials.lock` **has to be a real file per profile** — symlinking it makes two
+  Claude sessions flock the same path and serialise, defeating the purpose. And `.claude.json`
+  **has to be real** because Claude Code rewrites it on every run
 
-### 5.11 Os buracos abertos do claude-swap que vale herdar resolvidos
+### 5.11 claude-swap's open holes worth inheriting already solved
 
-| Issue | O que ninguém resolveu | O que fazer no dia 1 |
+| Issue | What nobody solved | What to do on day 1 |
 |---|---|---|
-| **#218** (aberta) | **Strike de token morto sem saída**, node-local e ligado ao fingerprint. Dois nós com credencial byte-idêntica deram veredictos opostos. O nó condenador não recupera: o strike só solta em mudança de fingerprint, fingerprint só muda em refresh, e um slot com strike nunca refresca. `cswap import --force` de uma cópia boa **não** limpou. Só re-login quebrou — e isso rotaciona a linhagem que os outros nós usavam | **Verbo explícito de limpar strike.** Strike com TTL e re-teste, nunca permanente; import do operador anula |
-| **#187** (aberta) | O perfil de sessão detém uma geração de refresh **mais nova** que o backup (o claude rotaciona dentro do perfil sem sincronizar de volta). Na expiração sem processo vivo o coletor cai no backup, esse refresh velho retorna `invalid_grant`, e a conta é marcada morta **sem que a linhagem do perfil tenha sido testada** | Registrar **qual store detém a linhagem mais nova**; nunca condenar a linhagem A com evidência do store B |
-| **#217** + **#206** + **#161** (todas abertas) | O slot ativo é sondado com a credencial "viva"; quando o ativo é um perfil `CLAUDE_CONFIG_DIR`, isso resolve para o token do perfil **default** — a quota de uma conta é exibida e decidida sob o nome de outra. **Medido: 10 %/25 % mostrados para o slot 3 eram do slot 1; o real era 22 %/9 %.** O guarda de lockstep não disparou porque os `resets_at` diferiam por microssegundos. E #206 é o lado da escrita: `switch` grava no Keychain do perfil default e no arquivo-semente do perfil de sessão — *"when either side later refreshes, the OAuth rotation invalidates the other's copy"* | Resolver credencial por perfil **na leitura e na escrita**; validar toda amostra contra `email + organizationUuid` do slot e **descartar divergentes** |
-| **#208** (aberta) | Valor congelado por 429 é consumido como medição exata; a conta ativa a 96 % **nunca dispara o threshold** | **Anexar idade e confiança** a qualquer valor usado num teste de limiar. Um lower bound monótono é seguro para "é um bom alvo?" e **inseguro** para "devo sair daqui?" |
-| **#220** (aberta) | O limitador de `/api/oauth/usage` chaveia na **conta**, não em (token × UA) | Não planejar orçamento de polling como per-token; ter um `refresh` manual que ignora planos e TTL |
-| **#165** (aberta) | Sem recuperação explícita para token expirado sob posse de um processo vivo | Verbo `recover` que **pede ao próprio dono que refresque**, com re-leitura e checagem de identidade depois |
-| **#90** (aberta) | Sem supervisão como serviço. **No Windows é Task Scheduler, e nada existe** | Instalador de serviço desde o início |
-| **#107** | Sem `login` próprio; ainda exige a dança logout/login/add | Um coordenador que faz o OAuth de navegador sozinho elimina a dança **e o risco de #117** |
-| **#194** | Contas com headroom de extra-usage tratadas como esgotadas | Modelar extra-usage como **alvo de último recurso**, não como exaustão |
-| **#157** (fechada, PR #160) | O claim cross-process de 10 s (`lastAttemptAt`) era **mais curto que o caminho que protegia** (5 s usage + 10 s refresh + 5 s retry, mais stagger de 250 ms/conta). Dois coletores corriam para a mesma linha | Correção deles, copiável: lease separado `claimUntil` de **90 s** + **`claimId` aleatório como fencing token**; aceitar resultado só se **identidade do slot E claimId** ainda casarem **sob o file lock**; commit atômico de medição + próximo plano; limpar o lease em sucesso, falha **e** sentinela; **revogar o claim quando as credenciais são refrescadas** |
-| **#117** / PR #121 | O backup no momento do switch pode capturar a conta **errada** quando uma sessão viva escreve seu token no meio | Checagem de ownership que **falha aberta** quando não consegue verificar |
-| **#95** | Mesma conta em vários PCs + sessões longas hibernadas + switches "2 → 2" repetidos, cada um logando "Backed up / Wrote / Updated" | Um **self-switch que re-faz backup** é exatamente a forma de envenenamento de slot de #79/#117 — detectar e virar no-op |
-| **#96**, **#105**, **#192** (fechadas) | usage congela quando o claude rotaciona dentro do perfil · contas com refresh morto congelavam e retentavam para sempre sem sinal de "re-login needed" · itens de sessão compartilhados apontando para caminho não resolvido, e a **escrita atômica de um salto só do Claude Code destacou silenciosamente settings gerenciados por dotfiles** | — |
+| **#218** (open) | **A dead-token strike with no way out**, node-local and tied to the fingerprint. Two nodes with a byte-identical credential gave opposite verdicts. The condemning node does not recover: the strike only clears on a fingerprint change, the fingerprint only changes on a refresh, and a struck slot never refreshes. `cswap import --force` from a good copy did **not** clear it. Only a re-login broke it — and that rotates the lineage the other nodes were using | **An explicit verb to clear a strike.** A strike with a TTL and a re-test, never permanent; an operator import overrides it |
+| **#187** (open) | The session profile holds a **newer** refresh generation than the backup (claude rotates inside the profile without syncing back). On expiry with no live process the collector falls back to the backup, that old refresh returns `invalid_grant`, and the account is marked dead **without the profile's lineage ever having been tested** | Record **which store holds the newest lineage**; never condemn lineage A with evidence from store B |
+| **#217** + **#206** + **#161** (all open) | The active slot is probed with the "live" credential; when the active one is a `CLAUDE_CONFIG_DIR` profile, that resolves to the **default** profile's token — one account's quota is shown and decided under another's name. **Measured: 10 %/25 % shown for slot 3 belonged to slot 1; the real value was 22 %/9 %.** The lockstep guard did not fire because the `resets_at` differed by microseconds. And #206 is the write side: `switch` writes to the default profile's Keychain and to the session profile's seed file — *"when either side later refreshes, the OAuth rotation invalidates the other's copy"* | Resolve the credential per profile **on read and on write**; validate every sample against the slot's `email + organizationUuid` and **discard the divergent ones** |
+| **#208** (open) | A value frozen by a 429 is consumed as an exact measurement; the active account at 96 % **never fires the threshold** | **Attach age and confidence** to any value used in a threshold test. A monotonic lower bound is safe for "is it a good target?" and **unsafe** for "should I leave here?" |
+| **#220** (open) | The `/api/oauth/usage` limiter keys on the **account**, not on (token × UA) | Do not plan the polling budget as per-token; have a manual `refresh` that ignores plans and TTL |
+| **#165** (open) | No explicit recovery for an expired token held by a live process | A `recover` verb that **asks the owner itself to refresh**, with a re-read and an identity check afterwards |
+| **#90** (open) | No supervision as a service. **On Windows it is Task Scheduler, and nothing exists** | A service installer from the start |
+| **#107** | No `login` of its own; still requires the logout/login/add dance | A coordinator that does the browser OAuth by itself eliminates the dance **and the risk of #117** |
+| **#194** | Accounts with extra-usage headroom treated as exhausted | Model extra-usage as a **last-resort target**, not as exhaustion |
+| **#157** (closed, PR #160) | The 10 s cross-process claim (`lastAttemptAt`) was **shorter than the path it protected** (5 s usage + 10 s refresh + 5 s retry, plus a 250 ms/account stagger). Two collectors raced for the same row | Their fix, copyable: a separate `claimUntil` lease of **90 s** + **a random `claimId` as a fencing token**; accept a result only if **the slot identity AND the claimId** still match **under the file lock**; an atomic commit of the measurement + the next plan; clear the lease on success, failure **and** sentinel; **revoke the claim when the credentials are refreshed** |
+| **#117** / PR #121 | The backup at the moment of the switch can capture the **wrong** account when a live session writes its token midway | An ownership check that **fails open** when it cannot verify |
+| **#95** | The same account on several PCs + long hibernated sessions + repeated "2 → 2" switches, each logging "Backed up / Wrote / Updated" | A **self-switch that re-does the backup** is exactly the slot-poisoning shape of #79/#117 — detect it and turn it into a no-op |
+| **#96**, **#105**, **#192** (closed) | usage freezes when claude rotates inside the profile · accounts with a dead refresh froze and retried forever with no "re-login needed" signal · shared session items pointing at an unresolved path, and **Claude Code's single-hop atomic write silently detached dotfile-managed settings** | — |
 
 ---
 
 <a id="6"></a>
 ## 6. Windows
 
-### 6.1 Onde mora a credencial — resolvido, e do melhor jeito possível
+### 6.1 Where the credential lives — solved, and in the best way possible
 
-`credentials.py:635-690` (`_write_oauth_credentials`), comentário literal: *"Linux/WSL/Windows always
-write the file"*. Caminho em `paths.py:80-82`:
+`credentials.py:635-690` (`_write_oauth_credentials`), literal comment: *"Linux/WSL/Windows always
+write the file"*. Path in `paths.py:80-82`:
 
 ```
-<CLAUDE_CONFIG_DIR ou %USERPROFILE%>\.claude\.credentials.json
+<CLAUDE_CONFIG_DIR or %USERPROFILE%>\.claude\.credentials.json
 ```
 
-- **DPAPI: nada.** Grep por `DPAPI|CryptProtectData|win32security|icacls|ACL` no claude-swap retorna
+- **DPAPI: nothing.** A grep for `DPAPI|CryptProtectData|win32security|icacls|ACL` in claude-swap returns
   zero
-- **Credential Manager: tentado e abandonado.** Issue #45 — `CredWrite` falha com **erro 1783** ("The
-  stub received bad data") porque o Credential Manager guarda em **UTF-16** e o limite é ~2500 **bytes**
-  = ~1250 caracteres; um `.credentials.json` de 1510 caracteres = **3020 bytes** e estoura. Migrado para
-  arquivos base64 `.enc` em **PR #46 / v0.11.0**; migração write→verify→delete em
+- **Credential Manager: tried and abandoned.** Issue #45 — `CredWrite` fails with **error 1783** ("The
+  stub received bad data") because Credential Manager stores in **UTF-16** and the limit is ~2500 **bytes**
+  = ~1250 characters; a 1510-character `.credentials.json` = **3020 bytes** and overflows. Migrated to
+  base64 `.enc` files in **PR #46 / v0.11.0**; write→verify→delete migration in
   `migrations.py:133-260` (`migrate_windows_keyring_to_files`)
-- **Assimetria fácil de errar:** `paths.py:42-53` → `%USERPROFILE%\.claude.json` — na **home**, não
-  dentro de `.claude\`. **Exceto** se `<config_home>\.config.json` existir (legado tem precedência)
-- Raiz de backup do cswap no Windows: `~/.claude-swap-backup`, **sem XDG** (`paths.py:90-108`)
+- **An easy asymmetry to get wrong:** `paths.py:42-53` → `%USERPROFILE%\.claude.json` — in the **home**, not
+  inside `.claude\`. **Except** if `<config_home>\.config.json` exists (legacy takes precedence)
+- cswap's backup root on Windows: `~/.claude-swap-backup`, **no XDG** (`paths.py:90-108`)
 
-### 6.2 O buraco que ninguém fechou: permissões
+### 6.2 The hole nobody closed: permissions
 
-**No claude-swap, *todo* `os.chmod(0o600)` está atrás de `if sys.platform != "win32"`** — nove lugares:
+**In claude-swap, *every* `os.chmod(0o600)` sits behind `if sys.platform != "win32"`** — nine places:
 `credentials.py:471,487` · `session.py:591,596,614` · `mappings.py:123,132` · `settings.py:470,479` ·
-`migrations.py:92` · `transfer.py:119`. O arquivo herda a ACL do diretório pai e nada mais.
+`migrations.py:92` · `transfer.py:119`. The file inherits the parent directory's ACL and nothing more.
 
-**No clauth, `.mode(0o600)` e `mkdir_700` são `#[cfg(unix)]`**; no Windows degradam para
-`std::fs::write` + rename **sem nenhuma restrição de ACL**. O README deles é preciso ao dizer "0600
+**In clauth, `.mode(0o600)` and `mkdir_700` are `#[cfg(unix)]`**; on Windows they degrade to
+`std::fs::write` + rename **with no ACL restriction at all**. Their README is precise in saying "0600
 permissions **on Unix**".
 
-> **Oportunidade concreta:** DACL restrita ao SID do usuário, e/ou DPAPI (`CryptProtectData`) para o
-> cofre em repouso. Seria o **primeiro projeto do levantamento** a fazer isso.
+> **A concrete opportunity:** a DACL restricted to the user's SID, and/or DPAPI (`CryptProtectData`) for the
+> vault at rest. It would be the **first project in the survey** to do so.
 
-### 6.3 O `claude` no Windows é um shim, e três projetos tropeçaram nisso
+### 6.3 `claude` on Windows is a shim, and three projects tripped over it
 
-| Projeto | Sintoma | Solução |
+| Project | Symptom | Solution |
 |---|---|---|
-| claude-swap | `subprocess` com `"claude"` puro não resolve — **PATHEXT não é aplicado** | `shutil.which` (`session.py:644`, issue #54 / v0.13.1) |
-| clauth | `Command::new` do Rust idem — *"npm installs `claude` as a `.cmd` shim that Rust's bare `Command::new` can't resolve (no PATHEXT search)"* | crate `which`, **preferindo o candidato `.exe`** (`Cargo.toml` `[target.'cfg(windows)'.dependencies]`, uso em `src/runtime.rs:2060-2076`) |
-| ccs | `escapeShellArg` emitia aspas de **PowerShell**, mas `spawn(shell: true)` usa **cmd.exe** → `claude.cmd` nunca subia | issue **#465**, regressão da v7.36.0 |
+| claude-swap | `subprocess` with a bare `"claude"` does not resolve — **PATHEXT is not applied** | `shutil.which` (`session.py:644`, issue #54 / v0.13.1) |
+| clauth | Rust's `Command::new` likewise — *"npm installs `claude` as a `.cmd` shim that Rust's bare `Command::new` can't resolve (no PATHEXT search)"* | the `which` crate, **preferring the `.exe` candidate** (`Cargo.toml` `[target.'cfg(windows)'.dependencies]`, used in `src/runtime.rs:2060-2076`) |
+| ccs | `escapeShellArg` emitted **PowerShell** quoting, but `spawn(shell: true)` uses **cmd.exe** → `claude.cmd` never started | issue **#465**, a v7.36.0 regression |
 
-> Em Go, `exec.LookPath` considera PATHEXT no Windows — **mas confirme antes de confiar**, e prefira
-> resolver o caminho absoluto uma vez em vez de passar o nome cru para cada spawn.
+> In Go, `exec.LookPath` considers PATHEXT on Windows — **but confirm it before relying on it**, and prefer
+> resolving the absolute path once instead of passing the raw name to every spawn.
 
-### 6.4 Abrir o navegador para o login OAuth — a armadilha mais cara
+### 6.4 Opening the browser for the OAuth login — the costliest trap
 
-`src/platform.rs` do clauth usa **`rundll32 url.dll,FileProtocolHandler`, e não `cmd /C start`**.
-Comentário verificado em máquina Windows real:
+clauth's `src/platform.rs` uses **`rundll32 url.dll,FileProtocolHandler`, not `cmd /C start`**.
+Comment verified on a real Windows machine:
 
-> `cmd.exe` **re-tokeniza a linha de comando**, então cada `&` na query string quebra a URL em comandos
-> separados (a biblioteca padrão só cita argumentos que contenham espaço, tab ou aspa), e os `%xx` do
-> percent-encoding **correm risco de expansão de variável mesmo entre aspas**.
+> `cmd.exe` **re-tokenises the command line**, so every `&` in the query string breaks the URL into separate
+> commands (the standard library only quotes arguments containing a space, tab or quote), and the `%xx` of
+> percent-encoding **risk variable expansion even inside quotes**.
 
-**Isso é diretamente o fluxo de login OAuth no Windows** — a URL de autorização é cheia de `&` e `%`.
+**This is directly the OAuth login flow on Windows** — the authorisation URL is full of `&` and `%`.
 
-Para comparação, o teamclaude usa apenas `start` vs `open`/`xdg-open` (`src/oauth.js:427`), sem essa
-proteção.
+For comparison, teamclaude uses only `start` vs `open`/`xdg-open` (`src/oauth.js:427`), without this
+protection.
 
-### 6.5 Symlinks, junctions e o `rmtree` que destrói o alvo
+### 6.5 Symlinks, junctions and the `rmtree` that destroys the target
 
-- **Symlink no Windows exige Developer Mode ou o privilégio `SeCreateSymbolicLink`.** O ccs falhava sem
-  ele e **`ccs sync` reportava sucesso com 0 de 3 instalados** (issue #45)
-- **O clauth decide por probe em tempo de execução, não por `#ifdef`** (`detect_link_mode`,
-  `src/runtime.rs:2108`): escreve `.clauth-probe-target`, tenta `symlink_file` para
-  `.clauth-probe-link`, e qualquer falha cai para o modo de cópia. Consequências no modo cópia: a árvore
-  vira `copy_tree`; o sufixo de sessão some e **todas as sessões do perfil compartilham uma árvore só**;
-  troca de credencial por sessão é **recusada estruturalmente** (`SwapUnsupported::SharedRuntimeTree`,
-  `src/runtime.rs:920`); e o reconcile vira espelho byte a byte de 1 s
-- `create_symlink` do clauth tenta `symlink_file` e **cai para `std::fs::copy`** (`src/claude.rs:425`)
-- **Junctions são invisíveis para `islink()`** — claude-swap PR #159 (aberto): junction é um reparse
-  point que `os.path.islink()` reporta como `False`, então **`shutil.rmtree` recursa *através* dele e
-  apagaria o `~/.claude/projects` real**. Exige `_is_reparse_link()` + `safe_rmtree()`
-- O ccs usa **junction** para symlinks no Windows (`src/management/shared-manager/symlink-helpers.ts:76`)
+- **A symlink on Windows requires Developer Mode or the `SeCreateSymbolicLink` privilege.** ccs failed without
+  it and **`ccs sync` reported success with 0 of 3 installed** (issue #45)
+- **clauth decides by a runtime probe, not by `#ifdef`** (`detect_link_mode`,
+  `src/runtime.rs:2108`): it writes `.clauth-probe-target`, tries `symlink_file` to
+  `.clauth-probe-link`, and any failure falls back to copy mode. Consequences in copy mode: the tree
+  becomes `copy_tree`; the session suffix disappears and **all of the profile's sessions share a single tree**;
+  a per-session credential swap is **structurally refused** (`SwapUnsupported::SharedRuntimeTree`,
+  `src/runtime.rs:920`); and the reconcile becomes a 1 s byte-for-byte mirror
+- clauth's `create_symlink` tries `symlink_file` and **falls back to `std::fs::copy`** (`src/claude.rs:425`)
+- **Junctions are invisible to `islink()`** — claude-swap PR #159 (open): a junction is a reparse
+  point that `os.path.islink()` reports as `False`, so **`shutil.rmtree` recurses *through* it and
+  would delete the real `~/.claude/projects`**. Requires `_is_reparse_link()` + `safe_rmtree()`
+- ccs uses a **junction** for symlinks on Windows (`src/management/shared-manager/symlink-helpers.ts:76`)
 
-> **Em Go: checar `FILE_ATTRIBUTE_REPARSE_POINT` antes de qualquer remoção recursiva.**
+> **In Go: check `FILE_ATTRIBUTE_REPARSE_POINT` before any recursive removal.**
 
-### 6.6 Encoding de console — dois crashes duros
+### 6.6 Console encoding — two hard crashes
 
-- **claude-swap #12:** `UnicodeDecodeError` lendo `.claude.json` — `Path.read_text()` sem encoding usa a
+- **claude-swap #12:** `UnicodeDecodeError` reading `.claude.json` — `Path.read_text()` without an encoding uses the
   ANSI code page (cp1252)
-- **claude-swap #113:** `UnicodeEncodeError` escrevendo `●`, `→`, `├─└` em console cp1252. **O pior caso
-  crasheia *depois* do movimento destrutivo de slot em `add_account`, deixando o cofre parcialmente
-  migrado.** Corrigido pelo PR #114: reconfigurar stdout/stderr para UTF-8 no início do `main()`
+- **claude-swap #113:** `UnicodeEncodeError` writing `●`, `→`, `├─└` to a cp1252 console. **The worst case
+  crashes *after* the destructive slot move in `add_account`, leaving the vault partially
+  migrated.** Fixed by PR #114: reconfigure stdout/stderr to UTF-8 at the start of `main()`
 
-### 6.7 Locks e liveness de processo
+### 6.7 Locks and process liveness
 
 | | |
 |---|---|
-| **claude-swap** | `msvcrt.locking(fd, LK_NBLCK, 1)` — 1 byte, **mandatório**. Liveness de PID via `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION=0x1000)` + `CloseHandle` (`process_detection.py:73-86`). Normalização de path como chave: `os.path.normcase` (`mappings.py:29-38`) |
-| **caam** | `internal/health/lock_windows.go` é um **no-op que retorna `nil`** — comentário literal: *"No-op for Windows to allow compilation without complex syscall logic"*. **Nenhuma serialização entre processos.** E `isProcessAlive` **sempre retorna `false`** (`internal/signals/process_windows.go`), com o comentário *"treat as unknown/dead so stale pid files do not block startup"* — **dois daemons podem rodar simultâneos** |
-| **clauth** | ciente de que os locks do Windows são **mandatórios** (`LockFileEx`), o que muda como o próprio arquivo de lock é tratado (`src/daemon/mod.rs:69`) |
+| **claude-swap** | `msvcrt.locking(fd, LK_NBLCK, 1)` — 1 byte, **mandatory**. PID liveness via `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION=0x1000)` + `CloseHandle` (`process_detection.py:73-86`). Path normalisation as a key: `os.path.normcase` (`mappings.py:29-38`) |
+| **caam** | `internal/health/lock_windows.go` is a **no-op that returns `nil`** — literal comment: *"No-op for Windows to allow compilation without complex syscall logic"*. **No serialisation between processes.** And `isProcessAlive` **always returns `false`** (`internal/signals/process_windows.go`), with the comment *"treat as unknown/dead so stale pid files do not block startup"* — **two daemons can run simultaneously** |
+| **clauth** | aware that Windows locks are **mandatory** (`LockFileEx`), which changes how the lock file itself is handled (`src/daemon/mod.rs:69`) |
 
-### 6.8 CI e distribuição
+### 6.8 CI and distribution
 
-| Projeto | Runner Windows no CI? | Distribuição |
+| Project | Windows runner in CI? | Distribution |
 |---|---|---|
-| **claude-swap** | ✅ **sim** — `.github/workflows/ci.yml`, job `test-windows`; ~1545 testes passam, 41 pulados (contra 3 no Linux) | — |
-| **caam** | ❌ só cross-build `GOOS=windows GOARCH=amd64` (arm64 excluído), `.github/workflows/ci.yml:153-179`. **Só é possível porque não há cgo** (`modernc.org/sqlite`) | `caam_<version>_windows_amd64.zip`, Scoop documentado. Issue #26: o README apontava para um nome que a release nunca publicou |
-| **better-ccflare** | ❌ todos os jobs em `ubuntu-latest`; o `.exe` sai de cross-compile do Bun (`release.yml:383`) | **`.exe` assinado com Authenticode via SignPath** (`.signpath/artifact-configuration.xml`) — só o PE; ELF/Mach-O passam sem assinatura. **Sem fricção de SmartScreen** |
-| **CC-Router** | ✅ `windows-latest`, Node 20 e 22 (`.github/workflows/ci.yml:17`) — build, type-check, testes e smoke da CLI | — |
-| **teamclaude** | ❌ nenhum | `serviceKind()` devolve `null` no Windows; instalar serviço retorna `{ok: false, error: 'No service integration for win32'}`. **PR #153 exclui Windows explicitamente** |
-| **tcr** | ❌ **nenhum target `*-pc-windows-*`** em `dist-workspace.toml`. O passo "enable windows longpaths" em `release.yml:116` é boilerplate do cargo-dist, **não** significa artefato Windows | — |
-| **CRS** | ❌ **zero** arquivos `.bat`/`.ps1`/`.cmd`. `package.json` chama bash direto. `scripts/manage.js` e `cli/index.js` **não têm nenhuma checagem de `process.platform`**. Redis é dependência dura | — |
-| **CliGate** | **Windows é plataforma primária** — `electron-builder --win`, `CliGate.Setup.<ver>.exe` em todo release, 22 referências a `win32`. Controle de desktop é **exclusivo de Windows** (agente Python com `uiautomation`/`ctypes.user32`; macOS é stub e o helper Swift *"foi escrito às cegas no Windows, nunca compilado"*). **Sem Dockerfile** | — |
+| **claude-swap** | ✅ **yes** — `.github/workflows/ci.yml`, job `test-windows`; ~1545 tests pass, 41 skipped (against 3 on Linux) | — |
+| **caam** | ❌ only a `GOOS=windows GOARCH=amd64` cross-build (arm64 excluded), `.github/workflows/ci.yml:153-179`. **Only possible because there is no cgo** (`modernc.org/sqlite`) | `caam_<version>_windows_amd64.zip`, Scoop documented. Issue #26: the README pointed to a name the release never published |
+| **better-ccflare** | ❌ all jobs on `ubuntu-latest`; the `.exe` comes out of Bun's cross-compile (`release.yml:383`) | **`.exe` signed with Authenticode via SignPath** (`.signpath/artifact-configuration.xml`) — only the PE; ELF/Mach-O go unsigned. **No SmartScreen friction** |
+| **CC-Router** | ✅ `windows-latest`, Node 20 and 22 (`.github/workflows/ci.yml:17`) — build, type-check, tests and a CLI smoke test | — |
+| **teamclaude** | ❌ none | `serviceKind()` returns `null` on Windows; installing a service returns `{ok: false, error: 'No service integration for win32'}`. **PR #153 explicitly excludes Windows** |
+| **tcr** | ❌ **no `*-pc-windows-*` target** in `dist-workspace.toml`. The "enable windows longpaths" step in `release.yml:116` is cargo-dist boilerplate, it does **not** mean a Windows artefact | — |
+| **CRS** | ❌ **zero** `.bat`/`.ps1`/`.cmd` files. `package.json` calls bash directly. `scripts/manage.js` and `cli/index.js` **have no `process.platform` check at all**. Redis is a hard dependency | — |
+| **CliGate** | **Windows is the primary platform** — `electron-builder --win`, `CliGate.Setup.<ver>.exe` in every release, 22 references to `win32`. Desktop control is **Windows-only** (a Python agent with `uiautomation`/`ctypes.user32`; macOS is a stub and the Swift helper *"was written blind on Windows, never compiled"*). **No Dockerfile** | — |
 
-### 6.9 Interceptação no Windows custa um driver de kernel
+### 6.9 Interception on Windows costs a kernel driver
 
-O **CC-Router** é o único com interceptação real: chave Run do registro
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valor `CC-Router-Interceptor`
-(`src/interceptor/mitmproxy-manager.ts:38-39, 580-620`), lançando `mitmdump --mode local:Claude.exe`.
+**CC-Router** is the only one with real interception: the registry Run key
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `CC-Router-Interceptor`
+(`src/interceptor/mitmproxy-manager.ts:38-39, 580-620`), launching `mitmdump --mode local:Claude.exe`.
 
-**Escopo por processo no Windows é WinDivert — um driver de kernel WFP** (comentário `:10`), que exige
-**instalação de driver e elevação de admin** (`:172`: *"sudo on macOS/Linux, admin on Windows"*). CA via
-`certutil` (`:189-190`). E `cc-router service` **não** tem serviço nativo — aponta para `pm2-installer`.
+**Per-process scope on Windows is WinDivert — a WFP kernel driver** (comment `:10`), which requires
+**driver installation and admin elevation** (`:172`: *"sudo on macOS/Linux, admin on Windows"*). CA via
+`certutil` (`:189-190`). And `cc-router service` does **not** have a native service — it points to `pm2-installer`.
 
-> **É o MITM com escopo de processo que força o driver.** Escrever o arquivo de credencial não precisa
-> de nada disso.
+> **It is the process-scoped MITM that forces the driver.** Writing the credential file needs
+> none of that.
 
-### 6.10 Hooks de shell no Windows
+### 6.10 Shell hooks on Windows
 
-Do `claude-code-profiles` (`claude-profile-init.ps1:318-338`):
+From `claude-code-profiles` (`claude-profile-init.ps1:318-338`):
 
-| Shell | Mecanismo |
+| Shell | Mechanism |
 |---|---|
-| **PowerShell 6+** | `$ExecutionContext.InvokeCommand.LocationChangedAction` — hook real de mudança de diretório, encadeado a qualquer handler anterior |
-| **Windows PowerShell 5.1** | não tem esse hook → **embrulha `function global:prompt`**, guardando `$Script:CPPrevPrompt` e chamando-o |
-| **cmd.exe** | ❌ **sem hook de `cd` e sem wrapper transparente** — exige `call claude-profile.cmd`; o modo automático está documentado como "not on cmd.exe" |
+| **PowerShell 6+** | `$ExecutionContext.InvokeCommand.LocationChangedAction` — a real directory-change hook, chained to any previous handler |
+| **Windows PowerShell 5.1** | does not have that hook → **wraps `function global:prompt`**, saving `$Script:CPPrevPrompt` and calling it |
+| **cmd.exe** | ❌ **no `cd` hook and no transparent wrapper** — requires `call claude-profile.cmd`; automatic mode is documented as "not on cmd.exe" |
 
-Guardado por `$Script:CPLocationHookInstalled` para que re-dot-sourcing não encadeie o handler nele
-mesmo. `Invoke-CPAutoSwitch` (`265-312`) curto-circuita quando o diretório não mudou (o que também
-limita os avisos a 1 por entrada de diretório, não 1 por prompt), **ignora providers não-FileSystem**
-(`Registry:`, `Cert:`), e está todo em try/catch — *"Never let auto-switching break the prompt"*.
+Guarded by `$Script:CPLocationHookInstalled` so that re-dot-sourcing does not chain the handler onto
+itself. `Invoke-CPAutoSwitch` (`265-312`) short-circuits when the directory has not changed (which also
+limits the warnings to 1 per directory entry, not 1 per prompt), **ignores non-FileSystem providers**
+(`Registry:`, `Cert:`), and is all inside a try/catch — *"Never let auto-switching break the prompt"*.
 
-Caminhos: instalação em `%LOCALAPPDATA%\claude-profile`, profiles em `%LOCALAPPDATA%\claude-profiles\`.
-**Git Bash/MSYS2 compartilha o mesmo diretório** e converte com `cygpath -w` antes de entregar ao
-`claude.exe` nativo (issue #3, fechada).
+Paths: installation in `%LOCALAPPDATA%\claude-profile`, profiles in `%LOCALAPPDATA%\claude-profiles\`.
+**Git Bash/MSYS2 shares the same directory** and converts with `cygpath -w` before handing over to the native
+`claude.exe` (issue #3, closed).
 
-Precedência (`ps1:276`): `use` explícito ganha de `.claude-profile` —
+Precedence (`ps1:276`): an explicit `use` wins over `.claude-profile` —
 `if ($env:CLAUDE_CONFIG_DIR -and ($env:CLAUDE_CONFIG_DIR -ne $env:CLAUDE_PROFILE_AUTO_SET)) { return }`.
-`CLAUDE_PROFILE_AUTO_SET` é **variável de ambiente, não de script**, de propósito: para que shells
-aninhados saibam se o valor veio de auto-switch ou de escolha explícita. Validação de nome:
+`CLAUDE_PROFILE_AUTO_SET` is **an environment variable, not a script one**, on purpose: so that nested
+shells know whether the value came from an auto-switch or an explicit choice. Name validation:
 `^[A-Za-z0-9_-]+$` (`ps1:293`).
 
-### 6.11 `ccs env` no PowerShell
+### 6.11 `ccs env` in PowerShell
 
-`src/commands/env-command.ts`: `type ShellType = 'bash' | 'fish' | 'powershell'`; entradas aceitas
-`auto|bash|zsh|fish|powershell` (`zsh` é remapeado para `bash`). `detectShell()` (`27-35`):
+`src/commands/env-command.ts`: `type ShellType = 'bash' | 'fish' | 'powershell'`; accepted inputs
+`auto|bash|zsh|fish|powershell` (`zsh` is remapped to `bash`). `detectShell()` (`27-35`):
 
 ```ts
 if (shell.includes('pwsh') || process.platform === 'win32') return 'powershell'
 ```
 
-**Auto-seleciona PowerShell em win32, sem precisar de flag.** O ramo powershell emite
-`$env:KEY = 'value'`, escapando `'` → `''`.
+**It auto-selects PowerShell on win32, with no flag needed.** The powershell branch emits
+`$env:KEY = 'value'`, escaping `'` → `''`.
 
-**Pegadinha:** todos os exemplos do help usam `eval $(ccs env ...)`, que é bash. Em PowerShell seria
-`ccs env x --shell powershell | Invoke-Expression` — e isso **não está documentado em lugar nenhum**.
+**Gotcha:** every example in the help uses `eval $(ccs env ...)`, which is bash. In PowerShell it would be
+`ccs env x --shell powershell | Invoke-Expression` — and that **is not documented anywhere**.
 
-### 6.12 Outras armadilhas de Windows, uma linha cada
+### 6.12 Other Windows traps, one line each
 
-- **better-ccflare #63:** `npm i -g` gera `.cmd` com barra dupla (`nodejs\\node_modules`); causa é bug do
-  npm (`npm/cli#969`), não do projeto. Workaround: `npx`, `.exe` pré-compilado, ou `bun install -g`
-- **better-ccflare #44:** `--add-account` falha **em silêncio** por duas causas independentes — um
-  adapter falso que devolve string vazia quando `--mode` é passado, e **`prompt()` não funcionar em
-  binário compilado**. O segundo é problema de **binário**, não de sistema operacional, e reaparece em
-  Windows nativo
-- **ccs #85:** `ccs update` falha no PowerShell · **#871:** detecção do Codex prefere `codex.cmd`, exige
-  `CCS_CODEX_PATH=codex.ps1` · **#990:** a v7.69.1 reescrevia `args` de MCP como string TOML via wrapper
-  PowerShell
-- **claude-swap #44** (`styris-ame`, Win 11): switch para conta 1 + `claude --resume` de uma sessão da
-  conta 2 → `Please run /login · API Error: 401`. **Nunca reproduzido pelo mantenedor; fechada sem
-  correção**
-- **claude-swap `session.py:468-472`:** `os.exec*` desanexa do console de forma confusa no Windows — o
-  cswap permanece como processo pai
-- **caam:** PTY é stub `ErrNotSupported` (`internal/pty/controller_windows.go`) — **ConPTY nunca
-  implementado**, então `caam run`/`exec` com auto-handoff, monitor e login em lote são **inertes**.
-  Sinais: só `os.Interrupt`. `getSysProcAttr()` devolve struct vazio, com comentário admitindo que não há
-  equivalente. Detecção de daemon do Codex explicitamente "unsupported"
-- **better-ccflare `retry.ts:85-93`:** fallback de sleep síncrono usa
-  `spawnSync("timeout", ["/t N"], {shell: true})` em win32
+- **better-ccflare #63:** `npm i -g` generates a `.cmd` with a double backslash (`nodejs\\node_modules`); the cause is an
+  npm bug (`npm/cli#969`), not the project's. Workaround: `npx`, a precompiled `.exe`, or `bun install -g`
+- **better-ccflare #44:** `--add-account` fails **silently** for two independent causes — a
+  fake adapter that returns an empty string when `--mode` is passed, and **`prompt()` not working in a
+  compiled binary**. The second is a **binary** problem, not an operating-system one, and reappears on
+  native Windows
+- **ccs #85:** `ccs update` fails in PowerShell · **#871:** Codex detection prefers `codex.cmd`, requires
+  `CCS_CODEX_PATH=codex.ps1` · **#990:** v7.69.1 rewrote MCP `args` as a TOML string via a PowerShell
+  wrapper
+- **claude-swap #44** (`styris-ame`, Win 11): switch to account 1 + `claude --resume` of a session from
+  account 2 → `Please run /login · API Error: 401`. **Never reproduced by the maintainer; closed without
+  a fix**
+- **claude-swap `session.py:468-472`:** `os.exec*` detaches from the console confusingly on Windows —
+  cswap remains as the parent process
+- **caam:** PTY is an `ErrNotSupported` stub (`internal/pty/controller_windows.go`) — **ConPTY never
+  implemented**, so `caam run`/`exec` with auto-handoff, the monitor and batch login are **inert**.
+  Signals: only `os.Interrupt`. `getSysProcAttr()` returns an empty struct, with a comment admitting there is no
+  equivalent. Codex daemon detection explicitly "unsupported"
+- **better-ccflare `retry.ts:85-93`:** the synchronous sleep fallback uses
+  `spawnSync("timeout", ["/t N"], {shell: true})` on win32
 
-### 6.13 O que existe de tray/UI em Windows hoje
+### 6.13 What exists in tray/UI on Windows today
 
-**claude-swap #215:** protótipo de tray em **PowerShell 5.1 + WinForms** (`dosxnjos/claude-usage-tray`),
-**estritamente read-only**, que delega o switch ao `cswap`. O próprio autor removeu sua lógica de
-switch, com a frase que resume o anti-padrão nº 3 do [R6](06-handoff-e-brief-do-projeto.md):
+**claude-swap #215:** a tray prototype in **PowerShell 5.1 + WinForms** (`dosxnjos/claude-usage-tray`),
+**strictly read-only**, which delegates the switch to `cswap`. The author himself removed his
+switch logic, with the sentence that sums up anti-pattern no. 3 of [R6](06-handoff-and-project-brief.md):
 
 > *"Two engines over the same credentials is a race."*
 
-Também existe `countzero/windows_switch_claude_account` (script PowerShell standalone, citado em #38) e
-`John1106John/teamclaude-vscode-windows` (PowerShell, 2026-07-27, zero estrelas, não afiliado).
+There is also `countzero/windows_switch_claude_account` (a standalone PowerShell script, cited in #38) and
+`John1106John/teamclaude-vscode-windows` (PowerShell, 2026-07-27, zero stars, unaffiliated).
 
-### 6.14 A extensão do VSCode e `CLAUDE_CONFIG_DIR` — issue #30538, aberta
+### 6.14 The VSCode extension and `CLAUDE_CONFIG_DIR` — issue #30538, open
 
-Criada 2026-03-03, labels `bug` / `platform:macos` / `area:ide` / `platform:vscode`. **Último comentário
-2026-06-19, sem resposta de mantenedor.**
+Created 2026-03-03, labels `bug` / `platform:macos` / `area:ide` / `platform:vscode`. **Last comment
+2026-06-19, no answer from a maintainer.**
 
-Causa-raiz traçada por `pasrom` no `extension.js` minificado (extensão 2.1.70, comentário de
+Root cause traced by `pasrom` in the minified `extension.js` (extension 2.1.70, comment of
 2026-03-06):
 
 ```js
 IG() = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
 ```
 
-**A extensão lê a variável corretamente.** O problema é que o **processo do extension host nunca a
-recebe**:
+**The extension reads the variable correctly.** The problem is that the **extension host process never
+receives it**:
 
-- `terminal.integrated.env.*` só alcança processos de terminal
-- `claudeCode.claudeProcessWrapper` só vale ao spawnar a CLI
-- `claudeCode.environmentVariables` **não** propaga para o `process.env` do host
+- `terminal.integrated.env.*` only reaches terminal processes
+- `claudeCode.claudeProcessWrapper` only applies when spawning the CLI
+- `claudeCode.environmentVariables` does **not** propagate to the host's `process.env`
 
-**Resultado:** o `claude` spawnado roda no config dir certo, mas **session picker, `settings.json`,
-persistência de MCP/plugins, file history e plans todos leem `~/.claude`**.
+**Result:** the spawned `claude` runs in the right config dir, but **the session picker, `settings.json`,
+MCP/plugin persistence, file history and plans all read `~/.claude`**.
 
-**Confirmação específica de Windows** — `kdsrc`, extensão 2.1.178 e depois 2.1.181 (2026-06-19): no
-Windows 11 o `claudeCode.environmentVariables` **alcança a CLI spawnada** (verificado com
-`--user-data-dir` descartável e sem variável no ambiente), mas a metade do host continua reproduzindo:
-*"older sessions open empty and plugins/MCP don't persist across sessions."* Ele escreveu uma extensão
-pequena que injeta o config dir no host e **confirmou que resolve** — a correção seria uma única
-configuração (`claudeCode.configDir`) lida pelos dois lados. `wildan2711` (Windows 11 + WSL) confirma o
-mesmo.
+**Windows-specific confirmation** — `kdsrc`, extension 2.1.178 and then 2.1.181 (2026-06-19): on
+Windows 11 `claudeCode.environmentVariables` **reaches the spawned CLI** (verified with a disposable
+`--user-data-dir` and no variable in the environment), but the host half keeps reproducing:
+*"older sessions open empty and plugins/MCP don't persist across sessions."* He wrote a small
+extension that injects the config dir into the host and **confirmed that it solves it** — the fix would be a single
+setting (`claudeCode.configDir`) read by both sides. `wildan2711` (Windows 11 + WSL) confirms the
+same.
 
-**Único workaround que funciona:** lançar o VS Code de um shell com a variável exportada **e sem outra
-instância do VS Code já aberta** (senão o launch se funde à instância existente e herda o ambiente
-dela). `Piotr1215` acrescenta que `~/.claude/plugins/` também é hardcoded, afetando
+**The only workaround that works:** launch VS Code from a shell with the variable exported **and with no other
+VS Code instance already open** (otherwise the launch merges into the existing instance and inherits its
+environment). `Piotr1215` adds that `~/.claude/plugins/` is also hardcoded, affecting
 `installed_plugins.json`.
 
-Relacionadas: #4739 (travada — `/ide` falha com `CLAUDE_CONFIG_DIR` setado), #12719, #13840, #261
-(adicionou o suporte na CLI), #24963.
+Related: #4739 (locked — `/ide` fails with `CLAUDE_CONFIG_DIR` set), #12719, #13840, #261
+(added the support in the CLI), #24963.
 
-> **Decisão que sai daí, e é firme:** o kyōmei **escreve e troca `~/.claude/.credentials.json` no
-> caminho padrão**. Isolamento por config dir é apenas meio real dentro do VSCode, que é o alvo.
+> **The decision that comes out of this, and it is firm:** kyōmei **writes and swaps `~/.claude/.credentials.json` at the
+> default path**. Isolation by config dir is only half real inside VSCode, which is the target.
 
 ---
 
 <a id="7"></a>
-## 7. Autenticação e distribuição
+## 7. Authentication and distribution
 
-### 7.1 O modo remoto do better-ccflare — o parente mais próximo do nosso desenho
+### 7.1 better-ccflare's remote mode — the closest relative of our design
 
-**Onde a credencial fica:** em **texto claro no banco**.
+**Where the credential lives:** in **clear text in the database**.
 `accounts.refresh_token TEXT / access_token TEXT / api_key TEXT`
-(`bcf/packages/database/src/migrations.ts:116-118`). A única criptografia em repouso do projeto é
-`PAYLOAD_ENCRYPTION_KEY` (AES-256-GCM), e ela cobre **payloads de requisição/resposta**, não credenciais
+(`bcf/packages/database/src/migrations.ts:116-118`). The project's only encryption at rest is
+`PAYLOAD_ENCRYPTION_KEY` (AES-256-GCM), and it covers **request/response payloads**, not credentials
 (`payload-encryption.ts:4-12`).
 
-> **Quem lê o arquivo SQLite tem todos os refresh tokens.**
+> **Whoever reads the SQLite file has all the refresh tokens.**
 
-**Como o cliente autentica:** `ANTHROPIC_BASE_URL=https://servidor:8080` + `ANTHROPIC_AUTH_TOKEN=btr-…`
-(`bcf/README.md:338-374`, Option 3). A chave é extraída de `x-api-key` ou `Authorization: Bearer`
-(`extract-api-key.ts`). **Não há handshake, nonce, nem binding a máquina — é bearer puro.**
+**How the client authenticates:** `ANTHROPIC_BASE_URL=https://servidor:8080` + `ANTHROPIC_AUTH_TOKEN=btr-…`
+(`bcf/README.md:338-374`, Option 3). The key is extracted from `x-api-key` or `Authorization: Bearer`
+(`extract-api-key.ts`). **There is no handshake, no nonce, no binding to a machine — it is pure bearer.**
 
-**Formato da chave `btr-`** (`bcf/packages/types/src/api-key.ts:88-95`):
+**Format of the `btr-` key** (`bcf/packages/types/src/api-key.ts:88-95`):
 
 ```
-randomBytes(32) → base64url → remove não-alfanuméricos → substring(0,32) → prefixo "btr-"
-= 36 caracteres, ~190 bits
+randomBytes(32) → base64url → remove non-alphanumerics → substring(0,32) → prefix "btr-"
+= 36 characters, ~190 bits
 ```
 
-Armazenada como `scrypt(key, salt16B, 64B)` no formato `salt:hash`, comparada com `timingSafeEqual`
+Stored as `scrypt(key, salt16B, 64B)` in the `salt:hash` format, compared with `timingSafeEqual`
 (`:97-125`).
 
-> ⚠️ **`prefixLast8`** — os 8 últimos caracteres da chave — fica **em texto claro no banco**, usado como
-> pré-filtro para evitar scrypt em chaves que não batem. **É exposto em toda resposta da API de
-> listagem.** Reduz o espaço de busca de uma chave parcialmente vazada.
+> ⚠️ **`prefixLast8`** — the key's last 8 characters — sits **in clear text in the database**, used as a
+> pre-filter to avoid scrypt on keys that do not match. **It is exposed in every response of the listing
+> API.** It reduces the search space for a partially leaked key.
 
-**Papéis:** `admin | api-only` (`api-key.ts:4`). `api-only` só alcança `/v1/*` e `/messages/*`;
-`/api/debug/*` é admin-only **porque heap snapshots contêm segredos**.
+**Roles:** `admin | api-only` (`api-key.ts:4`). `api-only` only reaches `/v1/*` and `/messages/*`;
+`/api/debug/*` is admin-only **because heap snapshots contain secrets**.
 
-### 7.2 As três falhas de autenticação, todas em `auth-service.ts`
+### 7.2 The three authentication flaws, all in `auth-service.ts`
 
-**(1) A autenticação é implícita e reversível por acidente.**
+**(1) Authentication is implicit and reversible by accident.**
 
 ```
 isAuthenticationEnabled() = countActiveApiKeys() > 0
 ```
 
-> Desabilitar ou apagar a última chave **não tranca a porta — remove a porta.** O servidor volta a
-> aceitar qualquer requisição sem chave.
+> Disabling or deleting the last key **does not lock the door — it removes the door.** The server goes back to
+> accepting any request without a key.
 
-**(2) Corrida de confiança no bootstrap.** `POST /api/api-keys` é **isento de autenticação enquanto não
-existir nenhuma chave** (`auth-service.ts:360-366`), e o handler **aceita `role: "admin"` no corpo da
-requisição** (`handlers/api-keys.ts:39-54`). Quem alcançar a porta antes do operador criar a primeira
-chave **cunha uma chave de administrador**.
+**(2) A trust race at bootstrap.** `POST /api/api-keys` is **exempt from authentication while no
+key exists** (`auth-service.ts:360-366`), and the handler **accepts `role: "admin"` in the request
+body** (`handlers/api-keys.ts:39-54`). Whoever reaches the port before the operator creates the first
+key **mints an administrator key**.
 
-**(3) Sem throttle de força bruta.** Nenhum contador de tentativas em `auth-service.ts` nem em
+**(3) No brute-force throttle.** No attempt counter in `auth-service.ts` nor in
 `handlers/api-keys.ts`.
 
-**Pin de certificado: não existe.** Nenhuma referência a fingerprint/pinning no código. O caminho
-self-signed é instalar a CA no cliente + `NODE_OPTIONS="--use-system-ca"` (`README:~440-470`). O único
-`rejectUnauthorized: false` está no self-loop de keepalive, restrito a
+**Certificate pinning: does not exist.** No reference to fingerprint/pinning in the code. The
+self-signed path is to install the CA on the client + `NODE_OPTIONS="--use-system-ca"` (`README:~440-470`). The only
+`rejectUnauthorized: false` is in the keepalive self-loop, restricted to
 `localhost/127.0.0.1/::1` (`cache-keepalive-scheduler.ts:170-177`).
 
-**Revogação é imediata:** `getActiveApiKeys()` vai ao banco a cada requisição, **sem cache**
-(`database-operations.ts:1756`). O preço é **1 scrypt por requisição proxiada** — **19,1 ms medidos** na
-máquina do agente (a documentação afirma "< 10 ms"; **não bate**).
+**Revocation is immediate:** `getActiveApiKeys()` goes to the database on every request, **with no cache**
+(`database-operations.ts:1756`). The price is **1 scrypt per proxied request** — **19.1 ms measured** on the
+agent's machine (the documentation claims "< 10 ms"; **it does not match**).
 
-**Segredos internos fora de banda** (fix parcial da #216): `x-better-ccflare-internal-probe-secret`
-(por processo, marca auto-refresh/keepalive) e `x-better-ccflare-local-control-secret` (persistido na
-config, para o CLI notificar o próprio servidor). **Ambos falham fechado.** Token SSE de logs: 32 bytes
-hex, TTL 60 s, **uso único** (`mintLogsStreamToken`).
+**Out-of-band internal secrets** (partial fix of #216): `x-better-ccflare-internal-probe-secret`
+(per process, marks auto-refresh/keepalive) and `x-better-ccflare-local-control-secret` (persisted in the
+config, so that the CLI can notify its own server). **Both fail closed.** Logs SSE token: 32 bytes
+hex, 60 s TTL, **single use** (`mintLogsStreamToken`).
 
-**Lacuna para o nosso caso:** **#232** (aberta) — **não há como amarrar uma chave a um subconjunto de
-contas**. Uma chave alcança o pool inteiro.
+**Gap for our case:** **#232** (open) — **there is no way to tie a key to a subset of
+accounts**. A key reaches the whole pool.
 
-### 7.3 O modelo do clankermux — o que não copiar
+### 7.3 The clankermux model — what not to copy
 
-`cm/packages/http-api/src/services/auth-service.ts` tem **118 linhas contra 400+ do pai**. A política
-inteira:
+`cm/packages/http-api/src/services/auth-service.ts` has **118 lines against the parent's 400+**. The whole
+policy:
 
 ```
-/health            → público
-/api/*             → PÚBLICO      ← toda a API de gestão, sem autenticação
+/health            → public
+/api/*             → PUBLIC       ← the whole management API, without authentication
 /v1/*, /messages/* → api_key
-resto              → público
+the rest           → public
 ```
 
-Comentário explícito no código: *"The management surface (`/api/*`, `/health`) is unauthenticated —
-trust boundary is 'can you reach the port.'"* **Papéis `admin`/`api-only` foram eliminados.**
+Explicit comment in the code: *"The management surface (`/api/*`, `/health`) is unauthenticated —
+trust boundary is 'can you reach the port.'"* **The `admin`/`api-only` roles were eliminated.**
 
-Para 3–10 pessoas com acesso remoto, isso significa que **qualquer portador de chave — e qualquer um que
-alcance a porta — administra contas**.
+For 3–10 people with remote access, this means that **any key holder — and anyone who
+reaches the port — administers accounts**.
 
-**Regressão de latência junto:** removeu o pré-filtro `prefixLast8`, então `validateApiKey` roda scrypt
-contra **cada** chave ativa até casar. A 19,1 ms por scrypt, 10 usuários = **até 190 ms de autenticação
-por requisição**.
+**A latency regression along with it:** it removed the `prefixLast8` pre-filter, so `validateApiKey` runs scrypt
+against **every** active key until it matches. At 19.1 ms per scrypt, 10 users = **up to 190 ms of authentication
+per request**.
 
-> **Para nós isso é irrelevante e até bom:** o crachá é buscado 3 a 5 vezes por dia por máquina, não a
-> cada requisição. Scrypt caro é aceitável — e desejável.
+> **For us this is irrelevant and even good:** the badge is fetched 3 to 5 times a day per machine, not on
+> every request. Expensive scrypt is acceptable — and desirable.
 
-### 7.4 A origem do fork, e o que ele consolidou
+### 7.4 The fork's origin, and what it consolidated
 
-O clankermux nasceu de uma **discordância documentada**: `d4rken` abriu a issue **#216** do
-better-ccflare (*"Enabling API keys breaks internal ccflare routines"*), propondo colapsar o modelo de
-autenticação; `tombii` discordou de abrir o dashboard. O README do fork fecha: *"After 30+ upstream PRs
+clankermux was born from a **documented disagreement**: `d4rken` opened better-ccflare's issue **#216**
+(*"Enabling API keys breaks internal ccflare routines"*), proposing to collapse the
+authentication model; `tombii` disagreed with opening up the dashboard. The fork's README concludes: *"After 30+ upstream PRs
 I decided to have my own bespoke solution."*
 
-**Repo correto: `d4rken/clankermux`** (6 estrelas, CalVer `2026.8.16`, push 2026-08-06, muito ativo).
-`nuromancer/clankermux` é espelho parado (2026-07-24). Sem issues, 3 PRs, **zero releases**.
+**Correct repo: `d4rken/clankermux`** (6 stars, CalVer `2026.8.16`, push 2026-08-06, very active).
+`nuromancer/clankermux` is a stalled mirror (2026-07-24). No issues, 3 PRs, **zero releases**.
 
-**"Menos estratégias" não é menos capacidade — é consolidação.** `StrategyName` caiu de 4 para 2
-(`Session`, `LeastUsed`), e `session-affinity.ts` / `session-drain-soonest.ts` foram **deletados**. Mas a
-lógica migrou para dentro de `cm/packages/load-balancer/src/strategies/index.ts` como comportamento
-**incondicional**:
+**"Fewer strategies" is not less capability — it is consolidation.** `StrategyName` dropped from 4 to 2
+(`Session`, `LeastUsed`), and `session-affinity.ts` / `session-drain-soonest.ts` were **deleted**. But the
+logic moved into `cm/packages/load-balancer/src/strategies/index.ts` as **unconditional**
+behaviour:
 
-- seleção FEFO com `CAPACITY_BUCKET { HARVEST=0, UNKNOWN=1, NEAR_LIMIT=2 }`
-- afinidade por projeto com `AFFINITY_REASSIGN_MIN_COOLDOWN_MS = 15 min` — **abaixo disso trata como
-  throttle transitório e preserva o prompt cache**
+- FEFO selection with `CAPACITY_BUCKET { HARVEST=0, UNKNOWN=1, NEAR_LIMIT=2 }`
+- per-project affinity with `AFFINITY_REASSIGN_MIN_COOLDOWN_MS = 15 min` — **below that it treats it as a
+  transient throttle and preserves the prompt cache**
 - `MAX_AFFINITY_ENTRIES = 10_000`
 
-> **O pai deixa você escolher a política; o fork escolheu uma e a embutiu.**
+> **The parent lets you choose the policy; the fork chose one and built it in.**
 
-**Amputações:** `apps/cli`, `packages/cli-commands`, `packages/agents`. Sem CLI, sem Docker, sem
-binários. Instalação = `git clone` + `bun install` + `bun run build` + systemd (`cm/deploy/systemd/`,
-com `hardening.conf` e `stop-timeout.conf`) + **Caddy opcional na frente para segurar conexões novas
-enquanto streams drenam entre restarts** (`cm/deploy/caddy/`). **Mantém compatibilidade:** prefixo
-`btr-`, variáveis `BETTER_CCFLARE_*` e header `x-better-ccflare-account-id`.
+**Amputations:** `apps/cli`, `packages/cli-commands`, `packages/agents`. No CLI, no Docker, no
+binaries. Installation = `git clone` + `bun install` + `bun run build` + systemd (`cm/deploy/systemd/`,
+with `hardening.conf` and `stop-timeout.conf`) + **an optional Caddy in front to hold new connections
+while streams drain between restarts** (`cm/deploy/caddy/`). **It keeps compatibility:** the
+`btr-` prefix, the `BETTER_CCFLARE_*` variables and the `x-better-ccflare-account-id` header.
 
-### 7.5 O CliGate, como contraexemplo de segurança
+### 7.5 CliGate, as a security counterexample
 
-Processo Node único (Express, porta 8081) que guarda refresh tokens de ChatGPT/Codex, Claude e
+A single Node process (Express, port 8081) that holds refresh tokens for ChatGPT/Codex, Claude and
 Antigravity/Gemini.
 
 | | |
 |---|---|
-| Autenticação | **nenhuma.** O `ANTHROPIC_API_KEY=any-key` do README é **literal** |
-| Bind | `app.listen(port)` **sem argumento de host** → **`0.0.0.0`**; dashboard e proxy expostos na LAN |
-| Credenciais | **JSON puro, sem criptografia** (`~/.cligate/claude-accounts.json`, modo 0600). A única `crypto` do projeto é `randomBytes`/`randomUUID` |
-| Efeito colateral | **escreve tokens renovados de volta no `~/.claude/.credentials.json` real do usuário** |
-| Fingerprint | `grep -rni "stainless"` → **zero**. `src/claude-api.js:261-270` monta a requisição upstream com apenas `Authorization`, `anthropic-version`, `anthropic-beta`, `Content-Type` — **sem User-Agent nenhum**, então vai o UA default do undici. Nenhum device ID |
-| Sticky | **não existe** — `sticky` e `round-robin` são aliases legados **silenciosamente remapeados para `sequential`** (`src/account-rotation/strategies/index.js:14-17`), que rotaciona a cada requisição |
-| Codex | repassa `x-codex-installation-id` **verbatim** — um installation-id espalhado por todas as contas rotacionadas |
+| Authentication | **none.** The README's `ANTHROPIC_API_KEY=any-key` is **literal** |
+| Bind | `app.listen(port)` **with no host argument** → **`0.0.0.0`**; dashboard and proxy exposed on the LAN |
+| Credentials | **plain JSON, no encryption** (`~/.cligate/claude-accounts.json`, mode 0600). The project's only `crypto` is `randomBytes`/`randomUUID` |
+| Side effect | **writes renewed tokens back into the user's real `~/.claude/.credentials.json`** |
+| Fingerprint | `grep -rni "stainless"` → **zero**. `src/claude-api.js:261-270` builds the upstream request with only `Authorization`, `anthropic-version`, `anthropic-beta`, `Content-Type` — **no User-Agent at all**, so undici's default UA goes out. No device ID |
+| Sticky | **does not exist** — `sticky` and `round-robin` are legacy aliases **silently remapped to `sequential`** (`src/account-rotation/strategies/index.js:14-17`), which rotates on every request |
+| Codex | passes `x-codex-installation-id` on **verbatim** — one installation-id spread across all the rotated accounts |
 
-**Estado do projeto:** v1.4.2, AGPL-3.0, 119★/17 forks, criado 2026-03-24 (ex-"ProxyPool Hub").
-**Dormente** — último commit 2026-06-28, última atividade em issue 2026-07-05 sem resposta, 271
-downloads npm no último mês, ~700 downloads de binário somados em 19 releases. 7 issues + 1 PR + 1
-discussão em 4,5 meses, e **três das sete issues vêm da mesma pessoa**.
+**Project state:** v1.4.2, AGPL-3.0, 119★/17 forks, created 2026-03-24 (formerly "ProxyPool Hub").
+**Dormant** — last commit 2026-06-28, last issue activity 2026-07-05 with no answer, 271
+npm downloads in the last month, ~700 binary downloads summed over 19 releases. 7 issues + 1 PR + 1
+discussion in 4.5 months, and **three of the seven issues come from the same person**.
 
-**Modos de falha reportados:** #5 (aberta, a mais substantiva) — `No active account found` no
-`/responses` do Codex com prioridade `apikey-first`, **o fallback para API key não assume**; mesmo
-relator: *"mapeamento de modelo se perde com frequência"*, e o notificador de atualização in-app
-**nunca disparou**, deixando o usuário na v1.0.9 com a v1.2.2 já lançada. #2 (fechada mas **não
-resolvida**) — OAuth do Antigravity falha com `400 invalid_request: client_secret is missing`; o dono
-fechou dizendo ter corrigido, e outro usuário respondeu 3 dias depois que **continua quebrado no
-Windows**. #10 (aberta) — `codex: at least one binding is required`, erro bloqueante sem explicação, sem
-resposta há um mês. #8 e #3 (abertas) — mapeamento de modelo inutilizável a menos que o CliGate escreva
-o config do CLI do cliente, o que conflita com cc-switch/OpenCode.
+**Reported failure modes:** #5 (open, the most substantive) — `No active account found` on Codex's
+`/responses` with `apikey-first` priority, **the fallback to the API key does not take over**; same
+reporter: *"model mapping gets lost frequently"*, and the in-app update notifier
+**never fired**, leaving the user on v1.0.9 with v1.2.2 already released. #2 (closed but **not
+resolved**) — Antigravity OAuth fails with `400 invalid_request: client_secret is missing`; the owner
+closed it saying it was fixed, and another user replied 3 days later that it **is still broken on
+Windows**. #10 (open) — `codex: at least one binding is required`, a blocking error with no explanation, no
+answer for a month. #8 and #3 (open) — model mapping unusable unless CliGate writes
+the client's CLI config, which conflicts with cc-switch/OpenCode.
 
-### 7.6 Quotas por pessoa: só o CRS, e todos os toggles do lado errado
+### 7.6 Per-person quotas: only CRS, and every toggle on the wrong side
 
-O CRS é o único verdadeiramente multi-usuário (chave por pessoa, quota individual, limite de custo
-diário/total, LDAP, atribuição de uso, cartões de resgate, AES-256-CBC no Redis, proxy SOCKS5 por conta,
-TTL de cooldown por classe de erro, teste de saúde por cron, `weeklyOpusCostLimit`).
+CRS is the only truly multi-user one (a key per person, individual quota, daily/total cost
+limit, LDAP, usage attribution, redemption cards, AES-256-CBC in Redis, per-account SOCKS5 proxy,
+cooldown TTL per error class, cron health test, `weeklyOpusCostLimit`).
 
-Ver [R12 §2.9](12-fichas-tecnicas-e-catalogo.md) para a ficha. O que este relatório acrescenta está nas
-§1, §2.7 e §4.5.
+See [R12 §2.9](12-technical-sheets-and-catalogue.md) for the data sheet. What this report adds is in
+§1, §2.7 and §4.5.
 
 ---
 
 <a id="8"></a>
-## 8. Padrões de código reutilizáveis
+## 8. Reusable code patterns
 
-### 8.1 Escrita atômica — a variante boa do caam
+### 8.1 Atomic write — caam's good variant
 
-`internal/authfile/authfile.go:1344` (`writeJSONFileAtomic`) e `:1380` (`copyFile`):
+`internal/authfile/authfile.go:1344` (`writeJSONFileAtomic`) and `:1380` (`copyFile`):
 
 ```go
 os.MkdirAll(dir, 0700)
-f, _ := os.CreateTemp(dir, filepath.Base(path)+".tmp.*")   // sufixo ALEATÓRIO
+f, _ := os.CreateTemp(dir, filepath.Base(path)+".tmp.*")   // RANDOM suffix
 defer os.Remove(f.Name())
 f.Write(data)
 f.Chmod(0600)
@@ -1492,474 +1492,474 @@ f.Close()
 os.Rename(f.Name(), path)
 ```
 
-> **O sufixo aleatório do `CreateTemp` é o ponto:** dois escritores concorrentes não colidem.
+> **`CreateTemp`'s random suffix is the point:** two concurrent writers do not collide.
 >
-> **Falta `fsync` do diretório** — o rename não é durável contra queda de energia. Acrescentar.
+> **It lacks an `fsync` of the directory** — the rename is not durable against a power failure. Add it.
 
-**A variante fraca, que existe no mesmo repositório e não deve ser copiada:** nome de temp **fixo**
-(`path + ".tmp"`) em `internal/health/storage.go` (`saveLocked`), `internal/refresh/claude.go`
-(`writeAuthFile`), `internal/refresh/gemini.go:141`, `internal/sync/{state,pool,csv,identity}.go`. Pior:
-`internal/provider/cursor/cursor.go:340` e `internal/provider/opencode/opencode.go:262` fazem
-copy+rename **sem `Sync()`**.
+**The weak variant, which exists in the same repository and must not be copied:** a **fixed** temp name
+(`path + ".tmp"`) in `internal/health/storage.go` (`saveLocked`), `internal/refresh/claude.go`
+(`writeAuthFile`), `internal/refresh/gemini.go:141`, `internal/sync/{state,pool,csv,identity}.go`. Worse:
+`internal/provider/cursor/cursor.go:340` and `internal/provider/opencode/opencode.go:262` do
+copy+rename **without `Sync()`**.
 
-> **Anti-padrão a evitar desde o dia 1:** o caam tem **seis ou mais implementações duplicadas** do mesmo
+> **An anti-pattern to avoid from day 1:** caam has **six or more duplicated implementations** of the same
 > helper (`internal/sync/algorithm.go:546`, `internal/provider/gemini/gemini.go:679`,
-> `internal/testutil/extended_harness.go:796`…). **Não existe `internal/atomicfile`.** Faça um pacote
-> único.
+> `internal/testutil/extended_harness.go:796`…). **There is no `internal/atomicfile`.** Make a single
+> package.
 
-**A versão do clauth** (`src/profile.rs:1206`, `atomic_write_600`): `mkdir_700` no pai → remove temp
-obsoleto → `OpenOptions::create_new(true).mode(0o600)` — **modo aplicado na criação, nunca herdado de um
-arquivo mais frouxo** → write → rename → em falha do rename, remove o temp. Também **sem fsync**.
+**clauth's version** (`src/profile.rs:1206`, `atomic_write_600`): `mkdir_700` on the parent → removes a stale
+temp → `OpenOptions::create_new(true).mode(0o600)` — **mode applied at creation, never inherited from a
+looser file** → write → rename → on rename failure, removes the temp. Also **no fsync**.
 
-### 8.2 Locks — a melhor ideia dos seis repositórios
+### 8.2 Locks — the best idea of the six repositories
 
-**`src/lock.rs` do clauth:** um flock consultivo em `~/.clauth/.lock` para toda mutação de estado
-compartilhado, com:
+**clauth's `src/lock.rs`:** an advisory flock on `~/.clauth/.lock` for every mutation of shared
+state, with:
 
-- **espera limitada em 25 s** e um **tipo de erro próprio** (`StateLockTimeout`) que o chamador
-  reconhece e re-tenta. Racional documentado: *flock bloqueante não tem deadline, e um fetcher segurando
-  lease que esperasse para sempre travaria toda a TUI em silêncio, sem watchdog cobrindo a thread do
-  scheduler*
-- **reentrante por thread** (contador thread-local `DEPTH`), serializando threads do mesmo processo com
-  um `Mutex` estático
+- **a wait bounded at 25 s** and **its own error type** (`StateLockTimeout`) that the caller
+  recognises and retries. Documented rationale: *a blocking flock has no deadline, and a fetcher holding a
+  lease that waited forever would silently freeze the whole TUI, with no watchdog covering the
+  scheduler thread*
+- **reentrant per thread** (a thread-local `DEPTH` counter), serialising threads of the same process with
+  a static `Mutex`
 
-**`src/lockorder.rs`: sistema de ranks selado.** Cada lock carrega um rank em tempo de compilação;
-`RankGuard::enter` faz `debug_assert` de que você só toma rank **estritamente maior**; **tudo compila
-fora em release**. `RotationGuard` (por perfil, segurado **através do round-trip HTTP de OAuth**) é o
-rank mais externo.
+**`src/lockorder.rs`: a sealed rank system.** Each lock carries a compile-time rank;
+`RankGuard::enter` does a `debug_assert` that you only take a **strictly higher** rank; **it all compiles
+out in release**. `RotationGuard` (per profile, held **across the OAuth HTTP round trip**) is the
+outermost rank.
 
-> Isso resolve **por construção** a classe de bug que dominou o histórico do claude-swap — ordem de
-> aquisição errada. Em Go: um tipo com rank + um teste, sem custo de execução.
+> This solves **by construction** the class of bug that dominated claude-swap's history — the wrong
+> acquisition order. In Go: a type with a rank + a test, at no runtime cost.
 
-**O padrão do caam** (`internal/health/storage.go`): `sync.RWMutex` **in-process** + `flock` em
-`<path>.lock` (`os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)`), **tomados juntos ao redor de todo
-o ciclo read-modify-write** (`UpdateProfile`, `RecordError`, `SetTokenExpiry`, `ClearErrors`,
-`DecayPenalties`) — comentário repetido: *"Hold lock for entire read-modify-write cycle to prevent TOCTOU
-race"*. Leituras puras pegam só o RWMutex. Mas `internal/health/lock_unix.go` usa
-`syscall.Flock(LOCK_EX)` **bloqueante, sem timeout e sem context** — não copie essa parte.
+**caam's pattern** (`internal/health/storage.go`): an **in-process** `sync.RWMutex` + `flock` on
+`<path>.lock` (`os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)`), **taken together around the whole
+read-modify-write cycle** (`UpdateProfile`, `RecordError`, `SetTokenExpiry`, `ClearErrors`,
+`DecayPenalties`) — a repeated comment: *"Hold lock for entire read-modify-write cycle to prevent TOCTOU
+race"*. Pure reads take only the RWMutex. But `internal/health/lock_unix.go` uses a **blocking**
+`syscall.Flock(LOCK_EX)`, **with no timeout and no context** — do not copy that part.
 
-### 8.3 Guards que valem copiar tal e qual
+### 8.3 Guards worth copying as they are
 
 **Path traversal** (`internal/authfile/authfile.go:1837` `safeProfileDir` + `:1869`
-`validateVaultSegment`): rejeita vazio/`.`/`..`, allowlist `[alnum _ - . @]`, `filepath.Abs` nos dois
-lados, e exige `strings.HasPrefix(fullAbs, baseAbs+os.PathSeparator)`.
+`validateVaultSegment`): rejects empty/`.`/`..`, an allowlist `[alnum _ - . @]`, `filepath.Abs` on both
+sides, and requires `strings.HasPrefix(fullAbs, baseAbs+os.PathSeparator)`.
 
-**SSRF no endpoint de token** (`internal/refresh/url_guard.go`): só `https` (`http` apenas em loopback),
-host precisa ser **igual ou subdomínio** de um allowlist. Chamado **antes de toda requisição de token**.
+**SSRF on the token endpoint** (`internal/refresh/url_guard.go`): only `https` (`http` only on loopback),
+the host must be **equal to or a subdomain** of an allowlist. Called **before every token request**.
 
-**Frescor no restore — o padrão anti-brick, o mais importante**
+**Freshness on restore — the anti-brick pattern, the most important one**
 (`internal/authfile/authfile.go:824-841`):
 
-> Antes de sobrescrever o arquivo vivo com um snapshot: se for a **mesma identidade** e o vivo tiver
-> `last_refresh`/`iat` **mais recente**, **pula a cópia e preserva o vivo**. Identidade diferente, vivo
-> ausente ou vivo mais antigo caem no copy verbatim normal.
+> Before overwriting the live file with a snapshot: if it is the **same identity** and the live one has a
+> **more recent** `last_refresh`/`iat`, **skip the copy and preserve the live one**. A different identity, a missing live
+> one or an older live one fall through to the normal verbatim copy.
 
-> ⚠️ **E a limitação, do follow-up da caam #19:** esse guard **não enxerga outros processos segurando
-> cópias divergentes** da mesma família de token. Ver §3.4.
+> ⚠️ **And the limitation, from the follow-up of caam #19:** this guard **does not see other processes holding
+> divergent copies** of the same token family. See §3.4.
 
-### 8.4 Servidor HTTP local e SQLite — do caam
+### 8.4 Local HTTP server and SQLite — from caam
 
-**`internal/api/server.go`:** token bearer gerado com `crypto/rand`, persistido em
-`$CAAM_HOME/.api_token` (ou `~/.config/caam/.api_token`), comparado com
-**`crypto/subtle.ConstantTimeCompare`**; porta default 7891; SSE via `map[chan Event]struct{}` +
+**`internal/api/server.go`:** a bearer token generated with `crypto/rand`, persisted in
+`$CAAM_HOME/.api_token` (or `~/.config/caam/.api_token`), compared with
+**`crypto/subtle.ConstantTimeCompare`**; default port 7891; SSE via `map[chan Event]struct{}` +
 `sync.RWMutex`; `shutdownOnce sync.Once` + `closed atomic.Bool`.
 
-**`internal/db/db.go`:** usa **`modernc.org/sqlite` — Go puro, sem cgo**, que é exatamente o que permite
-`GOOS=windows go build` sem toolchain cruzada (confirma o argumento do
-[R10 §3](10-decisao-de-linguagem.md)). **Recuperação de corrupção:** renomeia para
-`<path>.corrupt.<RFC3339>` + os sidecars `-wal`/`-shm` e recria (`OpenAt`, `isCorruptSQLiteError`). WAL
-com `Checkpoint()` explícito antes de backups de arquivo.
+**`internal/db/db.go`:** uses **`modernc.org/sqlite` — pure Go, no cgo**, which is exactly what allows
+`GOOS=windows go build` without a cross toolchain (confirms the argument of
+[R10 §3](10-language-decision.md)). **Corruption recovery:** renames to
+`<path>.corrupt.<RFC3339>` + the `-wal`/`-shm` sidecars and recreates (`OpenAt`, `isCorruptSQLiteError`). WAL
+with an explicit `Checkpoint()` before file backups.
 
-**Cascata de caminhos, repetida em três lugares** (`DefaultVaultPath()` `:377`, `DefaultHealthPath()`,
-e o DB):
+**Path cascade, repeated in three places** (`DefaultVaultPath()` `:377`, `DefaultHealthPath()`,
+and the DB):
 
 ```
 CAAM_HOME/data/vault  >  XDG_DATA_HOME/caam/vault  >  ~/.local/share/caam/vault
 ```
 
-**Layout do cofre:** `vault/<tool>/<profile>/<basename do arquivo vivo>` (`ProfilePath` `:394`,
-`BackupPath` `:400`). **Cópias de arquivo puras, sem criptografia em repouso** — os bundles AES-GCM são
-apenas o formato de **export**. Perfis de sistema usam prefixo `_` (`IsSystemProfile` `:359`).
+**Vault layout:** `vault/<tool>/<profile>/<basename of the live file>` (`ProfilePath` `:394`,
+`BackupPath` `:400`). **Plain file copies, no encryption at rest** — the AES-GCM bundles are
+only the **export** format. System profiles use a `_` prefix (`IsSystemProfile` `:359`).
 
-**Bibliotecas do caam** (`go.mod`, Go 1.24), como referência de stack:
+**caam's libraries** (`go.mod`, Go 1.24), as a stack reference:
 
 ```
 cobra · bubbletea/bubbles/lipgloss · modernc.org/sqlite · fsnotify · creack/pty
 chromedp · pkg/sftp · x/crypto · x/term · google/uuid · yaml.v3 · testify
-logging com log/slog
+logging with log/slog
 ```
 
-### 8.5 O `delegate` do clauth — mecânica completa
+### 8.5 clauth's `delegate` — the full mechanics
 
-Arquivos: `src/mcp/mod.rs` (defs das ferramentas + `run_delegate` em `:1099`), `src/mcp/jobs.rs` (job
-store em disco), `src/runtime.rs:1681` (`ProfileRuntime::acquire`).
+Files: `src/mcp/mod.rs` (tool defs + `run_delegate` at `:1099`), `src/mcp/jobs.rs` (on-disk job
+store), `src/runtime.rs:1681` (`ProfileRuntime::acquire`).
 
-1. **Resolução e recusa** — `load_config()` → `config.find(profile)`; recusa perfil desabilitado
-   (`:1107`); valida `cwd` existente (`:1111`)
-2. **Locks** — `RotationGuard::acquire(name)` (**rank mais externo**, segurado através do round-trip
-   HTTP de OAuth) e depois `with_state_lock` dentro de
-   `ProfileRuntime::acquire(target, isolation, active_env_keys, follows_chain=false)`. O guard RAII fica
-   vivo durante spawn+wait; **`follows_chain=false` é deliberado — um delegate nunca muda de conta no
-   meio do prompt**
-3. **Runtime isolado** — `~/.clauth/<profile>/runtime-<sid>/` como espelho de `~/.claude` por symlink
-   (ou cópia), com PID file por sessão sob flock
-4. **Binário** — `claude_command()` (`src/runtime.rs:2060-2076`), ver §6.3
-5. **Ambiente** — `apply_delegate_env` (`:1073`), nesta ordem:
-   `scrub_profile_env(command, active_env_keys)` remove o env do perfil **globalmente ativo** para não
-   vazar → aplica o `env` do chamador → default `CLAUDE_CODE_MAX_OUTPUT_TOKENS=64000` (acima dos 32k do
-   CC, para build longo não morrer no cap) → e por fim, **sempre e sem possibilidade de override**,
-   `CLAUDE_CONFIG_DIR=<runtime dir>` e **`CLAUTH_MCP_DEPTH=depth+1`** — o **cap de recursão em
-   profundidade 1**: um delegate não pode delegar de novo (subagentes *dentro* dele rodam, no mesmo
-   perfil delegado)
-6. **Comando** —
+1. **Resolution and refusal** — `load_config()` → `config.find(profile)`; refuses a disabled profile
+   (`:1107`); validates that `cwd` exists (`:1111`)
+2. **Locks** — `RotationGuard::acquire(name)` (**the outermost rank**, held across the OAuth HTTP round
+   trip) and then `with_state_lock` inside
+   `ProfileRuntime::acquire(target, isolation, active_env_keys, follows_chain=false)`. The RAII guard stays
+   alive during spawn+wait; **`follows_chain=false` is deliberate — a delegate never changes account in the
+   middle of the prompt**
+3. **Isolated runtime** — `~/.clauth/<profile>/runtime-<sid>/` as a mirror of `~/.claude` by symlink
+   (or copy), with a per-session PID file under flock
+4. **Binary** — `claude_command()` (`src/runtime.rs:2060-2076`), see §6.3
+5. **Environment** — `apply_delegate_env` (`:1073`), in this order:
+   `scrub_profile_env(command, active_env_keys)` removes the env of the **globally active** profile so it does not
+   leak → applies the caller's `env` → default `CLAUDE_CODE_MAX_OUTPUT_TOKENS=64000` (above CC's 32k,
+   so a long build does not die at the cap) → and finally, **always and with no possibility of override**,
+   `CLAUDE_CONFIG_DIR=<runtime dir>` and **`CLAUTH_MCP_DEPTH=depth+1`** — the **recursion cap at
+   depth 1**: a delegate cannot delegate again (subagents *inside* it run, on the same
+   delegated profile)
+6. **Command** —
    `claude -p <prompt> --output-format stream-json --verbose --include-partial-messages`, stdout/stderr
-   `piped`, **stdin `null`**. Mais `--strict-mcp-config` **só quando isolado** (delegate compartilhado
-   herda os MCP servers do config-dir, para poder navegar código), `--model`, `--resume`, e por último os
-   `args` do chamador. Notas do código: **`stream-json` recusa rodar sob `-p` sem `--verbose`**;
-   `--include-partial-messages` é o que faz uma geração longa contar como **progresso em vez de
-   silêncio**
-7. **cwd** — workspace do resume > `cwd` do chamador > cwd do servidor MCP. Se resolver para o `$HOME`
-   real, aplica `guard_home_project_settings`
-8. **Drenagem de pipes em threads dedicadas desde o instante do spawn** (`:1210-1223`). O comentário é o
-   achado: *um laço de `try_wait` que nunca lê faz o filho bloquear num pipe cheio (> ~64 KiB) e nunca
-   sair — **um timeout falso que descarta um resultado válido***
-9. **Dois prazos** — `timeout_secs` (parede, default = máximo = **3600 s**) e **`idle_secs` (default
-   300 s)**. Mata só depois de o filho não emitir **nada** por `idle_secs`; **qualquer evento do stream
-   reseta**. Ou seja: um delegate que trabalha nunca é cortado; o relógio de parede é só backstop.
-   ⚠️ **Fixar `--output-format` via `args` desliga o deadline de idle**
-10. **Morte com salvamento** — `child.kill()` + `wait()` fecha as pontas de escrita, os leitores chegam a
-    EOF, e `timeout_envelope` devolve **a cauda do texto assistant já escrito** (cap **8 KiB**,
-    `PARTIAL_TEXT_CAP`) como `partial_result`, junto com o `session_id`. O chamador passa esse id em
-    `resume` e continua **em vez de pagar o trabalho de novo**
-11. **Parse do envelope** — `parse_delegate_envelope` (`:1343`) colapsa três formas (objeto único, array
-    `--verbose`, NDJSON) no evento terminal `type:"result"`. Motivo no doc-comment: um
-    `--output-format json --verbose` do chamador **despejaria a transcrição inteira no contexto do
-    chamador** — *"a multi-minute run leaks ~1000x the envelope"*
-12. **Efeitos colaterais** — `throughput::record_success(profile, model, output_tokens, duration_api_ms)`;
-    **`rate_limit_hint()` varre stderr + stdout + envelope por `rate limit|rate_limit|429|overloaded`** e
-    grava `record_rate_limit` — **é o único jeito de o clauth ver um 429 de inferência**;
-    `sessions::stamp_run_sessions` carimba as transcrições com o perfil; e `start::rescue_teardown`
-    (opt-in `auto_rescue`, só isolado) levanta a transcrição do runtime descartável para o store global
-    **antes** do drop
-13. **Background** — `background: true` → `jobs::new_job_id` (`d-<epoch_ms>-<contador atômico>`),
-    `write_running`, roda em `spawn_blocking` destacado, **retorna `{job_id}` na hora**. O resultado vai
-    para **disco**, `~/.clauth/jobs/<job_id>.json` via `atomic_write_600`, e `src/mcp/jobs.rs` explica
-    por quê: **o resultado precisa sobreviver à tool call E ser legível por outro processo** (o hook
-    `PostToolUse` `mcp-await-job` que entrega o resultado automaticamente). `is_safe_job_id` (allowlist
-    alfanumérica, ≤ 128) guarda o path join. **GC no boot:** `done` TTL 1 h, `running` TTL 4200 s (máximo
-    timeout + folga), teto de 256 arquivos, varre `.tmp` órfão
-14. **`delegate_result(job_id, wait_secs 0..=60)`** faz long-poll; com `monitor: true` no delegate
-    original, um poll sobre job em execução devolve `elapsed_secs` + a **quota viva do alvo**
+   `piped`, **stdin `null`**. Plus `--strict-mcp-config` **only when isolated** (a shared delegate
+   inherits the config-dir's MCP servers, so it can navigate code), `--model`, `--resume`, and last the
+   caller's `args`. Notes from the code: **`stream-json` refuses to run under `-p` without `--verbose`**;
+   `--include-partial-messages` is what makes a long generation count as **progress instead of
+   silence**
+7. **cwd** — the resume's workspace > the caller's `cwd` > the MCP server's cwd. If it resolves to the real
+   `$HOME`, it applies `guard_home_project_settings`
+8. **Draining the pipes in dedicated threads from the instant of the spawn** (`:1210-1223`). The comment is the
+   finding: *a `try_wait` loop that never reads makes the child block on a full pipe (> ~64 KiB) and never
+   exit — **a false timeout that discards a valid result***
+9. **Two deadlines** — `timeout_secs` (wall clock, default = maximum = **3600 s**) and **`idle_secs` (default
+   300 s)**. It kills only after the child has emitted **nothing** for `idle_secs`; **any stream event
+   resets it**. In other words: a delegate that is working is never cut off; the wall clock is only a backstop.
+   ⚠️ **Pinning `--output-format` via `args` switches off the idle deadline**
+10. **Death with salvage** — `child.kill()` + `wait()` closes the write ends, the readers reach
+    EOF, and `timeout_envelope` returns **the tail of the assistant text already written** (cap **8 KiB**,
+    `PARTIAL_TEXT_CAP`) as `partial_result`, together with the `session_id`. The caller passes that id in
+    `resume` and continues **instead of paying for the work again**
+11. **Envelope parsing** — `parse_delegate_envelope` (`:1343`) collapses three shapes (a single object, a
+    `--verbose` array, NDJSON) into the terminal `type:"result"` event. Reason in the doc comment: a
+    caller's `--output-format json --verbose` **would dump the whole transcript into the
+    caller's context** — *"a multi-minute run leaks ~1000x the envelope"*
+12. **Side effects** — `throughput::record_success(profile, model, output_tokens, duration_api_ms)`;
+    **`rate_limit_hint()` sweeps stderr + stdout + envelope for `rate limit|rate_limit|429|overloaded`** and
+    writes `record_rate_limit` — **it is the only way clauth can see an inference 429**;
+    `sessions::stamp_run_sessions` stamps the transcripts with the profile; and `start::rescue_teardown`
+    (opt-in `auto_rescue`, isolated only) lifts the transcript from the disposable runtime into the global store
+    **before** the drop
+13. **Background** — `background: true` → `jobs::new_job_id` (`d-<epoch_ms>-<atomic counter>`),
+    `write_running`, runs in a detached `spawn_blocking`, **returns `{job_id}` immediately**. The result goes
+    to **disk**, `~/.clauth/jobs/<job_id>.json` via `atomic_write_600`, and `src/mcp/jobs.rs` explains
+    why: **the result must survive the tool call AND be readable by another process** (the
+    `PostToolUse` hook `mcp-await-job` that delivers the result automatically). `is_safe_job_id` (an alphanumeric
+    allowlist, ≤ 128) guards the path join. **GC at boot:** `done` TTL 1 h, `running` TTL 4200 s (maximum
+    timeout + slack), a ceiling of 256 files, sweeps orphan `.tmp`
+14. **`delegate_result(job_id, wait_secs 0..=60)`** long-polls; with `monitor: true` on the original
+    delegate, a poll on a running job returns `elapsed_secs` + the **target's live quota**
 
-**Custo:** queima a **janela real de uso 5h/7d da conta alvo** (`README.md:279` e a própria descrição da
-ferramenta: *"SPENDS that account's real usage window"*). Num perfil de API key são tokens faturados. Um
-delegate **isolado custa menos tokens** porque não carrega memória do operador, plugins nem hooks no
-contexto. **`list_profiles`, `which`, `switch` e `delegate_result` são todos custo zero.**
+**Cost:** it burns the **target account's real 5h/7d usage window** (`README.md:279` and the tool's own
+description: *"SPENDS that account's real usage window"*). On an API key profile these are billed tokens. An
+**isolated** delegate **costs fewer tokens** because it does not carry the operator's memory, plugins or hooks in
+its context. **`list_profiles`, `which`, `switch` and `delegate_result` are all zero cost.**
 
-### 8.6 Storm control do teamclaude — mecânica e o que fazer melhor
+### 8.6 teamclaude's storm control — the mechanics and what to do better
 
-Arquivos: `src/account-manager.js` — `_beginRamp:155`, `_rampCap:159-171`, `admit:180-197`,
-`release:200-203`, `pauseAccount:211-222`. Chamada em `src/server.js:789`. Testes:
-`test/storm-control.test.js`. Doc: `docs/routing.md#storm-control`. Origem: PR #89 (rampa) + **PR #90**
-(política de 429).
+Files: `src/account-manager.js` — `_beginRamp:155`, `_rampCap:159-171`, `admit:180-197`,
+`release:200-203`, `pauseAccount:211-222`. Called in `src/server.js:789`. Tests:
+`test/storm-control.test.js`. Doc: `docs/routing.md#storm-control`. Origin: PR #89 (ramp) + **PR #90**
+(429 policy).
 
-**Mecânica:**
-- Por conta: contador `inFlight` e timestamp `rampStartedAt`. **`_beginRamp` carimba `rampStartedAt`
-  toda vez que uma conta se torna a atual** — seis sítios de chamada (`:532, :851, :937, :955, :991`)
-- `_rampCap = startConc + floor(elapsed/stepMs) * stepConc`, e **`Infinity` quando
-  `elapsed >= windowMs`** (o que também zera `rampStartedAt`)
+**Mechanics:**
+- Per account: an `inFlight` counter and a `rampStartedAt` timestamp. **`_beginRamp` stamps `rampStartedAt`
+  every time an account becomes the current one** — six call sites (`:532, :851, :937, :955, :991`)
+- `_rampCap = startConc + floor(elapsed/stepMs) * stepConc`, and **`Infinity` when
+  `elapsed >= windowMs`** (which also zeroes `rampStartedAt`)
 - Defaults (`:125-135`): `startConc 1, stepConc 1, stepMs 250, windowMs 30_000, pollMs 50` →
-  **concorrência 1 no instante da troca, +1 a cada 250 ms (≈ 4 req/s), ilimitado após 30 s**
-- **`admit(index, isAborted)` é um laço de polling, não uma fila:** (1) se `pausedUntil` é futuro, dorme
-  `min(restante, pollMs*4)` e reitera; (2) senão se `inFlight < cap`, `inFlight++`; (3) senão dorme
-  `pollMs` e reitera. Retorna **false só se `isAborted()`** (o servidor passa `() => res.destroyed`).
-  ⚠️ **Sem justiça, sem FIFO** — a ordem sob contenção é arbitrária
-- **O slot é segurado só até os headers de resposta chegarem**, não pelo stream inteiro — uma completion
-  de vários minutos não ocupa concorrência da rampa
-- `_rampCap` clampa `elapsed >= 0` porque `pauseAccount` arma `rampStartedAt` **no futuro** (= fim da
-  pausa)
-- **`pauseAccount` estende, nunca encurta:** `pausedUntil = Math.max(existente, novo)`
-- **Libera através de uma rampa nova.** Evidência medida no PR #90: 8 queries chegando durante uma pausa
-  de ~300 ms foram admitidas em **300, 422, 513, 543, 623, 666, 727 e 758 ms** — escalonadas, não como
-  segunda manada
-- **Fail-open por construção:** `admit` sempre acaba retornando true (a pausa acaba, o cap vira
-  Infinity). *Um portão capaz de travar a frota seria pior que a tempestade*
-- **Absorção inline antes de superficializar:** 429 de rate-limit com `retry-after <= 60 s`
-  (`TEAMCLAUDE_RATE_LIMIT_ABSORB_MAX_SECONDS`) é **dormido e retentado na mesma conta**; só esperas
-  maiores viram 429 ao cliente (`server.js:900-907`)
-- **Está LIGADO por padrão** (`ramp.enabled: true`, `:126`)
+  **concurrency 1 at the instant of the swap, +1 every 250 ms (≈ 4 req/s), unlimited after 30 s**
+- **`admit(index, isAborted)` is a polling loop, not a queue:** (1) if `pausedUntil` is in the future, it sleeps
+  `min(remaining, pollMs*4)` and iterates; (2) otherwise if `inFlight < cap`, `inFlight++`; (3) otherwise it sleeps
+  `pollMs` and iterates. Returns **false only if `isAborted()`** (the server passes `() => res.destroyed`).
+  ⚠️ **No fairness, no FIFO** — the order under contention is arbitrary
+- **The slot is held only until the response headers arrive**, not for the whole stream — a
+  multi-minute completion does not occupy ramp concurrency
+- `_rampCap` clamps `elapsed >= 0` because `pauseAccount` arms `rampStartedAt` **in the future** (= the end of the
+  pause)
+- **`pauseAccount` extends, never shortens:** `pausedUntil = Math.max(existing, new)`
+- **It releases through a new ramp.** Evidence measured in PR #90: 8 queries arriving during a pause
+  of ~300 ms were admitted at **300, 422, 513, 543, 623, 666, 727 and 758 ms** — staggered, not as a
+  second herd
+- **Fail-open by construction:** `admit` always ends up returning true (the pause ends, the cap becomes
+  Infinity). *A gate capable of freezing the fleet would be worse than the storm*
+- **Inline absorption before surfacing:** a rate-limit 429 with `retry-after <= 60 s`
+  (`TEAMCLAUDE_RATE_LIMIT_ABSORB_MAX_SECONDS`) is **slept on and retried on the same account**; only longer
+  waits become a 429 to the client (`server.js:900-907`)
+- **It is ON by default** (`ramp.enabled: true`, `:126`)
 
-**Lição de graça, `makeAccount` `:44-48`:** uma divergência entre o formato de conta do construtor e o
-de `addAccount` deixou contas adicionadas em runtime **sem `inFlight`**, o que **pendurou toda requisição
-em `admit()`**. Em Go: **um único construtor para o struct de conta.**
+**A free lesson, `makeAccount` `:44-48`:** a divergence between the constructor's account shape and
+`addAccount`'s left accounts added at runtime **without `inFlight`**, which **hung every request
+in `admit()`**. In Go: **a single constructor for the account struct.**
 
-**A lição arquitetural:**
+**The architectural lesson:**
 
-> **A rampa é armada na conta, não por cliente.** Três pessoas convergindo na mesma conta fresca
-> compartilham uma janela e um contador. **Logo uma rampa por processo — o que cada um teria rodando o
-> próprio proxy — não resolve a tempestade.** É um argumento técnico a favor de um coordenador
-> compartilhado, independente do problema do refresh token.
+> **The ramp is armed on the account, not per client.** Three people converging on the same fresh account
+> share one window and one counter. **So a per-process ramp — which is what each would have running their
+> own proxy — does not solve the storm.** It is a technical argument in favour of a shared
+> coordinator, independent of the refresh token problem.
 
-**O tcr não tem rampa equivalente** — o trabalho "storm" dele (`mod.rs:2275-2414`, testes U1/U2a-e) é
-inteiramente sobre a tempestade de **refresh**, não de requisições; tem uma "anti-storm valve" separada
-só para revalidation-serve acima do threshold (`mod.rs:476`). **Se portar o design de refresh do tcr,
-ainda precisa do admit/ramp do teamclaude.**
+**tcr has no equivalent ramp** — its "storm" work (`mod.rs:2275-2414`, tests U1/U2a-e) is
+entirely about the **refresh** storm, not the request storm; it has a separate "anti-storm valve"
+only for revalidation-serve above the threshold (`mod.rs:476`). **If you port tcr's refresh design,
+you still need teamclaude's admit/ramp.**
 
-### 8.7 O auto-update com SHA-256 do claude-code-profiles
+### 8.7 claude-code-profiles' auto-update with SHA-256
 
-`claude-profile.sh:159-275` · `claude-profile-init.ps1:62-70` e `703-780` · `claude-profile.cmd:568,
-651-673`. **Sequência idêntica nas três implementações:**
+`claude-profile.sh:159-275` · `claude-profile-init.ps1:62-70` and `703-780` · `claude-profile.cmd:568,
+651-673`. **An identical sequence in the three implementations:**
 
 1. `GET {api}/releases/latest` — timeouts 10 s connect / 30 s total
-2. Extração e **validação estrita** da tag: regex `"tag_name"\s*:\s*"([^"]*)"`, remove o `v`, e
-   **precisa casar `^[0-9]+\.[0-9]+\.[0-9]+$`** ou aborta
-3. **Recusa de downgrade:** `if force==0 && installed != unknown && ! version_lt(installed, latest)` →
-   morre com "already up to date". `_cp_version_lt` (`sh:110-130`) é comparação numérica escrita à mão,
-   com `case "$x" in ''|*[!0-9]*) x=0` higienizando cada componente; o PowerShell usa `[version]` em
-   try/catch, com `'unknown'` menor que tudo
-4. **Temp dir criado DENTRO do install dir** — `mktemp -d "${install}/.update.XXXXXX"`. Comentário
-   explícito (`ps1:729-731`): **mesmo volume, para que o move final seja rename atômico e não
-   copy+delete cross-volume**
-5. Baixa **3 assets** de `{assetBase}/v{version}/`: `SHA256SUMS`, `VERSION`, e **apenas o script do
-   runtime em execução**. Timeouts 30 s / 60 s
-6. Verifica **ambos** contra `SHA256SUMS`. `_cp_verify_checksum`: `grep -F " ${name}" | awk '{print $1}'
-   | head -n1`, comparado com `sha256sum` ou `shasum -a 256` (**morre se nenhum existir**). PowerShell:
-   `Get-FileHash -Algorithm SHA256`, comparação case-insensitive. cmd: `certutil -hashfile ... SHA256`
-7. **Cross-check tag ↔ conteúdo:** o conteúdo do `VERSION` baixado precisa ser igual à tag da release,
-   senão aborta. **Pega release mal-taggeada ou parcialmente atualizada**
-8. Instalação atômica: `mv -f` / `Move-Item -Force`, script e depois VERSION. Temp dir removido em
-   **todo** ponto de retorno — e **o shell evita `trap ... EXIT` de propósito** (`sh:176-181`): o arquivo
-   é *sourced* num shell interativo de vida longa, então um trap persistiria pela sessão inteira e
-   dispararia na hora errada
-9. **Não faz hot-reload** — instrui a re-sourcar
+2. Extraction and **strict validation** of the tag: regex `"tag_name"\s*:\s*"([^"]*)"`, removes the `v`, and
+   **must match `^[0-9]+\.[0-9]+\.[0-9]+$`** or it aborts
+3. **Downgrade refusal:** `if force==0 && installed != unknown && ! version_lt(installed, latest)` →
+   dies with "already up to date". `_cp_version_lt` (`sh:110-130`) is a hand-written numeric comparison,
+   with `case "$x" in ''|*[!0-9]*) x=0` sanitising each component; PowerShell uses `[version]` in a
+   try/catch, with `'unknown'` lower than everything
+4. **Temp dir created INSIDE the install dir** — `mktemp -d "${install}/.update.XXXXXX"`. Explicit
+   comment (`ps1:729-731`): **the same volume, so that the final move is an atomic rename and not a
+   cross-volume copy+delete**
+5. Downloads **3 assets** from `{assetBase}/v{version}/`: `SHA256SUMS`, `VERSION`, and **only the script of the
+   running runtime**. Timeouts 30 s / 60 s
+6. Verifies **both** against `SHA256SUMS`. `_cp_verify_checksum`: `grep -F " ${name}" | awk '{print $1}'
+   | head -n1`, compared with `sha256sum` or `shasum -a 256` (**dies if neither exists**). PowerShell:
+   `Get-FileHash -Algorithm SHA256`, case-insensitive comparison. cmd: `certutil -hashfile ... SHA256`
+7. **Tag ↔ content cross-check:** the content of the downloaded `VERSION` must equal the release tag,
+   otherwise it aborts. **It catches a mis-tagged or partially updated release**
+8. Atomic installation: `mv -f` / `Move-Item -Force`, the script and then VERSION. The temp dir is removed at
+   **every** return point — and **the shell avoids `trap ... EXIT` on purpose** (`sh:176-181`): the file
+   is *sourced* into a long-lived interactive shell, so a trap would persist for the whole session and
+   fire at the wrong time
+9. **It does not hot-reload** — it instructs to re-source
 
-**Check passivo, separado do comando:** cache `{installDir}/.update-check`, 3 linhas
-(`timestamp\nversion\nnotified`), intervalo padrão 86400 s, escrita atômica. Falha de rede → **silêncio**,
-mantém a versão em cache. **Falha local persistente de escrita → diagnóstico em stderr com rate limit,
-via um arquivo marcador separado (`.update-check-diag`)** — para que um cache quebrado não suprima também
-o aviso sobre si mesmo.
+**A passive check, separate from the command:** a cache `{installDir}/.update-check`, 3 lines
+(`timestamp\nversion\nnotified`), default interval 86400 s, atomic write. Network failure → **silence**,
+keeps the cached version. **A persistent local write failure → a rate-limited diagnostic on stderr,
+via a separate marker file (`.update-check-diag`)** — so that a broken cache does not also suppress
+the warning about itself.
 
-**Lado da release:** `.github/workflows/release.yml`, trigger em tag `v*.*.*`. **Falha a release se o
-arquivo `VERSION` ≠ tag.**
+**Release side:** `.github/workflows/release.yml`, triggered on a `v*.*.*` tag. **It fails the release if the
+`VERSION` file ≠ the tag.**
 
-**Três ressalvas antes de copiar para o F-6:**
+**Three caveats before copying it into F-6:**
 
-- ⚠️ **O `SHA256SUMS` não é assinado** e vem pelo mesmo canal e mesma release que o artefato. Protege
-  contra corrupção, download parcial e CDN mangling — **não contra release comprometida**. Acrescentar
-  cosign/minisign, ou fixar o digest esperado no coordenador
-- ⚠️ O workflow usa `actions/checkout@v4` — **tag mutável, não SHA-pinned**, contrário à regra de supply
-  chain do projeto
-- ⚠️ As constantes de update ainda apontam para `pegasusheavy/claude-code-profiles` (`sh:134-135`,
-  `ps1:59-60`) enquanto o repositório é `quinnjr` — é a **issue #9, aberta**. Se forkar, troque as duas
-  constantes ou o auto-update puxa do repositório de um terceiro
+- ⚠️ **`SHA256SUMS` is not signed** and comes through the same channel and the same release as the artefact. It protects
+  against corruption, partial downloads and CDN mangling — **not against a compromised release**. Add
+  cosign/minisign, or pin the expected digest in the coordinator
+- ⚠️ The workflow uses `actions/checkout@v4` — **a mutable tag, not SHA-pinned**, contrary to the project's supply
+  chain rule
+- ⚠️ The update constants still point to `pegasusheavy/claude-code-profiles` (`sh:134-135`,
+  `ps1:59-60`) while the repository is `quinnjr` — that is **issue #9, open**. If you fork, change both
+  constants or the auto-update pulls from a third party's repository
 
-### 8.8 A detecção de ban do ccs — mecânica exata
+### 8.8 ccs's ban detection — exact mechanics
 
-Arquivo único: **`src/cliproxy/accounts/account-safety.ts`** (787 linhas, cabeçalho cita `issues/509`).
-**Não há parsing de código HTTP** — toda a detecção é `String.includes` em minúsculas sobre a mensagem de
-erro.
+A single file: **`src/cliproxy/accounts/account-safety.ts`** (787 lines, the header cites `issues/509`).
+**There is no HTTP code parsing** — all detection is a lowercase `String.includes` over the error
+message.
 
-**`isBanResponse(errorMessage, provider?)`** — linhas 620-645, **o único que pausa**:
+**`isBanResponse(errorMessage, provider?)`** — lines 620-645, **the only one that pauses**:
 
 ```
-SHARED_BAN_PATTERNS (todos os provedores):
+SHARED_BAN_PATTERNS (all providers):
   'disabled in this account' · 'violation of terms of service' · 'account has been disabled'
   'account is disabled' · 'account has been suspended' · 'account has been banned'
 
-ANTHROPIC_BAN_PATTERNS (só quando provider === 'claude'):
+ANTHROPIC_BAN_PATTERNS (only when provider === 'claude'):
   'your account has been blocked' · 'account is blocked'
 ```
 
-O **gate por provedor é deliberado** (comentário 629-631): evita falso positivo em erros Google/Codex que
-mencionem "policy". O teste `src/cliproxy/__tests__/account-safety-ban-copy.test.ts` trava isso —
-`'Request exceeds usage policy limits for your plan'` **deve** retornar `false` para todos.
+The **per-provider gate is deliberate** (comment 629-631): it avoids false positives on Google/Codex errors that
+mention "policy". The test `src/cliproxy/__tests__/account-safety-ban-copy.test.ts` locks this in —
+`'Request exceeds usage policy limits for your plan'` **must** return `false` for all of them.
 
-**`isPossible403BanSignal(errorMessage)`** — linhas 363-366, literalmente
-`lower.includes('403') || lower.includes('forbidden')`. **Substring na string de erro, não status
-numérico.** `warnPossible403Ban()` (`372-394`) **só imprime, nunca pausa**, e só para
+**`isPossible403BanSignal(errorMessage)`** — lines 363-366, literally
+`lower.includes('403') || lower.includes('forbidden')`. **A substring in the error string, not a numeric
+status.** `warnPossible403Ban()` (`372-394`) **only prints, never pauses**, and only for
 `BAN_WARNING_PROVIDERS = ['gemini','agy']`.
 
-**O auto-pause** (`handleBanDetection()`, `657-675`): se `isBanResponse` for falso retorna sem efeito;
-senão imprime aviso (e-mail mascarado, erro truncado em 120 chars) e chama `pauseAccount()`.
+**The auto-pause** (`handleBanDetection()`, `657-675`): if `isBanResponse` is false it returns with no effect;
+otherwise it prints a warning (masked e-mail, error truncated at 120 chars) and calls `pauseAccount()`.
 
-> **Quanto tempo pausa: indefinidamente.** Não há timer, não há auto-resume, não existe registro de
-> expiração para ban. A saída instrui `ccs <provider> --resume <accountId>`. **É o oposto do pause de
-> quota, que é temporizado.**
+> **How long it pauses: indefinitely.** There is no timer, no auto-resume, no expiry record
+> for a ban. The output instructs `ccs <provider> --resume <accountId>`. **It is the opposite of the quota
+> pause, which is timed.**
 
-**Um único call site:** `src/cliproxy/executor/retry-handler.ts:63`, dentro de
+**A single call site:** `src/cliproxy/executor/retry-handler.ts:63`, inside
 `handleTokenExpiration()`.
 
-> ⚠️ **Consequência importante para copiar: a detecção de ban só dispara quando o refresh do token OAuth
-> falha — nunca sobre tráfego de inferência.** O `stdio` do processo filho é `'inherit'`, e a decisão de
-> não interceptar streams está justificada na issue #524 (*"risks breaking interactive features (colors,
+> ⚠️ **An important consequence for copying: ban detection only fires when the OAuth token refresh
+> fails — never on inference traffic.** The child process's `stdio` is `'inherit'`, and the decision not to
+> intercept streams is justified in issue #524 (*"risks breaking interactive features (colors,
 > ctrl+c, terminal resize)"*).
 
-**Ban e quota são dois subsistemas que nunca se cruzam.** Não existe caminho de código em que um 429 vire
-pause de ban:
+**Ban and quota are two subsystems that never cross.** There is no code path in which a 429 becomes a
+ban pause:
 
 | | Ban | Quota / rate limit |
 |---|---|---|
-| Sinal | as 6+2 substrings acima | **percentual de quota por polling**, não HTTP 429 |
-| Onde | `account-safety.ts` ← `retry-handler.ts:63` | `src/cliproxy/quota/quota-manager.ts` |
-| Ação | `pauseAccount()` **indefinido** | `pauseAccountForQuotaCooldown()` **com `until`** |
-| Volta | **só manual** | `restoreExpiredQuotaPauses()` automático |
+| Signal | the 6+2 substrings above | **a quota percentage by polling**, not HTTP 429 |
+| Where | `account-safety.ts` ← `retry-handler.ts:63` | `src/cliproxy/quota/quota-manager.ts` |
+| Action | `pauseAccount()` **indefinite** | `pauseAccountForQuotaCooldown()` **with `until`** |
+| Coming back | **manual only** | automatic `restoreExpiredQuotaPauses()` |
 
 **Defaults** (`src/config/schemas/quota.ts`): `exhaustion_threshold: 5` (%), `warn_threshold: 20` (%),
 `cooldown_minutes: 5`, `normal_interval_seconds: 300`, `critical_interval_seconds: 60`, `mode: 'hybrid'`.
 
-**A salvaguarda que vale copiar** (`restoreExpiredQuotaPauses()`, `435-474`): **só retoma se
-`account.pausedAt === entry.pausedAt`** — assim um pause **manual** nunca é desfeito automaticamente. E
-em falha de resume **mantém o registro** para nova tentativa, em vez de deixar a conta presa sem
-metadado.
+**The safeguard worth copying** (`restoreExpiredQuotaPauses()`, `435-474`): **it only resumes if
+`account.pausedAt === entry.pausedAt`** — so a **manual** pause is never undone automatically. And
+on a resume failure it **keeps the record** for another attempt, instead of leaving the account stuck with no
+metadata.
 
-**Estado em disco** (arquivos 0600, diretório 0700): `~/.ccs/cliproxy/auto-paused.json` (isolamento
-cross-provider, indexado por PID) e `~/.ccs/cliproxy/quota-paused.json` (cooldowns temporizados).
+**State on disk** (files 0600, directory 0700): `~/.ccs/cliproxy/auto-paused.json` (cross-provider
+isolation, indexed by PID) and `~/.ccs/cliproxy/quota-paused.json` (timed cooldowns).
 
-### 8.9 Aviso de sessão concorrente — as duas primitivas do ccs
+### 8.9 Concurrent-session warning — ccs's two primitives
 
-**A · Registro de PID vivo** (`account-safety.ts`):
-- `isPidAlive(pid)` (`166-173`) = `process.kill(pid, 0)` em try/catch. **Caveat documentado no próprio
-  código:** PID reciclado pelo SO adia a limpeza; auto-cura no próximo lançamento
-- Registro de sessão: `{ initiator, pid, pausedAt, accounts: [{provider, accountId}] }`
+**A · Live PID registry** (`account-safety.ts`):
+- `isPidAlive(pid)` (`166-173`) = `process.kill(pid, 0)` in a try/catch. **A caveat documented in the code
+  itself:** a PID recycled by the OS delays the cleanup; it self-heals on the next launch
+- Session record: `{ initiator, pid, pausedAt, accounts: [{provider, accountId}] }`
 - `enforceProviderIsolation()` (`523-591`):
-  `otherActive = sessions.filter(s => s.initiator !== provider && isPidAlive(s.pid))`. **Se outra sessão
-  de provedor diferente está viva, retorna 0 e cede** — não pausa por cima
-- `cleanupStaleAutoPauses()` (`402-429`): PID morto → `resumeAccount()` de todas as contas daquela
-  sessão. Roda no lançamento **antes** do enforcement
-- `restoreAutoPausedAccounts()` (`598-616`) em `process.on('exit')` — com o detalhe que vale copiar:
-  **pula o restore se `account.pausedAt > mySession.pausedAt`**, ou seja, se o handler de ban re-pausou a
-  conta no meio, o exit **não a ressuscita**
+  `otherActive = sessions.filter(s => s.initiator !== provider && isPidAlive(s.pid))`. **If another session
+  of a different provider is alive, it returns 0 and yields** — it does not pause on top of it
+- `cleanupStaleAutoPauses()` (`402-429`): dead PID → `resumeAccount()` for all accounts of that
+  session. Runs at launch **before** the enforcement
+- `restoreAutoPausedAccounts()` (`598-616`) on `process.on('exit')` — with the detail worth copying:
+  **it skips the restore if `account.pausedAt > mySession.pausedAt`**, that is, if the ban handler re-paused the
+  account midway, the exit **does not resurrect it**
 - Wiring: `src/cliproxy/executor/account-resolution.ts:69-84` (`applyAccountSafetyGuards`)
 
-**B · Sobreposição de e-mail entre lanes** — `src/cliproxy/accounts/account-safety-cross-lane.ts`
-(164 linhas). **É o mais próximo do nosso F-5:**
-- Compara o e-mail da conta recém-registrada com o de **toda lane nativa do Claude Code**: o login
-  ambiente `~/.claude` e cada profile lane isolado
-- E-mail lido **direto de `<configDir>/.claude.json` → `oauthAccount.emailAddress`**. Leitura de arquivo
-  pura, **sem spawn de CLI**. O comentário explica: o schema `profiles.json` v3.0 removeu o campo e-mail,
-  então o config por lane virou a fonte de verdade
-- **Consultivo apenas** — escreve em stderr, **nunca bloqueia**. Arquivo corrompido/ausente é pulado em
-  silêncio (*"a corrupt profile must never block or crash auth"*)
-- **Um único call site:** `src/cliproxy/auth/oauth-handler.ts:1387`, logo após registrar a conta.
-  **Não roda no lançamento da sessão**
-- O cabeçalho nomeia o vetor com precisão: *"CLIProxy refreshes tokens server-side while the native
+**B · E-mail overlap between lanes** — `src/cliproxy/accounts/account-safety-cross-lane.ts`
+(164 lines). **It is the closest thing to our F-5:**
+- Compares the e-mail of the newly registered account with that of **every native Claude Code lane**: the
+  ambient `~/.claude` login and each isolated profile lane
+- E-mail read **directly from `<configDir>/.claude.json` → `oauthAccount.emailAddress`**. A pure file
+  read, **no CLI spawn**. The comment explains: the `profiles.json` v3.0 schema removed the e-mail field,
+  so the per-lane config became the source of truth
+- **Advisory only** — writes to stderr, **never blocks**. A corrupt/missing file is skipped
+  silently (*"a corrupt profile must never block or crash auth"*)
+- **A single call site:** `src/cliproxy/auth/oauth-handler.ts:1387`, right after registering the account.
+  **It does not run at session launch**
+- The header names the vector precisely: *"CLIProxy refreshes tokens server-side while the native
   profile may be logged in via the same account, creating concurrent token usage patterns that
   Google/Anthropic treat as suspicious."*
 
-> **Conclusão do agente, que assino:** *"o desenho é single-machine e best-effort; para 3-10 pessoas em
-> máquinas diferentes ele não sobrevive — vocês precisam de lease real no coordenador."*
+> **The agent's conclusion, which I endorse:** *"the design is single-machine and best-effort; for 3-10 people on
+> different machines it does not survive — you need a real lease in the coordinator."*
 
-**Deduplicação entre provedores** (mesmo arquivo): `GOOGLE_OAUTH_PROVIDERS = ['gemini', 'agy', 'codex']`
-(linha 22) — ⚠️ **`codex` está no grupo "Google OAuth", provavelmente incorreto (Codex é OpenAI); não
-copiar sem revisar**. **Identidade = string de e-mail em minúsculas, e nada mais** — sem `sub`, sem
-account-id, **sem normalização de dots/plus do Gmail**. `detectCrossProviderDuplicates()` (`182-212`)
-monta `Map<email, provider[]>` **pulando contas sem e-mail ou já pausadas**. TOCTOU aceito explicitamente
-para CLI de usuário único (comentário `566-567`): relê o arquivo imediatamente antes de gravar para
-estreitar a janela, e conta com auto-cura no próximo lançamento. `maskEmail()` (`678-682`) =
-`local.slice(0,3) + '***@' + domain`, aplicado em **toda** saída.
+**Cross-provider deduplication** (same file): `GOOGLE_OAUTH_PROVIDERS = ['gemini', 'agy', 'codex']`
+(line 22) — ⚠️ **`codex` is in the "Google OAuth" group, probably incorrect (Codex is OpenAI); do not
+copy without reviewing**. **Identity = a lowercase e-mail string, and nothing else** — no `sub`, no
+account-id, **no Gmail dots/plus normalisation**. `detectCrossProviderDuplicates()` (`182-212`)
+builds a `Map<email, provider[]>` **skipping accounts with no e-mail or already paused**. TOCTOU explicitly accepted
+for a single-user CLI (comment `566-567`): it re-reads the file immediately before writing to
+narrow the window, and counts on self-healing at the next launch. `maskEmail()` (`678-682`) =
+`local.slice(0,3) + '***@' + domain`, applied to **every** output.
 
 ---
 
 <a id="9"></a>
-## 9. Armadilhas operacionais
+## 9. Operational traps
 
-### 9.1 Postgres é cidadão de segunda classe — quatro quebras, um padrão
+### 9.1 Postgres is a second-class citizen — four breakages, one pattern
 
-> **O padrão:** SQLite tem tipagem dinâmica, então o CI passa e o Postgres explode em produção.
+> **The pattern:** SQLite is dynamically typed, so CI passes and Postgres blows up in production.
 
-| Issue | Estado | O quê |
+| Issue | State | What |
 |---|---|---|
-| **#383** | **aberta** | `instance_heartbeats.started_at/last_heartbeat` criados como `INTEGER` (int4) mas recebem `Date.now()` em ms (~1.79e12) → `PostgresError: integer out of range` → **crash loop no startup da v3.5.47**. Workaround: `ALTER COLUMN ... TYPE bigint` + `DELETE FROM instance_heartbeats` |
-| **#326** | fechada | v3.5.40 crashava no PG: alerta `auth_failure` usava `INSERT OR IGNORE` (**sintaxe SQLite**) |
-| **#284** | fechada | `/context` disparava `ERR_POSTGRES_UNSUPPORTED_INTEGER_SIZE` |
-| **#384** | **aberta** | Retenção roda `DELETE` **não-batelado**; com `statement_timeout` (padrão em PG gerenciado), uma vez que a tabela cresce demais **toda limpeza futura falha para sempre** — e **só loga**. **24 GB e 61 GB de `request_payloads` observados, encheram o disco do host.** Sem telemetria de sucesso da retenção |
+| **#383** | **open** | `instance_heartbeats.started_at/last_heartbeat` created as `INTEGER` (int4) but receive `Date.now()` in ms (~1.79e12) → `PostgresError: integer out of range` → **crash loop at startup in v3.5.47**. Workaround: `ALTER COLUMN ... TYPE bigint` + `DELETE FROM instance_heartbeats` |
+| **#326** | closed | v3.5.40 crashed on PG: the `auth_failure` alert used `INSERT OR IGNORE` (**SQLite syntax**) |
+| **#284** | closed | `/context` triggered `ERR_POSTGRES_UNSUPPORTED_INTEGER_SIZE` |
+| **#384** | **open** | Retention runs a **non-batched** `DELETE`; with `statement_timeout` (default on managed PG), once the table grows too big **every future cleanup fails forever** — and **it only logs**. **24 GB and 61 GB of `request_payloads` observed, they filled the host's disk.** No telemetry for retention success |
 
-> **A #384 é a lição do timer morto outra vez:** um subsistema que falha em silêncio e continua
-> reportando saúde. Reforça o item de liveness — provar que a coisa **fez o trabalho**, não que o
-> processo está vivo.
+> **#384 is the dead-timer lesson once again:** a subsystem that fails silently and keeps
+> reporting health. It also reinforces the liveness item — proving that the thing **did the work**, not that the
+> process is alive.
 
-Reforça também o corte do R-72 no [R7 §7](07-catalogo-de-recursos-e-cronograma.md): **SQLite serve.**
+It also reinforces the cut of R-72 in [R7 §7](07-feature-catalogue-and-schedule.md): **SQLite will do.**
 
-### 9.2 Memória e timeouts no better-ccflare
+### 9.2 Memory and timeouts in better-ccflare
 
-- **#382** (aberta, v3.5.46 em Docker): **RSS de 11.325 MB com heap JS de 26 MB** — vazamento **nativo**,
-  não de heap. Antecedente fechado: **#273**, vazamento do `fetch()` do Bun em streaming abortado
-  (`oven-sh/bun#32659`) — **upstream, não corrigível no projeto**
-- **#348** (aberta): timeout de **30 minutos** sobrevive à maioria dos clientes; requisições abandonadas
-  ficam **invisíveis e nunca fazem failover**
+- **#382** (open, v3.5.46 in Docker): **an RSS of 11,325 MB with a JS heap of 26 MB** — a **native** leak,
+  not a heap one. A closed antecedent: **#273**, a leak in Bun's `fetch()` on an aborted stream
+  (`oven-sh/bun#32659`) — **upstream, not fixable in the project**
+- **#348** (open): a **30-minute** timeout outlives most clients; abandoned requests
+  stay **invisible and never fail over**
 
-### 9.3 Cadência de release perigosa
+### 9.3 A dangerous release cadence
 
-`bcf/DEPLOYMENT.md`: o pipeline **auto-bumpa a versão a cada merge em `main`**. Cadência medida:
-**v3.5.44 → v3.5.47 em cerca de uma semana**, com o crash loop de Postgres (#383) entrando no meio.
+`bcf/DEPLOYMENT.md`: the pipeline **auto-bumps the version on every merge into `main`**. Measured cadence:
+**v3.5.44 → v3.5.47 in about a week**, with the Postgres crash loop (#383) slipping in midway.
 
-> **Fixe a tag; não use `:latest`.**
+> **Pin the tag; do not use `:latest`.**
 
-O `claude-swap` tem o mesmo perfil: ~1 release por semana, linha 0.2x, e a **v0.24.0 trocou o protocolo
-de lock inteiro**.
+`claude-swap` has the same profile: ~1 release a week, the 0.2x line, and **v0.24.0 swapped the whole lock
+protocol**.
 
-### 9.4 Daemons: singleton, fila e reaping
+### 9.4 Daemons: singleton, queue and reaping
 
-**clauth #57** — uma fila de standby sem limite acumulou **~25 daemons parqueados**, e não havia como
-*perguntar* se um daemon estava rodando. **O fix é o modelo a copiar:**
+**clauth #57** — an unbounded standby queue piled up **~25 parked daemons**, and there was no way to
+*ask* whether a daemon was running. **The fix is the model to copy:**
 
-- fila de **profundidade 1**
-- `clauth daemon --status` que **não cria nada**
-- `--replace` que **verifica se o PID é mesmo um `clauth daemon`** antes de mandar SIGTERM (reciclagem
-  de PID)
-- **o lock de singleton é tomado *antes* do GC e do walk de permissões**, para que uma instância
-  redundante não toque a árvore do daemon vivo a caminho de se parquear
+- a queue of **depth 1**
+- `clauth daemon --status` that **creates nothing**
+- `--replace` that **checks whether the PID really is a `clauth daemon`** before sending SIGTERM (PID
+  recycling)
+- **the singleton lock is taken *before* the GC and the permissions walk**, so that a redundant
+  instance does not touch the live daemon's tree on its way to parking itself
 
-**caam #48** — `cmd.Wait()` reapeia **só o filho direto**; netos continuam escrevendo. Fix: `Setpgid` +
-SIGTERM → SIGKILL **no grupo inteiro**.
+**caam #48** — `cmd.Wait()` reaps **only the direct child**; grandchildren keep writing. Fix: `Setpgid` +
+SIGTERM → SIGKILL **on the whole group**.
 
-### 9.5 Silêncio no lugar de erro — cinco instâncias do mesmo padrão
+### 9.5 Silence instead of an error — five instances of the same pattern
 
-| Caso | O que acontecia |
+| Case | What used to happen |
 |---|---|
-| **caam #58** | `eval "$(caam env ...)"` **engole o exit code** — comando vazio retorna 0 e o launcher roda **na conta errada**. E o idiom quebrado era o do próprio `--help`. Fix: emitir `false` no stdout |
-| **caam #60** | `filepath.Walk` não desce por uma raiz que é symlink, mas o caam imprimia **"Auth files: copied"** |
-| **clauth #1** | ler `.credentials.json` inexistente no macOS e **salvar um perfil vazio** |
-| **caam #59** | **verificação cosign falhando aberto** e instalando build não assinado |
-| **caam #16** | `.credentials.lock` symlinkado faz duas sessões flockarem o mesmo caminho e **serializarem, matando o propósito** |
+| **caam #58** | `eval "$(caam env ...)"` **swallows the exit code** — an empty command returns 0 and the launcher runs **on the wrong account**. And the broken idiom was the one in `--help` itself. Fix: emit `false` on stdout |
+| **caam #60** | `filepath.Walk` does not descend into a root that is a symlink, but caam printed **"Auth files: copied"** |
+| **clauth #1** | reading a non-existent `.credentials.json` on macOS and **saving an empty profile** |
+| **caam #59** | **cosign verification failing open** and installing an unsigned build |
+| **caam #16** | a symlinked `.credentials.lock` makes two sessions flock the same path and **serialise, defeating the purpose** |
 
-### 9.6 Dois achados de protocolo, do review do clauth #27
+### 9.6 Two protocol findings, from the clauth #27 review
 
-- Um `snapshot` com **JSON pretty-printed num protocolo newline-delimited** — cliente que lê por linha
-  recebe JSON truncado. **O teste não pegou porque a fixture era compactada à mão**
-- `SECURITY.md` documentando `security -w` (segredo em **argv**) depois de o código já ter migrado para
-  `security -i` (**stdin**) — documentação de segurança desatualizada em relação ao código
+- A `snapshot` with **pretty-printed JSON in a newline-delimited protocol** — a client that reads by line
+  receives truncated JSON. **The test did not catch it because the fixture was compacted by hand**
+- `SECURITY.md` documenting `security -w` (secret in **argv**) after the code had already migrated to
+  `security -i` (**stdin**) — security documentation out of date with respect to the code
 
-### 9.7 Práticas de CI que valem copiar
+### 9.7 CI practices worth copying
 
-- **tcr PR #2:** **ThreadSanitizer + miri + harness de stress concorrente no CI.** Notável dado que vamos
-  portar concorrência de duas linguagens para uma terceira. O equivalente em Go é `go test -race` com um
-  teste de stress de N goroutines renovando a mesma conta
-- **tcr PR #17:** *"tirar persistência de config **do mutex do caminho de requisição**"* — lição de
-  contenção direta para o port
-- **tcr PR #18:** *"recusar escrever credencial em entrada adivinhada"*
-- **tcr PR #23:** *"remove a lying floor, stop fabricating a healthy fleet, desync parked accounts"* — o
-  título é a lição
-- **claude-swap:** CI em `ubuntu-latest`, `windows-latest` e `macos-latest`; **Linux é alvo de primeira
-  classe** e Windows tem job próprio
+- **tcr PR #2:** **ThreadSanitizer + miri + a concurrent stress harness in CI.** Notable given that we are going to
+  port concurrency from two languages into a third. The Go equivalent is `go test -race` with a
+  stress test of N goroutines renewing the same account
+- **tcr PR #17:** *"take config persistence **out of the request path's mutex**"* — a direct
+  contention lesson for the port
+- **tcr PR #18:** *"refuse to write a credential on a guessed input"*
+- **tcr PR #23:** *"remove a lying floor, stop fabricating a healthy fleet, desync parked accounts"* — the
+  title is the lesson
+- **claude-swap:** CI on `ubuntu-latest`, `windows-latest` and `macos-latest`; **Linux is a first-class
+  target** and Windows has its own job
 
-### 9.8 Sinais de mudança do lado do servidor
+### 9.8 Signs of change on the server side
 
-- **~2026-07-16:** o endpoint `/api/oauth/usage` mudou de comportamento (claude-swap #146, aberta,
-  corroborado em #152: *"it appears to have changed server-side around July 16"*). **Desde então o
-  servidor às vezes envia janelas de 5 h sem `resets_at`** — forma real observada em produção
-- **claude-swap #152:** três probes de um mesmo episódio tinham `Retry-After` contando para o **mesmo
-  deadline de relógio de parede** — **sondar NÃO re-arma o bloqueio**. E: *"I made agent scan Claude Code
+- **~2026-07-16:** the `/api/oauth/usage` endpoint changed behaviour (claude-swap #146, open,
+  corroborated in #152: *"it appears to have changed server-side around July 16"*). **Since then the
+  server sometimes sends 5 h windows without `resets_at`** — a real shape observed in production
+- **claude-swap #152:** three probes from the same episode had `Retry-After` counting down to the **same
+  wall-clock deadline** — **probing does NOT re-arm the block**. And: *"I made agent scan Claude Code
   2.1.215 binary — the stale-fallback behavior you cite is real, but **it's bounded at exactly 1h there
   too**"*
-- **claude-swap #152** (relato de campo, `codeslake`): `Retry-After: 3600` honrado, **4 bloqueios
-  consecutivos em 32 h**, sem tempestade de 429 e sem flapping; os 429 foram **auto-infligidos por um
-  proxy de debug**
+- **claude-swap #152** (field report, `codeslake`): `Retry-After: 3600` honoured, **4 consecutive
+  blocks in 32 h**, no 429 storm and no flapping; the 429s were **self-inflicted by a
+  debug proxy**
 
-### 9.9 O fallback de quota que substitui o polling
+### 9.9 The quota fallback that replaces polling
 
-**claude-swap #220.** Um `/v1/messages` mínimo — **`claude-haiku-4-5`, `max_tokens: 1`, ~10 tokens** —
-devolve nos headers:
+**claude-swap #220.** A minimal `/v1/messages` — **`claude-haiku-4-5`, `max_tokens: 1`, ~10 tokens** —
+returns in its headers:
 
 ```
 anthropic-ratelimit-unified-5h-utilization · -5h-reset
@@ -1967,52 +1967,52 @@ anthropic-ratelimit-unified-7d-utilization · -7d-reset
 anthropic-ratelimit-unified-status · -representative-claim
 ```
 
-**Chegam inclusive num 429.** Limitações: **só janelas unificadas 5h/7d** — sem `limits[]` escopadas por
-modelo, sem `extra_usage`. **Consome quota da própria conta.**
+**They arrive even on a 429.** Limitations: **only the unified 5h/7d windows** — no model-scoped
+`limits[]`, no `extra_usage`. **It consumes the account's own quota.**
 
-E o que o polling do endpoint dedicado tem de pior (mesma issue, medido em 2026-08-04):
+And what is worst about polling the dedicated endpoint (same issue, measured on 2026-08-04):
 
-- o limitador **chaveia na conta**, não em (token × UA)
-- 429 `Retry-After: 0` para um token que **não fazia poll havia 22 h**
-- 429 para um token **recém-emitido da mesma conta, que nunca tocara o endpoint**
-- 429 tanto com UA `claude-swap/1.0` quanto com `claude-cli/...` **de primeira parte**
-- uma conta **ociosa** respondeu 200 do mesmo IP no mesmo instante
-- **correlaciona com carga de inferência da conta, não com volume de polling**
+- the limiter **keys on the account**, not on (token × UA)
+- 429 `Retry-After: 0` for a token that **had not polled for 22 h**
+- 429 for a **freshly issued token of the same account, which had never touched the endpoint**
+- 429 both with the UA `claude-swap/1.0` and with the **first-party** `claude-cli/...`
+- an **idle** account answered 200 from the same IP at the same instant
+- **it correlates with the account's inference load, not with polling volume**
 
-> Combinado com o achado do §3.3 (o `setup-token` recebe **403** em `/api/oauth/usage` por falta de
-> escopo), a requisição mínima deixa de ser alternativa e vira **o caminho**.
+> Combined with the finding in §3.3 (`setup-token` gets a **403** on `/api/oauth/usage` for lack of
+> scope), the minimal request stops being an alternative and becomes **the path**.
 
 ---
 
 <a id="10"></a>
-## 10. Correções aos relatórios anteriores
+## 10. Corrections to earlier reports
 
-Aplicadas nos documentos de origem; registradas aqui para rastreabilidade.
+Applied in the source documents; recorded here for traceability.
 
-| # | Onde | O que dizíamos | O que é | Fonte |
+| # | Where | What we said | What it is | Source |
 |---|---|---|---|---|
-| **C-1** | [R3 §6](03-matriz-de-recursos.md), [R12 §2.3](12-fichas-tecnicas-e-catalogo.md) | claude-code-profiles tem "~100 linhas de shell" | **3.013 linhas** em três runtimes: `.sh` 1031 · `.ps1` 862 · `.cmd` 824 · `install.sh` 161 · `install.ps1` 134. Com CI de release, checksums e updater completo. VERSION 1.2.1 | leitura direta do repositório |
-| **C-2** | [R2 §5](02-dossie-aprofundado.md), [R12 §2.3](12-fichas-tecnicas-e-catalogo.md) | "no macOS o Keychain não é keyed pelo config dir" (issue #8 do cc-profiles) | **A issue #8 foi retratada pelo próprio autor e fechada como concluída sem mudança de código.** Instrumentando `/usr/bin/security` com um shim, ele mostrou que o Claude Code **deriva o service name por config dir**: `Claude Code-credentials-{first8(sha256(CLAUDE_CONFIG_DIR))}`. Prova empírica: `~/.claude` → `…-affa1db3`; `~/.claude-personal` → `…-540b45ef`. E **existe `CLAUDE_SECURESTORAGE_CONFIG_DIR`** para sobrepor. O que ele via era estado obsoleto de uma migração anterior. **`CLAUDE_CONFIG_DIR` sozinho basta no macOS** | comentários da issue #8 |
-| **C-3** | [R12 §2.5](12-fichas-tecnicas-e-catalogo.md) | teamclaude tem "padrões todos desligados" | **O storm control vem LIGADO por padrão** (`ramp.enabled: true`). O que vem desligado é `distributeSessions`, `holdSeconds`, keep-warm e a sonda de quota | `src/account-manager.js:126` |
-| **C-4** | [R10 §3](10-decisao-de-linguagem.md) | `singleflight` "é literalmente a primitiva que R-20 descreve", Go ganha "com folga" | **Incompleto.** `singleflight` cobre só a coalescência por sobreposição temporal — que é exatamente o que o teamclaude tem e ainda assim falha (PR #139). O padrão correto exige **compare-and-swap sob a trava**, que `singleflight` não oferece. Ver §4. **A decisão por Go não se inverte** (os argumentos de compilação cruzada, binário estático e SQLite sem cgo seguem de pé), mas o argumento nº 1 perde a folga | teamclaude PR #139 · tcr `refresh.rs:43-45` |
-| **C-5** | [R3 §1](03-matriz-de-recursos.md), [R12 §2.2](12-fichas-tecnicas-e-catalogo.md) | "o caam **não consegue** renovar tokens da Claude" | **Nunca tentou de verdade.** As duas constantes estão marcadas `// SPECULATIVE - do not use` no próprio código, e **ambas estão erradas** (host e client ID). O clauth renova em produção com os valores corretos. Ver §3.2 | commit `1ca325c` · `internal/refresh/claude.go:26-31` |
-| **C-6** | [R12 §1](12-fichas-tecnicas-e-catalogo.md) | clankermux sem dono identificado | **`d4rken/clankermux`.** `nuromancer/clankermux` é espelho parado. Nasceu da discordância documentada na issue #216 do better-ccflare. Ver §7.4 | — |
-| **C-7** | [R8 §2](08-anatomia-da-credencial-e-arquiteturas.md) | "dias até o refresh token vencer" seria recurso novo, "o melhor retorno por linha de código do projeto" | **É nativo desde a v2.1.203** do Claude Code: aviso no arranque quando o login está a 3 dias de expirar, e linha `Login` em `/status` desde a 2.1.210. Continua útil **agregar** no painel do coordenador; o alerta individual já existe | [R14](14-superficies-nativas-do-claude-code.md) |
-| **C-8** | [R12 §4.2](12-fichas-tecnicas-e-catalogo.md) | "no chaveiro o servidor não observa nada" (R-40 impossível) | **Parcialmente errado.** O hook `StopFailure` entrega o erro de API, e a requisição mínima de ~10 tokens entrega os headers de rate limit. Ver §9.9 e [R14](14-superficies-nativas-do-claude-code.md) | claude-swap #220 · doc de hooks |
+| **C-1** | [R3 §6](03-feature-matrix.md), [R12 §2.3](12-technical-sheets-and-catalogue.md) | claude-code-profiles has "~100 lines of shell" | **3,013 lines** across three runtimes: `.sh` 1031 · `.ps1` 862 · `.cmd` 824 · `install.sh` 161 · `install.ps1` 134. With release CI, checksums and a full updater. VERSION 1.2.1 | direct reading of the repository |
+| **C-2** | [R2 §5](02-in-depth-dossier.md), [R12 §2.3](12-technical-sheets-and-catalogue.md) | "on macOS the Keychain is not keyed by the config dir" (cc-profiles issue #8) | **Issue #8 was retracted by the author himself and closed as completed with no code change.** By instrumenting `/usr/bin/security` with a shim, he showed that Claude Code **derives the service name per config dir**: `Claude Code-credentials-{first8(sha256(CLAUDE_CONFIG_DIR))}`. Empirical proof: `~/.claude` → `…-affa1db3`; `~/.claude-personal` → `…-540b45ef`. And **`CLAUDE_SECURESTORAGE_CONFIG_DIR` exists** to override it. What he was seeing was stale state from an earlier migration. **`CLAUDE_CONFIG_DIR` alone is enough on macOS** | comments on issue #8 |
+| **C-3** | [R12 §2.5](12-technical-sheets-and-catalogue.md) | teamclaude has "all defaults off" | **Storm control ships ON by default** (`ramp.enabled: true`). What ships off is `distributeSessions`, `holdSeconds`, keep-warm and the quota probe | `src/account-manager.js:126` |
+| **C-4** | [R10 §3](10-language-decision.md) | `singleflight` "is literally the primitive R-20 describes", Go wins "comfortably" | **Incomplete.** `singleflight` covers only coalescing by temporal overlap — which is exactly what teamclaude has and still fails (PR #139). The correct pattern requires **compare-and-swap under the lock**, which `singleflight` does not offer. See §4. **The decision for Go is not reversed** (the arguments of cross-compilation, a static binary and SQLite without cgo still stand), but argument no. 1 loses its comfort margin | teamclaude PR #139 · tcr `refresh.rs:43-45` |
+| **C-5** | [R3 §1](03-feature-matrix.md), [R12 §2.2](12-technical-sheets-and-catalogue.md) | "caam **cannot** renew Claude tokens" | **It never really tried.** The two constants are marked `// SPECULATIVE - do not use` in the code itself, and **both are wrong** (host and client ID). clauth renews in production with the correct values. See §3.2 | commit `1ca325c` · `internal/refresh/claude.go:26-31` |
+| **C-6** | [R12 §1](12-technical-sheets-and-catalogue.md) | clankermux with no identified owner | **`d4rken/clankermux`.** `nuromancer/clankermux` is a stalled mirror. It was born from the disagreement documented in better-ccflare's issue #216. See §7.4 | — |
+| **C-7** | [R8 §2](08-credential-anatomy-and-architectures.md) | "days until the refresh token expires" would be a new feature, "the best return per line of code in the project" | **It is native since v2.1.203** of Claude Code: a warning at startup when the login is 3 days from expiring, and a `Login` line in `/status` since 2.1.210. It is still useful to **aggregate** it in the coordinator's panel; the individual alert already exists | [R14](14-claude-code-native-surfaces.md) |
+| **C-8** | [R12 §4.2](12-technical-sheets-and-catalogue.md) | "with the keyring the server observes nothing" (R-40 impossible) | **Partially wrong.** The `StopFailure` hook delivers the API error, and the minimal ~10-token request delivers the rate limit headers. See §9.9 and [R14](14-claude-code-native-surfaces.md) | claude-swap #220 · hooks doc |
 
 ---
 
-## Apêndice · Rastreabilidade
+## Appendix · Traceability
 
-**Clones rasos usados pelos agentes** (efêmeros, sob o scratchpad da sessão):
+**Shallow clones used by the agents** (ephemeral, under the session's scratchpad):
 `cswap` · `teamclaude` · `tcr` · `ccrouter` · `bcf` (better-ccflare) · `cm` (clankermux) · `crs` ·
 `ccs` · `ccp` (claude-code-profiles) · `caam` · `clauth`.
 
-**HEAD do claude-swap na leitura:** `b872b73`, de 2026-08-04.
+**claude-swap HEAD at the time of reading:** `b872b73`, of 2026-08-04.
 
-**Issues e PRs citados, por repositório:**
+**Issues and PRs cited, by repository:**
 
-| Repositório | Referências |
+| Repository | References |
 |---|---|
 | **claude-swap** | #12 · #37 · #38 · #43 · #44 · #45 · #47 · #54 · #56 · #58 · #79 · #87 · #90 · #95 · #96 · #103 · #105 · #107 · #113 · #114 · #117 · #121 · #124 · #135 · #144 · #145 · #146 · #152 · #153 · #157 · #158 · #159 · #160 · #161 · #164 · #165 · #167 · #169 · #179 · #182 · #187 · #189 · #192 · #193 · #194 · #198 · #206 · #207 · #208 · #210 · #215 · #217 · #218 · #220 · #14 · #15 · #31 |
 | **teamclaude** | #9 · #19 · #46 · #57 · #65 · #72 · #83 · #84 · #89 · #90 · #95 · #96 · #98 · #104 · #106 · #108 · #110 · #111 · #116 · #117 · #120 · #128 · #137 · #139 · #146 · #151 · #153 · #154 · #155 · #156 · #157 · #159–#163 |
@@ -2025,9 +2025,9 @@ Aplicadas nos documentos de origem; registradas aqui para rastreabilidade.
 | **CliGate** | #1 · #2 · #3 · #5 · #8 · #10 |
 | **CC-Router** | #3 · #4 · #7 |
 | **anthropics/claude-code** | #261 · #4739 · #12719 · #13840 · #24963 · #30318 · #30538 · #76561 |
-| **externos** | `npm/cli#969` · `oven-sh/bun#32659` |
+| **external** | `npm/cli#969` · `oven-sh/bun#32659` |
 
-**Commits citados:** claude-swap `55b21ae`, `c6ce266`, `b872b73` · CRS `dabf3bf`, `39c49fe`, `e824858`,
+**Commits cited:** claude-swap `55b21ae`, `c6ce266`, `b872b73` · CRS `dabf3bf`, `39c49fe`, `e824858`,
 `49645e8`, `f5d1c25`, `3b9c96d`, `638d2ff`, `8ec8a59`, `ce7df12`, `4b34717`, `645ab43` · caam `1ca325c`,
 `65f1e17`, `c4d61bc` · clauth `f3b754a` · better-ccflare `aef70165`, `99d7ad33` · ccflare `3526bd2d`,
 `00c01a0a`.

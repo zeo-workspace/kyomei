@@ -1,22 +1,22 @@
-# Relatório 7 — Catálogo completo de recursos e cronograma de desenvolvimento
+# Report 7 — Complete feature catalogue and development schedule
 
-> **Data:** 2026-08-04 (segunda sessão) · Consolida [R1](01-comparativo-inicial.md),
-> [R2](02-dossie-aprofundado.md), [R3](03-matriz-de-recursos.md), [R5](05-testes-empiricos.md).
-> **Novo requisito desta sessão:** o pool de contas passa a ser usado por **pessoas diferentes, cada
-> uma no seu computador**, compartilhando as mesmas assinaturas.
+> **Date:** 2026-08-04 (second session) · Consolidates [R1](01-initial-comparison.md),
+> [R2](02-in-depth-dossier.md), [R3](03-feature-matrix.md), [R5](05-empirical-tests.md).
+> **New requirement in this session:** the account pool is now used by **different people, each
+> on their own computer**, sharing the same subscriptions.
 
 ---
 
-## 1. O requisito novo muda a arquitetura — e o motivo é técnico, não jurídico
+## 1. The new requirement changes the architecture — and the reason is technical, not legal
 
-A decisão do [R6](06-handoff-e-brief-do-projeto.md) era **troca de credencial local, sem proxy**. Ela
-não sobrevive ao requisito de equipe, e a razão não tem nada a ver com termos de uso.
+The decision of [R6](06-handoff-and-project-brief.md) was a **local credential swap, without a proxy**. It
+does not survive the team requirement, and the reason has nothing to do with terms of use.
 
-### 1.1 O refresh token de uso único torna cópias mutuamente destrutivas
+### 1.1 The single-use refresh token makes copies mutually destructive
 
-A Anthropic **rotaciona o refresh token a cada uso**: renovar consome o token atual e emite outro. Isso
-é fato verificado por três fontes independentes no R5, e as issues coletadas dos projetos descrevem a
-consequência com precisão:
+Anthropic **rotates the refresh token on every use**: renewing consumes the current token and issues another. That
+is a fact verified by three independent sources in R5, and the issues collected from the projects describe the
+consequence precisely:
 
 > *"Anthropic rotates the refresh token on use, so N stale 401s rotate the family N times."*
 >
@@ -27,436 +27,436 @@ consequência com precisão:
 > *"Both hold one refresh token; […] rotates it on every refresh, so **whichever refreshes second is
 > left with a dead one**."*
 
-Traduzindo para o cenário de equipe:
+Translating to the team scenario:
 
 ```
-Ana e Bruno têm a mesma conta.        t0   ambos com refresh token R1
-Ana renova   → recebe R2              t1   Ana: R2 (viva) · Bruno: R1 (morta)
-Bruno renova → R1 já foi consumida    t2   Bruno: invalid_grant, conta cai
+Ana and Bruno have the same account.  t0   both with refresh token R1
+Ana renews   → receives R2            t1   Ana: R2 (alive) · Bruno: R1 (dead)
+Bruno renews → R1 already consumed    t2   Bruno: invalid_grant, the account drops
 ```
 
-Não é corrida rara nem azar: é o comportamento normal do protocolo. **Duas cópias da mesma credencial
-em máquinas diferentes se matam mutuamente**, e a frequência é a da renovação (a cada 5–8 h por
-máquina). O claude-swap registra isso na issue #164 — *"contas compartilhadas entre máquinas morriam
-simultaneamente"*.
+It is not a rare race or bad luck: it is the normal behaviour of the protocol. **Two copies of the same credential
+on different machines kill each other**, and the frequency is that of renewal (every 5–8 h per
+machine). claude-swap records this in issue #164 — *"accounts shared between machines died
+simultaneously"*.
 
-### 1.2 Só existem duas saídas, e as duas são um serviço central
+### 1.2 There are only two ways out, and both are a central service
 
-| Saída | Como funciona | Vira, na prática |
+| Way out | How it works | Becomes, in practice |
 |---|---|---|
-| **A — Relay** | Ninguém tem a credencial. Um serviço central detém os tokens, faz todas as renovações e as máquinas falam com ele | um proxy — o que o CRS é |
-| **B — Coordenador de credencial** | As máquinas têm cópia, mas só o serviço central pode renovar; a cada rotação ele empurra o token novo para todo mundo | um relay com passo extra, e uma janela de inconsistência a cada rotação |
+| **A — Relay** | Nobody holds the credential. A central service holds the tokens, does all the renewals, and the machines talk to it | a proxy — which is what CRS is |
+| **B — Credential coordinator** | The machines have a copy, but only the central service may renew; on every rotation it pushes the new token to everyone | a relay with an extra step, and a window of inconsistency on every rotation |
 
-Não há terceira opção. O **lock de arquivo local**, que é a defesa do desenho atual, não atravessa
-máquinas — ele coordena processos no mesmo sistema de arquivos.
+There is no third option. The **local file lock**, which is the defence of the current design, does not cross
+machines — it coordinates processes on the same file system.
 
-**Consequência para o projeto:** o núcleo "troca de credencial" continua válido e continua sendo a
-primeira coisa a construir, mas ele deixa de ser o produto inteiro. Vira o **cliente local** de um
-serviço de coordenação.
+**Consequence for the project:** the "credential swap" core remains valid and remains the
+first thing to build, but it stops being the whole product. It becomes the **local client** of a
+coordination service.
 
-### 1.2.1 [rev.3] O custo real de cada saída, corrigido
+### 1.2.1 [rev.3] The real cost of each way out, corrected
 
-A saída A reintroduz o proxy que o R6 havia descartado. Testado empiricamente
-([R5, Teste 10](05-testes-empiricos.md)), o custo é menor do que se supunha:
+Way out A reintroduces the proxy that R6 had discarded. Tested empirically
+([R5, Test 10](05-empirical-tests.md)), the cost is lower than had been assumed:
 
-| | Saída A · relay | Saída B · coordenador |
+| | Way out A · relay | Way out B · coordinator |
 |---|---|---|
-| Latência | +1,5% a +71% | **zero** — o tráfego não desvia |
-| Busca de ferramentas MCP | ~~perdida~~ → **preservável** com `ENABLE_TOOL_SEARCH=true` | preservada |
-| **Remote Control** | **perdido, sem volta** (v2.1.196+) | preservado |
-| Se o serviço cair | ninguém trabalha | todos seguem até o token expirar |
-| Já existe pronto | sim (CRS) | **não, em lugar nenhum** |
+| Latency | +1.5% to +71% | **zero** — the traffic does not detour |
+| MCP tool search | ~~lost~~ → **preservable** with `ENABLE_TOOL_SEARCH=true` | preserved |
+| **Remote Control** | **lost, for good** (v2.1.196+) | preserved |
+| If the service goes down | nobody works | everyone carries on until the token expires |
+| Already exists off the shelf | yes (CRS) | **no, nowhere** |
 
-A ressalva da saída A: preservar a busca exige que o relay encaminhe os blocos `tool_reference`
-**byte a byte**. A referência de protocolo é explícita — um gateway que inspeciona ou reescreve corpos
-quebra isso do mesmo jeito que removê-los.
+The caveat on way out A: preserving search requires the relay to forward the `tool_reference` blocks
+**byte for byte**. The protocol reference is explicit — a gateway that inspects or rewrites bodies
+breaks this the same way as removing them.
 
-**Assimetria que decide o desenho da saída B.** Só o *refresh token* é de uso único; o *access token*
-não rotaciona e vale 5–8 h. Logo o coordenador pode guardar **apenas o refresh token** e distribuir
-**somente access tokens** — e as máquinas ficam incapazes de se destruir mutuamente, porque nunca
-recebem o que rotaciona.
+**The asymmetry that decides the design of way out B.** Only the *refresh token* is single-use; the *access token*
+does not rotate and is valid for 5–8 h. So the coordinator can keep **only the refresh token** and distribute
+**only access tokens** — and the machines become unable to destroy each other, because they never
+receive what rotates.
 
-~~⚠️ **Não verificado:** o Claude Code espera encontrar um refresh token no arquivo. Sem ele, ao chegar
-perto da expiração, tentará renovar sozinho e falhará. O agente local precisa substituir o access token
-antes disso. **É o primeiro teste da fase 3** e leva cerca de duas horas.~~
+~~⚠️ **Not verified:** Claude Code expects to find a refresh token in the file. Without it, when getting
+close to expiry, it will try to renew on its own and fail. The local agent needs to replace the access token
+before that. **It is the first test of phase 3** and takes about two hours.~~
 
-✅ **[rev.4] · 2026-08-06 — verificado, e a suposição estava errada.** O Claude Code **não** espera
-encontrar um refresh token: com o campo ausente, ele envia a requisição normalmente e não tenta renovar
-em momento algum. **Não há margem de antecedência a respeitar.**
+✅ **[rev.4] · 2026-08-06 — verified, and the assumption was wrong.** Claude Code does **not** expect
+to find a refresh token: with the field absent, it sends the request normally and does not try to renew
+at any point. **There is no advance margin to respect.**
 
-O que existe é o inverso: com um refresh token **falso** no lugar de nenhum, ele tenta renovar, falha, e
-**apaga o access token recém-entregue**. O agente local deve **omitir o campo**, nunca escrever um valor
-de fachada. Ver [R9](09-experimento-da-credencial-sem-refresh-token.md).
+What exists is the opposite: with a **fake** refresh token instead of none, it tries to renew, fails, and
+**erases the freshly delivered access token**. The local agent must **omit the field**, never write a
+placeholder value. See [R9](09-credential-without-refresh-token-experiment.md).
 
-### 1.3 O que isso significa para o risco
+### 1.3 What this means for the risk
 
-Registro factual, uma vez, sem repetir adiante:
+A factual record, once, not repeated further on:
 
 - **Consumer Terms §2** — *"You may not share your Account login information, Anthropic API key, or
-  Account credentials with anyone else."* No R2 essa cláusula estava marcada como não aplicável, com a
-  justificativa literal *"você é o único usuário"*. É essa premissa que o novo requisito remove.
-- **Os únicos banimentos confirmados** de todo o levantamento (CRS #587 e #1048) são deste perfil.
-  Na #1048, **cinco contas caíram na mesma noite** — o enforcement atingiu o pool inteiro, não uma conta.
-- O diagnóstico técnico mais citado naquelas threads **não** é "trocou rápido demais", e sim
-  **fingerprint**: clientes de versões diferentes atrás do mesmo relay parecem, do lado do servidor, um
-  mesmo dispositivo em upgrade/downgrade contínuo. Some-se a isso o **Device ID persistente de 256
-  bits** em `~/.claude.json`, enviado com `account_uuid` e `organization_uuid`.
+  Account credentials with anyone else."* In R2 this clause was marked as not applicable, with the
+  literal justification *"you are the only user"*. It is that premise that the new requirement removes.
+- **The only confirmed bans** in the whole survey (CRS #587 and #1048) are of this profile.
+  In #1048, **five accounts fell on the same night** — the enforcement hit the whole pool, not one account.
+- The most cited technical diagnosis in those threads is **not** "swapped too fast", but
+  **fingerprint**: clients of different versions behind the same relay look, from the server side, like a
+  single device in continuous upgrade/downgrade. Add to that the **persistent 256-bit Device ID**
+  in `~/.claude.json`, sent with `account_uuid` and `organization_uuid`.
 
-A decisão é do dono das assinaturas. O que este documento faz é planejar o trabalho pedido e ser
-explícito sobre o que não vai construir (seção 5).
+The decision belongs to the subscription owner. What this document does is plan the requested work and be
+explicit about what it will not build (section 5).
 
 ---
 
-## 2. Catálogo completo de recursos
+## 2. Complete feature catalogue
 
-**13 projetos.** Dez da matriz do R3 (claude-swap, caam, claude-code-profiles, ccs, teamclaude,
-better-ccflare, ccflare, CC-Router, CRS, CliGate) mais três que só apareceram nos testes do R5
+**13 projects.** Ten from R3's matrix (claude-swap, caam, claude-code-profiles, ccs, teamclaude,
+better-ccflare, ccflare, CC-Router, CRS, CliGate) plus three that only showed up in R5's tests
 (**clauth**, **teamclaude-rs/`tcr`**, **clankermux**).
 
-Cada recurso tem um código (`R-nn`) usado pelo cronograma da seção 4.
-Complexidade: **P** = dias · **M** = semanas · **G** = meses.
+Each feature has a code (`R-nn`) used by the schedule in section 4.
+Complexity: **S** = days · **M** = weeks · **L** = months.
 
-### A. Mecanismo de troca
+### A. Swap mechanism
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-01 | Reescrever `.credentials.json` + `oauthAccount` de `.claude.json` | claude-swap, caam | P |
-| R-02 | `CLAUDE_CONFIG_DIR` por conta (diretório completo isolado) | claude-code-profiles, ccs, clauth | P |
-| R-03 | Proxy em `ANTHROPIC_BASE_URL` com injeção de credencial | teamclaude, ccflare, better-ccflare, clankermux, CC-Router, CRS, CliGate, tcr | M |
-| R-04 | MITM com CA própria (pega Claude Desktop, não só CLI) | teamclaude, CC-Router | G |
-| R-05 | CA confiada só pelo processo filho, nunca no trust store do sistema | teamclaude | M |
-| R-06 | Shallow profile — `$HOME` com auth real e o resto em symlink | caam | M |
-| R-07 | Pin de conta por URL (`/tc-acct/<email>/v1/messages`) | teamclaude | P |
-| R-08 | Pin de conta por variável de ambiente (`TC_ACCT`) | teamclaude | P |
+| R-01 | Rewrite `.credentials.json` + the `oauthAccount` of `.claude.json` | claude-swap, caam | S |
+| R-02 | `CLAUDE_CONFIG_DIR` per account (complete isolated directory) | claude-code-profiles, ccs, clauth | S |
+| R-03 | Proxy at `ANTHROPIC_BASE_URL` with credential injection | teamclaude, ccflare, better-ccflare, clankermux, CC-Router, CRS, CliGate, tcr | M |
+| R-04 | MITM with its own CA (catches Claude Desktop, not just the CLI) | teamclaude, CC-Router | L |
+| R-05 | CA trusted only by the child process, never in the system trust store | teamclaude | M |
+| R-06 | Shallow profile — a `$HOME` with real auth and the rest symlinked | caam | M |
+| R-07 | Account pinning by URL (`/tc-acct/<email>/v1/messages`) | teamclaude | S |
+| R-08 | Account pinning by environment variable (`TC_ACCT`) | teamclaude | S |
 
-### B. Cofre e credencial
+### B. Vault and credential
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-09 | Cofre local de credenciais por slot | claude-swap, caam, clauth | P |
-| R-10 | **Protocolo de lock compatível com o do Claude Code** (3 locks, na ordem) | **só claude-swap** | M |
-| R-11 | Escrita atômica (temp + `rename`) | claude-swap, clauth | P |
-| R-12 | **Preservar `mcpOAuth` no merge** (não substituir o arquivo) | claude-swap, clauth | P |
-| R-13 | Criptografia em repouso | **só CRS** (AES-256-CBC no Redis) | M |
-| R-14 | Bundles cifrados para transporte (AES-256-GCM + Argon2id) | **só caam** | M |
-| R-15 | Detecção da conta ativa por hash de conteúdo (sem arquivo de estado) | **só caam** | P |
-| R-16 | Import sem navegador, a partir da credencial existente | teamclaude, caam, CC-Router, CliGate | P |
-| R-17 | Login OAuth próprio com PKCE | better-ccflare, clankermux, CRS, CliGate, clauth | M |
+| R-09 | Local credential vault per slot | claude-swap, caam, clauth | S |
+| R-10 | **Lock protocol compatible with Claude Code's** (3 locks, in order) | **claude-swap only** | M |
+| R-11 | Atomic write (temp + `rename`) | claude-swap, clauth | S |
+| R-12 | **Preserve `mcpOAuth` in the merge** (do not replace the file) | claude-swap, clauth | S |
+| R-13 | Encryption at rest | **CRS only** (AES-256-CBC in Redis) | M |
+| R-14 | Encrypted bundles for transport (AES-256-GCM + Argon2id) | **caam only** | M |
+| R-15 | Detection of the active account by content hash (no state file) | **caam only** | S |
+| R-16 | Import without a browser, from the existing credential | teamclaude, caam, CC-Router, CliGate | S |
+| R-17 | Own OAuth login with PKCE | better-ccflare, clankermux, CRS, CliGate, clauth | M |
 
-### C. Renovação de token
+### C. Token renewal
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-18 | Renovar ao usar (N min antes de expirar) | quase todos | P |
-| R-19 | **Renovar contas ociosas** (impede o apodrecimento) | claude-swap, better-ccflare, CliGate | M |
-| R-20 | Coalescência de renovações concorrentes | teamclaude | M |
-| R-21 | **Keepalive sintético que abre nova janela de 5 h no reset** | **só better-ccflare** | M |
-| R-22 | Quarentena de conta com `invalid_grant` | claude-swap, teamclaude | P |
-| R-23 | Persistir o token rotacionado no cofre após renovar | claude-swap | P |
+| R-18 | Renew on use (N min before expiry) | almost all | S |
+| R-19 | **Renew idle accounts** (prevents rotting) | claude-swap, better-ccflare, CliGate | M |
+| R-20 | Coalescing of concurrent renewals | teamclaude | M |
+| R-21 | **Synthetic keepalive that opens a new 5 h window at reset** | **better-ccflare only** | M |
+| R-22 | Quarantine of an account with `invalid_grant` | claude-swap, teamclaude | S |
+| R-23 | Persist the rotated token in the vault after renewing | claude-swap | S |
 
-### D. Rotação e estratégias
+### D. Rotation and strategies
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-24 | **Stickiness / afinidade de sessão** (preserva cache de prompt) | ccflare, better-ccflare, CRS, ccs, teamclaude, tcr | M |
-| R-25 | Round-robin | CC-Router, ccs, caam, CliGate, tcr | P |
-| R-26 | Escolher quem tem mais folga (`best` / `least-used`) | claude-swap, better-ccflare, CC-Router | P |
-| R-27 | Gastar primeiro o que reseta antes (`consume-first`) | claude-swap, teamclaude, better-ccflare | M |
-| R-28 | Prioridade fixa definida por você | CRS, teamclaude, better-ccflare, ccs | P |
-| R-29 | Estratégia `smart` — cooldown + saúde + recência + tier + jitter | **só caam** | G |
-| R-30 | **Combos** — cadeias de fallback (conta, modelo) por família | **só better-ccflare** | G |
-| R-31 | Trocar estratégia ao vivo, sem reiniciar | better-ccflare | P |
-| R-32 | Gatilho por limiar de quota (90% / 98%) | claude-swap, teamclaude | P |
-| R-33 | Gatilho por 429 recebido | CC-Router, CRS, CliGate, better-ccflare, caam | P |
-| R-34 | Tratamento separado de 529 (sobrecarga) | better-ccflare, CRS | P |
-| R-35 | Circuit breaker por conta | **só better-ccflare** | M |
-| R-36 | TTL de cooldown por classe de erro, ajustável por conta | **só CRS** | M |
-| R-37 | **Storm control** — concorrência sobe de 1 após a troca | **só teamclaude** | M |
-| R-38 | `holdSeconds` — segurar o cliente esperando quota em vez de 429 | **só teamclaude** | M |
+| R-24 | **Stickiness / session affinity** (preserves the prompt cache) | ccflare, better-ccflare, CRS, ccs, teamclaude, tcr | M |
+| R-25 | Round-robin | CC-Router, ccs, caam, CliGate, tcr | S |
+| R-26 | Choose whoever has the most headroom (`best` / `least-used`) | claude-swap, better-ccflare, CC-Router | S |
+| R-27 | Spend first what resets sooner (`consume-first`) | claude-swap, teamclaude, better-ccflare | M |
+| R-28 | Fixed priority defined by you | CRS, teamclaude, better-ccflare, ccs | S |
+| R-29 | `smart` strategy — cooldown + health + recency + tier + jitter | **caam only** | L |
+| R-30 | **Combos** — fallback chains (account, model) per family | **better-ccflare only** | L |
+| R-31 | Switch strategy live, without restarting | better-ccflare | S |
+| R-32 | Trigger by quota threshold (90% / 98%) | claude-swap, teamclaude | S |
+| R-33 | Trigger by a 429 received | CC-Router, CRS, CliGate, better-ccflare, caam | S |
+| R-34 | Separate handling of 529 (overload) | better-ccflare, CRS | S |
+| R-35 | Circuit breaker per account | **better-ccflare only** | M |
+| R-36 | Cooldown TTL per error class, adjustable per account | **CRS only** | M |
+| R-37 | **Storm control** — concurrency rises from 1 after the swap | **teamclaude only** | M |
+| R-38 | `holdSeconds` — hold the client waiting for quota instead of a 429 | **teamclaude only** | M |
 
-### E. Quota e observabilidade
+### E. Quota and observability
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-39 | Ler quota do endpoint `/api/oauth/usage` (polling) | claude-swap, caam | P |
-| R-40 | **Ler quota passivamente dos headers da resposta** (custo zero) | teamclaude, better-ccflare | M |
-| R-41 | **Política de polling medida** (~28–30 req/h, AIMD, jitter) | **só claude-swap** | M |
-| R-42 | **Quota por família de modelo** (Fable/Sonnet/Opus separados) | **só teamclaude** | M |
-| R-43 | **Projeção semanal** (`expectedPct`, `aheadOfPace`, `projectedExhaustionAt`) | **só claude-swap** | M |
-| R-44 | Previsão e planejador de sessão (`limits --forecast`, `precheck`) | **só caam** | G |
-| R-45 | `stream_terminal_state` — expõe o 200 que morreu no meio | **só better-ccflare** | M |
-| R-46 | Histórico de requisições e analytics | better-ccflare, CRS, ccflare, CliGate | M |
-| R-47 | Pontuação de saúde por conta (🟢🟡🔴) com decaimento de penalidade | **só caam** | M |
+| R-39 | Read quota from the `/api/oauth/usage` endpoint (polling) | claude-swap, caam | S |
+| R-40 | **Read quota passively from the response headers** (zero cost) | teamclaude, better-ccflare | M |
+| R-41 | **Measured polling policy** (~28–30 req/h, AIMD, jitter) | **claude-swap only** | M |
+| R-42 | **Quota per model family** (Fable/Sonnet/Opus separate) | **teamclaude only** | M |
+| R-43 | **Weekly projection** (`expectedPct`, `aheadOfPace`, `projectedExhaustionAt`) | **claude-swap only** | M |
+| R-44 | Forecast and session planner (`limits --forecast`, `precheck`) | **caam only** | L |
+| R-45 | `stream_terminal_state` — exposes the 200 that died midway | **better-ccflare only** | M |
+| R-46 | Request history and analytics | better-ccflare, CRS, ccflare, CliGate | M |
+| R-47 | Health score per account (🟢🟡🔴) with penalty decay | **caam only** | M |
 
-### F. Seleção e vínculo
+### F. Selection and binding
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-48 | Trocar conta manualmente por número/e-mail | claude-swap, caam, ccs, CliGate | P |
-| R-49 | Apelidos por conta | claude-swap | P |
-| R-50 | Vínculo diretório → conta | claude-swap (`map`), caam (cascata) | P |
-| R-51 | **`.claude-profile` commitável — a conta segue a pasta, o time herda** | **só claude-code-profiles** | P |
-| R-52 | Troca automática no `cd` (hooks de shell) | claude-code-profiles | P |
-| R-53 | Rodar como outra conta só naquele terminal (`run`) | claude-swap, caam | M |
-| R-54 | `disable`/`enable` — segurar conta fora da rotação | claude-swap, teamclaude, CRS | P |
+| R-48 | Swap account manually by number/e-mail | claude-swap, caam, ccs, CliGate | S |
+| R-49 | Aliases per account | claude-swap | S |
+| R-50 | Directory → account binding | claude-swap (`map`), caam (cascade) | S |
+| R-51 | **Committable `.claude-profile` — the account follows the folder, the team inherits it** | **claude-code-profiles only** | S |
+| R-52 | Automatic swap on `cd` (shell hooks) | claude-code-profiles | S |
+| R-53 | Run as another account only in that terminal (`run`) | claude-swap, caam | M |
+| R-54 | `disable`/`enable` — hold an account out of the rotation | claude-swap, teamclaude, CRS | S |
 
 ### G. Interfaces
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-55 | CLI com saída JSON versionada | claude-swap (`schema 1`), caam, clauth | P |
-| R-56 | **NDJSON de eventos em stream** (`poll`, `switch`, `no-switch`…) | claude-swap, caam (`robot watch`) | P |
-| R-57 | Códigos de saída como resultado (0/1/2/3) | claude-swap | P |
-| R-58 | TUI / dashboard de terminal | claude-swap, caam, teamclaude, ccflare, CC-Router, clauth | M |
-| R-59 | Dashboard web | ccs, better-ccflare, ccflare, CRS, CliGate | G |
-| R-60 | REST de gestão | caam, better-ccflare, CC-Router, CRS, CliGate, teamclaude | M |
-| R-61 | SSE / eventos ao vivo | better-ccflare, CliGate | M |
-| R-62 | **Servidor MCP expondo as contas à sessão viva** | **só clauth** | M |
-| R-63 | **`delegate` — mandar prompt para outra conta de dentro da sessão** | **só clauth** | G |
-| R-64 | `delegate_result` — buscar resultado de delegação em background | **só clauth** | M |
-| R-65 | Interface `robot` desenhada para agentes | **só caam** | M |
-| R-66 | `env --ide vscode\|cursor\|windsurf` | **só ccs** | P |
-| R-67 | Menu bar / mascote de desktop | claude-swap (macOS), CliGate | M |
+| R-55 | CLI with versioned JSON output | claude-swap (`schema 1`), caam, clauth | S |
+| R-56 | **Streamed NDJSON events** (`poll`, `switch`, `no-switch`…) | claude-swap, caam (`robot watch`) | S |
+| R-57 | Exit codes as the result (0/1/2/3) | claude-swap | S |
+| R-58 | TUI / terminal dashboard | claude-swap, caam, teamclaude, ccflare, CC-Router, clauth | M |
+| R-59 | Web dashboard | ccs, better-ccflare, ccflare, CRS, CliGate | L |
+| R-60 | Management REST | caam, better-ccflare, CC-Router, CRS, CliGate, teamclaude | M |
+| R-61 | SSE / live events | better-ccflare, CliGate | M |
+| R-62 | **MCP server exposing the accounts to the live session** | **clauth only** | M |
+| R-63 | **`delegate` — send a prompt to another account from inside the session** | **clauth only** | L |
+| R-64 | `delegate_result` — fetch the result of a background delegation | **clauth only** | M |
+| R-65 | `robot` interface designed for agents | **caam only** | M |
+| R-66 | `env --ide vscode\|cursor\|windsurf` | **ccs only** | S |
+| R-67 | Menu bar / desktop mascot | claude-swap (macOS), CliGate | M |
 
-### H. Serviço e operação
+### H. Service and operation
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-68 | Unit systemd (`--user`) | teamclaude (PR), CC-Router, better-ccflare | P |
-| R-69 | **Daemon com lock de instância única + `status.json` atômico** | **só clauth** | M |
-| R-70 | Deploy em Docker | ccs, CRS, better-ccflare | M |
-| R-71 | Deploy remoto por SSH | **só ccs** | M |
-| R-72 | PostgreSQL para multi-pod / Kubernetes | **só better-ccflare** | G |
-| R-73 | `--doctor` / `--repair-db` | **só better-ccflare** | P |
-| R-74 | Auto-update com verificação de SHA-256 e recusa de downgrade | **só claude-code-profiles** | P |
-| R-75 | ARM64 documentado | **só better-ccflare** | P |
+| R-68 | systemd unit (`--user`) | teamclaude (PR), CC-Router, better-ccflare | S |
+| R-69 | **Daemon with a single-instance lock + atomic `status.json`** | **clauth only** | M |
+| R-70 | Docker deployment | ccs, CRS, better-ccflare | M |
+| R-71 | Remote deployment over SSH | **ccs only** | M |
+| R-72 | PostgreSQL for multi-pod / Kubernetes | **better-ccflare only** | L |
+| R-73 | `--doctor` / `--repair-db` | **better-ccflare only** | S |
+| R-74 | Auto-update with SHA-256 verification and downgrade refusal | **claude-code-profiles only** | S |
+| R-75 | ARM64 documented | **better-ccflare only** | S |
 
-### I. Multi-usuário e equipe
+### I. Multi-user and team
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-76 | **Chave de API por pessoa, sobre um pool de contas** | **só CRS** | G |
-| R-77 | **Quota individual por pessoa** | **só CRS** | M |
-| R-78 | **Limite de custo diário/total por pessoa** | **só CRS** | M |
-| R-79 | **Atribuição de uso por pessoa** | **só CRS** | M |
-| R-80 | Integração LDAP | **só CRS** | G |
-| R-81 | Cartões de resgate de quota (créditos) | **só CRS** | M |
-| R-82 | `weeklyOpusCostLimit` — orçamento por modelo | **só CRS** | P |
-| R-83 | Autenticação na API de gestão (JWT / token) | CRS, caam, better-ccflare | M |
-| R-84 | Credencial fica no servidor; o cliente só tem uma chave curta | **só better-ccflare** (modo remoto) | M |
+| R-76 | **API key per person, over an account pool** | **CRS only** | L |
+| R-77 | **Individual quota per person** | **CRS only** | M |
+| R-78 | **Daily/total cost limit per person** | **CRS only** | M |
+| R-79 | **Usage attribution per person** | **CRS only** | M |
+| R-80 | LDAP integration | **CRS only** | L |
+| R-81 | Quota redemption cards (credits) | **CRS only** | M |
+| R-82 | `weeklyOpusCostLimit` — budget per model | **CRS only** | S |
+| R-83 | Authentication on the management API (JWT / token) | CRS, caam, better-ccflare | M |
+| R-84 | The credential stays on the server; the client only has a short key | **better-ccflare only** (remote mode) | M |
 
-### J. Risco e segurança
+### J. Risk and security
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-85 | **Detecção de ban parseando o erro do upstream, com auto-pause** | **só ccs** | M |
-| R-86 | Deduplicação de conta entre provedores | **só ccs** | P |
-| R-87 | Aviso de sessão concorrente | **só ccs** | P |
-| R-88 | Teste de saúde por conta, agendado | **só CRS** | P |
-| R-89 | Proxy HTTP/SOCKS5 por conta (isola IP) | **só CRS** | M |
-| R-90 | Rotação de IP de saída (proxy residencial) | **só teamclaude** | M |
+| R-85 | **Ban detection by parsing the upstream error, with auto-pause** | **ccs only** | M |
+| R-86 | Account deduplication across providers | **ccs only** | S |
+| R-87 | Concurrent session warning | **ccs only** | S |
+| R-88 | Scheduled health test per account | **CRS only** | S |
+| R-89 | HTTP/SOCKS5 proxy per account (isolates IP) | **CRS only** | M |
+| R-90 | Outbound IP rotation (residential proxy) | **teamclaude only** | M |
 
-### K. Amplitude
+### K. Breadth
 
-| # | Recurso | Quem faz | Cx |
+| # | Feature | Who does it | Cx |
 |---|---|---|---|
-| R-91 | Vários provedores de modelo (14+) | ccs, better-ccflare | G |
-| R-92 | Vários CLIs além do Claude Code | ccs (5 runtimes), caam (5), CRS (5), CliGate (4) | G |
-| R-93 | Descoberta de modelos ao vivo (`GET /v1/models`) | **só CC-Router** | P |
-| R-94 | Tradução Anthropic-Messages ↔ OpenAI-Responses | CC-Router, CliGate | G |
-| R-95 | Injeção de ferramentas (WebSearch etc.) em CLIs que não têm | **só ccs** | G |
-| R-96 | Contexto por perfil: `isolated` vs `shared` com `context_group` | **só ccs** | G |
-| R-97 | Canais de chat (Telegram, Feishu, DingTalk) | **só CliGate** | G |
-| R-98 | Login em lote por painéis do WezTerm | **só caam** | P |
+| R-91 | Several model providers (14+) | ccs, better-ccflare | L |
+| R-92 | Several CLIs besides Claude Code | ccs (5 runtimes), caam (5), CRS (5), CliGate (4) | L |
+| R-93 | Live model discovery (`GET /v1/models`) | **CC-Router only** | S |
+| R-94 | Anthropic-Messages ↔ OpenAI-Responses translation | CC-Router, CliGate | L |
+| R-95 | Injection of tools (WebSearch etc.) into CLIs that lack them | **ccs only** | L |
+| R-96 | Per-profile context: `isolated` vs `shared` with `context_group` | **ccs only** | L |
+| R-97 | Chat channels (Telegram, Feishu, DingTalk) | **CliGate only** | L |
+| R-98 | Batch login via WezTerm panes | **caam only** | S |
 
 ---
 
-## 3. O que o cenário de equipe exige e **ninguém** tem
+## 3. What the team scenario requires and **nobody** has
 
-Cruzando a seção 2 com o problema da seção 1:
+Crossing section 2 with the problem of section 1:
 
-| Falta | Por que é necessário | Quem chega perto |
+| Missing | Why it is necessary | Who comes close |
 |---|---|---|
-| **F-1 · Renovação com dono único** | Só um processo no mundo pode renovar cada conta, ou as cópias se matam (§1.1) | CRS (por ser central), ninguém no modelo distribuído |
-| **F-2 · Lock distribuído** | R-10 coordena processos numa máquina; entre máquinas não vale nada | ninguém |
-| **F-3 · Distribuição segura de credencial** | Levar token para outra máquina sem expor em texto puro | caam (R-14), mas manual e sem revogação |
-| **F-4 · Revogação de acesso de uma pessoa** | Alguém sai da equipe e o acesso precisa cair sem derrubar os demais | CRS (chave por pessoa, R-76) |
-| **F-5 · Visão de quem está usando o quê agora** | Duas pessoas na mesma conta estouram a janela de 5 h sem perceber | teamclaude (por sessão), nenhum entre máquinas |
-| **F-6 · Uniformidade de versão de cliente** | Versões diferentes atrás do mesmo pool é o diagnóstico de fingerprint das threads de banimento | ninguém |
+| **F-1 · Renewal with a single owner** | Only one process in the world may renew each account, or the copies kill each other (§1.1) | CRS (by being central), nobody in the distributed model |
+| **F-2 · Distributed lock** | R-10 coordinates processes on one machine; between machines it is worth nothing | nobody |
+| **F-3 · Secure credential distribution** | Take a token to another machine without exposing it in plaintext | caam (R-14), but manual and without revocation |
+| **F-4 · Revoking one person's access** | Someone leaves the team and their access has to drop without bringing down the others | CRS (key per person, R-76) |
+| **F-5 · View of who is using what right now** | Two people on the same account blow the 5 h window without noticing | teamclaude (per session), none across machines |
+| **F-6 · Client version uniformity** | Different versions behind the same pool is the fingerprint diagnosis of the ban threads | nobody |
 
-**F-1 e F-2 não são opcionais.** Sem eles, o pool se autodestrói em dias — independentemente de
-qualquer política da Anthropic.
+**F-1 and F-2 are not optional.** Without them, the pool destroys itself within days — regardless of
+any Anthropic policy.
 
 ---
 
-## 4. Cronograma
+## 4. Schedule
 
-Ordenado por **valor ÷ complexidade**, com cada fase entregando algo utilizável. As fases 0–2 valem
-para qualquer desenho; a bifurcação começa na fase 3.
+Ordered by **value ÷ complexity**, with each phase delivering something usable. Phases 0–2 hold
+for any design; the fork in the road starts at phase 3.
 
-### Fase 0 — Fundação verificável · ~1 semana
+### Phase 0 — Verifiable foundation · ~1 week
 
-Objetivo: provar que a troca local é correta antes de qualquer coisa distribuída.
+Goal: prove that the local swap is correct before anything distributed.
 
-| Entrega | Recursos |
+| Deliverable | Features |
 |---|---|
-| Teste de invariância do `mcpOAuth` como primeiro caso de teste | R-12 |
-| Merge por chave + escrita atômica (`temp` → `fsync` → `rename`) | R-11, R-12 |
-| Protocolo de lock do Claude Code, os 3 locks na ordem | R-10 |
-| Cofre local por slot | R-09 |
-| Import da credencial existente, sem navegador | R-16 |
-| Trocar conta por número/e-mail; apelidos | R-48, R-49 |
-| CLI com JSON versionado e códigos de saída | R-55, R-57 |
+| `mcpOAuth` invariance test as the first test case | R-12 |
+| Merge by key + atomic write (`temp` → `fsync` → `rename`) | R-11, R-12 |
+| Claude Code's lock protocol, the 3 locks in order | R-10 |
+| Local vault per slot | R-09 |
+| Import of the existing credential, without a browser | R-16 |
+| Swap account by number/e-mail; aliases | R-48, R-49 |
+| CLI with versioned JSON and exit codes | R-55, R-57 |
 
-**Critério de pronto** — **[rev.3] corrigido**: `jq -S '.mcpOAuth | keys'` idêntico após 100 trocas em
-laço, com uma sessão do Claude Code aberta durante o teste. Nenhum servidor pode desaparecer, e nenhuma
-entrada pode ficar sem `refreshToken`.
+**Definition of done** — **[rev.3] corrected**: `jq -S '.mcpOAuth | keys'` identical after 100 swaps in a
+loop, with a Claude Code session open during the test. No server may disappear, and no
+entry may be left without `refreshToken`.
 
-Compare **chaves, não bytes**: tokens MCP renovam sozinhos (TTL de 1 h nos servidores Cloudflare), então
-um teste de `sha256sum` sobre o bloco inteiro reprova execuções saudáveis. Ver anti-padrão 1 do
-[R6](06-handoff-e-brief-do-projeto.md).
+Compare **keys, not bytes**: MCP tokens renew on their own (1 h TTL on the Cloudflare servers), so
+a `sha256sum` test over the whole block fails healthy runs. See anti-pattern 1 of
+[R6](06-handoff-and-project-brief.md).
 
-**[rev.4] Chaves não bastam.** O [R9 §3](09-experimento-da-credencial-sem-refresh-token.md) mediu um
-dano que a lista de chaves não detecta: as seis chaves presentes e **os valores zerados** (arquivo de
-317 para 174 bytes). O critério passa a ser **chaves idênticas *e* nenhum valor vazio**.
+**[rev.4] Keys are not enough.** [R9 §3](09-credential-without-refresh-token-experiment.md) measured
+damage that the list of keys does not detect: all six keys present and **the values zeroed** (file going from
+317 to 174 bytes). The criterion becomes **identical keys *and* no empty value**.
 
-### Fase 1 — Não perder contas · ~1 semana
+### Phase 1 — Not losing accounts · ~1 week
 
-O problema mais reportado de todo o levantamento: contas paradas apodrecem.
+The most reported problem in the whole survey: idle accounts rot.
 
-| Entrega | Recursos |
+| Deliverable | Features |
 |---|---|
-| Renovar ao usar + persistir o token rotacionado | R-18, R-23 |
-| **Renovar contas ociosas** | R-19 |
-| Quarentena de conta com `invalid_grant` | R-22 |
-| Detecção da conta ativa por hash (sem arquivo de estado) | R-15 |
+| Renew on use + persist the rotated token | R-18, R-23 |
+| **Renew idle accounts** | R-19 |
+| Quarantine of an account with `invalid_grant` | R-22 |
+| Detection of the active account by hash (no state file) | R-15 |
 
-### Fase 2 — Decidir com informação · ~2 semanas
+### Phase 2 — Deciding with information · ~2 weeks
 
-| Entrega | Recursos |
+| Deliverable | Features |
 |---|---|
-| Ler quota, com política de polling medida | R-39, R-41 |
-| Projeção semanal | R-43 |
-| Quota por família de modelo | R-42 |
-| Escolher conta por folga e por reset-mais-próximo | R-26, R-27 |
+| Read quota, with a measured polling policy | R-39, R-41 |
+| Weekly projection | R-43 |
+| Quota per model family | R-42 |
+| Choose an account by headroom and by soonest reset | R-26, R-27 |
 | `disable`/`enable` | R-54 |
-| Stream NDJSON de eventos | R-56 |
-| **Sugerir a troca em vez de executá-la** — o buraco nº 2 do R3 §7 | novo |
+| NDJSON event stream | R-56 |
+| **Suggest the swap instead of performing it** — gap no. 2 of R3 §7 | new |
 
-> A partir daqui o produto já supera o claude-swap para uso individual. **Se a equipe não for
-> adiante, pare aqui.**
+> From here on the product already surpasses claude-swap for individual use. **If the team does not go
+> ahead, stop here.**
 
-### Fase 3 — O serviço de coordenação · ~4 semanas · ⚠️ ponto de virada
+### Phase 3 — The coordination service · ~4 weeks · ⚠️ turning point
 
-Onde o requisito de equipe entra. Sem esta fase, o pool se autodestrói (§1.1).
+Where the team requirement comes in. Without this phase, the pool destroys itself (§1.1).
 
-| Entrega | Recursos |
+| Deliverable | Features |
 |---|---|
-| **Renovação com dono único** — só o coordenador renova | **F-1** |
-| **Lock distribuído** por conta | **F-2** |
-| Autenticação na API de gestão | R-83 |
-| Credencial no servidor, cliente só com chave curta | R-84 |
-| Distribuição cifrada de credencial | R-14, **F-3** |
-| Revogar acesso de uma pessoa sem derrubar as outras | **F-4**, R-76 |
-| Quem está usando o quê, agora | **F-5** |
+| **Renewal with a single owner** — only the coordinator renews | **F-1** |
+| **Distributed lock** per account | **F-2** |
+| Authentication on the management API | R-83 |
+| Credential on the server, client with only a short key | R-84 |
+| Encrypted credential distribution | R-14, **F-3** |
+| Revoke one person's access without bringing down the others | **F-4**, R-76 |
+| Who is using what, right now | **F-5** |
 
-**Decisão de desenho a tomar aqui** (§1.2): relay puro ou coordenador de credencial. O relay é mais
-simples de acertar e mais caro em latência; o coordenador preserva a busca de ferramentas MCP mas tem
-uma janela de inconsistência a cada rotação.
+**Design decision to take here** (§1.2): pure relay or credential coordinator. The relay is simpler
+to get right and more expensive in latency; the coordinator preserves MCP tool search but has
+a window of inconsistency on every rotation.
 
-### Fase 4 — Operar em equipe · ~3 semanas
+### Phase 4 — Operating as a team · ~3 weeks
 
-| Entrega | Recursos |
+| Deliverable | Features |
 |---|---|
-| Quota individual e atribuição de uso por pessoa | R-77, R-79 |
-| Limite de custo por pessoa e por modelo | R-78, R-82 |
-| Detecção de ban com auto-pause | **R-85** |
-| Aviso de sessão concorrente | R-87 |
-| Teste de saúde agendado por conta | R-88 |
-| Daemon com instância única + `status.json` | R-69 |
-| Unit systemd | R-68 |
+| Individual quota and usage attribution per person | R-77, R-79 |
+| Cost limit per person and per model | R-78, R-82 |
+| Ban detection with auto-pause | **R-85** |
+| Concurrent session warning | R-87 |
+| Scheduled health test per account | R-88 |
+| Daemon with a single instance + `status.json` | R-69 |
+| systemd unit | R-68 |
 
-### Fase 5 — Superfícies · ~3 semanas, paralelizável
+### Phase 5 — Surfaces · ~3 weeks, parallelisable
 
-Nenhuma bloqueia as outras; cada uma é uma USE flag do ebuild.
+None blocks the others; each one is a USE flag of the ebuild.
 
-| Entrega | Recursos |
+| Deliverable | Features |
 |---|---|
-| **Servidor MCP com `delegate`** — o recurso mais valioso do levantamento | R-62, R-63, R-64 |
+| **MCP server with `delegate`** — the most valuable feature of the survey | R-62, R-63, R-64 |
 | TUI | R-58 |
-| `.claude-profile` commitável — a conta segue a pasta | R-51, R-52 |
-| Vínculo diretório → conta | R-50 |
-| `env --ide` para VSCode/Cursor | R-66 |
+| Committable `.claude-profile` — the account follows the folder | R-51, R-52 |
+| Directory → account binding | R-50 |
+| `env --ide` for VSCode/Cursor | R-66 |
 | REST + SSE | R-60, R-61 |
 
-### Fase 6 — Refinos · sem prazo
+### Phase 6 — Refinements · no deadline
 
-R-21 (keepalive de janela), R-24 (stickiness — obrigatória se virar proxy), R-35 (circuit breaker),
-R-37 (storm control), R-40 (quota passiva dos headers), R-45 (`stream_terminal_state`), R-47 (saúde),
-R-73 (`--doctor`), R-93 (descoberta de modelos).
+R-21 (window keepalive), R-24 (stickiness — mandatory if it becomes a proxy), R-35 (circuit breaker),
+R-37 (storm control), R-40 (passive quota from headers), R-45 (`stream_terminal_state`), R-47 (health),
+R-73 (`--doctor`), R-93 (model discovery).
 
-### Resumo
+### Summary
 
-| Fase | Duração | Entrega |
+| Phase | Duration | Deliverable |
 |---|---|---|
-| 0 · Fundação | 1 sem | troca local correta e testada |
-| 1 · Não perder contas | 1 sem | renovação, inclusive ociosas |
-| 2 · Decidir | 2 sem | quota, projeção, sugestão — **já supera o claude-swap** |
-| 3 · Coordenação | ~~4 sem~~ **3 sem** | **viabiliza a equipe** |
-| 4 · Operar | ~~3 sem~~ **2 sem** | quota por pessoa, detecção de ban |
-| 5 · Superfícies | 3 sem | MCP `delegate`, TUI, IDE |
-| **Total** | ~~~14 semanas~~ **~12 semanas** | **[rev.4]** após o reescopo para <10 pessoas (§7) |
+| 0 · Foundation | 1 wk | correct and tested local swap |
+| 1 · Not losing accounts | 1 wk | renewal, idle ones included |
+| 2 · Deciding | 2 wk | quota, projection, suggestion — **already surpasses claude-swap** |
+| 3 · Coordination | ~~4 wk~~ **3 wk** | **makes the team possible** |
+| 4 · Operating | ~~3 wk~~ **2 wk** | quota per person, ban detection |
+| 5 · Surfaces | 3 wk | MCP `delegate`, TUI, IDE |
+| **Total** | ~~~14 weeks~~ **~12 weeks** | **[rev.4]** after rescoping to <10 people (§7) |
 
 ---
 
-## 5. O que este projeto **não** vai construir
+## 5. What this project will **not** build
 
-Decidido aqui para não virar discussão a cada fase.
+Decided here so it does not become a discussion at every phase.
 
-| Não fazer | Por quê |
+| Do not do | Why |
 |---|---|
-| **R-90 · rotação de IP de saída / proxy residencial** | O propósito é parecer outra pessoa. Isso não reduz o risco — muda a violação de "compartilhar" para "ocultar" |
-| **Falsificar Device ID, fingerprint TLS ou versão de cliente** | Mesmo motivo. Note que o R2 traz o inverso como conclusão: **manter a telemetria ligada** deixa o tráfego menos anômalo, não mais |
-| **R-04 · MITM sobre o Claude Desktop** | Superfície grande, benefício pequeno, e o próprio mantenedor do claude-swap recusou embarcar MITM |
-| Rotação autônoma 24/7 sem humano | É o único padrão presente em todos os desfechos ruins documentados (R2 §1.5) |
-| Revenda, cobrança ou distribuição do pool fora da equipe | Consumer Terms §3.2, explícito |
+| **R-90 · outbound IP rotation / residential proxy** | The purpose is to look like someone else. That does not reduce the risk — it changes the violation from "sharing" to "concealing" |
+| **Faking the Device ID, TLS fingerprint or client version** | Same reason. Note that R2 has the opposite as its conclusion: **keeping telemetry on** makes the traffic less anomalous, not more |
+| **R-04 · MITM over Claude Desktop** | Large surface, small benefit, and claude-swap's own maintainer refused to ship MITM |
+| Autonomous 24/7 rotation with no human | It is the only pattern present in every documented bad outcome (R2 §1.5) |
+| Reselling, billing or distributing the pool outside the team | Consumer Terms §3.2, explicit |
 
-**O que reduz risco de verdade**, e está no cronograma: uniformizar a versão do cliente entre as
-máquinas (**F-6**), detectar ban cedo e pausar (**R-85**), avisar sobre sessões concorrentes (R-87), e
-manter a decisão de troca com um humano.
+**What really reduces risk**, and is in the schedule: making the client version uniform across the
+machines (**F-6**), detecting a ban early and pausing (**R-85**), warning about concurrent sessions (R-87), and
+keeping the swap decision with a human.
 
 ---
 
-## 6. ~~As três decisões abertas~~ · ✅ [rev.4] as três fechadas
+## 6. ~~The three open decisions~~ · ✅ [rev.4] all three closed
 
-| # | Decisão | Resolução · 2026-08-06 |
+| # | Decision | Resolution · 2026-08-06 |
 |---|---|---|
-| 1 | **Linguagem** | **Go** — derivado dos 98 recursos em [R10](10-decisao-de-linguagem.md). As vantagens do Go caem nas fases 1–4 (caminho crítico); a do Rust cai na fase 6 |
-| 2 | **Relay ou coordenador** | **Coordenador (chaveiro)** — o experimento do [R9](09-experimento-da-credencial-sem-refresh-token.md) removeu a incerteza que tornava o relay provável |
-| 3 | **Tamanho da equipe** | **3 hoje, menos de 10** — acima do limiar; a fase 3 continua sendo código, não convenção. Reescopo em §7 |
+| 1 | **Language** | **Go** — derived from the 98 features in [R10](10-language-decision.md). Go's advantages fall in phases 1–4 (critical path); Rust's falls in phase 6 |
+| 2 | **Relay or coordinator** | **Coordinator (keyring)** — the experiment in [R9](09-credential-without-refresh-token-experiment.md) removed the uncertainty that made the relay likely |
+| 3 | **Team size** | **3 today, fewer than 10** — above the threshold; phase 3 remains code, not convention. Rescoping in §7 |
 
 ---
 
-## 7. [rev.4] Reescopo para 3–10 pessoas
+## 7. [rev.4] Rescoping for 3–10 people
 
-O número não muda **o que** precisa existir, muda **de que tamanho**. F-1 e F-2 continuam obrigatórios —
-o pool se autodestrói sem eles com duas pessoas ou com duzentas.
+The number does not change **what** needs to exist, it changes **what size**. F-1 and F-2 remain mandatory —
+the pool destroys itself without them with two people or with two hundred.
 
-O que encolhe:
+What shrinks:
 
-| Recurso | Como fica com <10 pessoas |
+| Feature | How it ends up with <10 people |
 |---|---|
-| R-76 · chave por pessoa | continua, mas 10 chaves cabem num arquivo versionado — sem banco de usuários |
-| R-77/78/79 · quota, custo e atribuição por pessoa | vira **relatório**, não sistema de cobrança com bloqueio |
-| **R-80 · LDAP** | ❌ cortado — identidade para 10 pessoas conhecidas não justifica diretório |
-| **R-81 · cartões de resgate** | ❌ cortado — é mecânica de revenda, e revenda já está fora (§5) |
-| **R-72 · PostgreSQL multi-pod** | ❌ cortado — SQLite serve; volta se houver mais de um nó |
-| R-83 · auth na API de gestão | continua, e fica **mais simples**: token estático por pessoa basta |
-| F-4 · revogar uma pessoa | continua obrigatório — é o que faz alguém sair da equipe sem derrubar os demais |
+| R-76 · key per person | stays, but 10 keys fit in a versioned file — no user database |
+| R-77/78/79 · quota, cost and attribution per person | becomes a **report**, not a billing system with blocking |
+| **R-80 · LDAP** | ❌ cut — identity for 10 known people does not justify a directory |
+| **R-81 · redemption cards** | ❌ cut — it is reselling mechanics, and reselling is already out (§5) |
+| **R-72 · multi-pod PostgreSQL** | ❌ cut — SQLite will do; it comes back if there is more than one node |
+| R-83 · auth on the management API | stays, and becomes **simpler**: a static token per person is enough |
+| F-4 · revoking one person | remains mandatory — it is what lets someone leave the team without bringing down the others |
 
-O que **cresce** de importância: **distribuir o binário**. Com N máquinas heterogêneas, compilação
-cruzada e binário estático saem de detalhe para requisito — é um dos argumentos que decidiram a
-linguagem em [R10 §3](10-decisao-de-linguagem.md).
+What **grows** in importance: **distributing the binary**. With N heterogeneous machines, cross-compilation
+and a static binary go from a detail to a requirement — it is one of the arguments that decided the
+language in [R10 §3](10-language-decision.md).
 
-**Efeito no cronograma:** fase 3 de ~4 para **~3 semanas**, fase 4 de ~3 para **~2**. Total de ~14 para
-**~12 semanas**.
+**Effect on the schedule:** phase 3 from ~4 to **~3 weeks**, phase 4 from ~3 to **~2**. Total from ~14 to
+**~12 weeks**.

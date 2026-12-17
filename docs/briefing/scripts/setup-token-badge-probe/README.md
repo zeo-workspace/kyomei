@@ -27,7 +27,7 @@ The badge written, with the three token variables blank in the session's environ
 | E2 — the token as a badge, no token in the environment | turn answered; the model request carried the token's hash; Claude Code did not rewrite the file |
 | E3 — one running session: kyomei badge (account 2), then the long-lived badge renamed into place, then `kyomei deliver 2` again | three turns answered; the three model requests carried account 2's token, the long-lived token, account 2's token, in that order; nothing restarted |
 | E4 — `GET /api/oauth/profile` with the token | 403 `permission_error`: "OAuth token does not meet scope requirement any_of(user:profile, user:office)" |
-| E4 — `GET /api/oauth/usage` with the token | 429 `rate_limit_error`, twice, 20 s apart: **not answered**. The 2026-08 measurement (`docs/briefing/15-as-tres-portas-medidas.md` §3) had 403 here |
+| E4 — `GET /api/oauth/usage` with the token | 429 `rate_limit_error`, twice, 20 s apart: **not answered**. The 2026-08 measurement (`docs/briefing/15-the-three-doors-measured.md` §3) had 403 here |
 
 **A long-lived token can be delivered as a badge and swapped in place, both ways.** It needs
 no refresh token and no renewal, so it has no revocation-on-renewal window. What it does not

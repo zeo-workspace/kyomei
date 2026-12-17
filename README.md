@@ -25,9 +25,8 @@ anything. That split is the **keyring**, as opposed to the **doorman** (a relay,
 passes through the server).
 
 The full reasoning is in [`docs/overview/`](docs/overview/), backed by fifteen measurement reports in
-[`docs/briefing/`](docs/briefing/). Both are in Portuguese, deliberately;
-[`ROADMAP.md`](docs/overview/ROADMAP.md) is the one English document there, because it is read next to
-the code.
+[`docs/briefing/`](docs/briefing/). Both were written in Portuguese and translated to English on
+2026-12-17; [`ROADMAP.md`](docs/overview/ROADMAP.md) is the executable plan read next to the code.
 
 ## Status
 
@@ -260,7 +259,7 @@ with its installation command, rather than skipping quietly.
 
 ```
 cmd/          the three binaries: kyomei (CLI), kyomeid (daemon), kyomei-hook
-internal/     ten packages, one responsibility each — see docs/overview/04-estrutura.md
+internal/     ten packages, one responsibility each — see docs/overview/04-structure.md
 testdata/     synthetic credential templates; never a real token, not even an expired one
 scripts/      check.sh, the gate itself
 .githooks/    pre-push, which runs it
@@ -274,7 +273,8 @@ stdout. Boundaries stated in a document erode; boundaries with a red test do not
 ## Contributing
 
 Everything written in this repository is in English — code, comments, identifiers, error messages,
-commit messages. `docs/overview/` and `docs/briefing/` are the deliberate, pre-existing exception.
+commit messages. `docs/overview/` and `docs/briefing/` included: they were the one exception, in
+Portuguese, until their translation on 2026-12-17.
 
 Run `make check` before pushing. It runs anyway via the pre-push hook, once `make hooks` has been run.
 

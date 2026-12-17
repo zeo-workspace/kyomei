@@ -1,43 +1,43 @@
-# research/ — material bruto da sessão de 2026-08-04
+# research/ — raw material from the 2026-08-04 session
 
-Resgatado do scratchpad efêmero (`c4edfc9e-…`, 1,7 GB) antes de ele expirar.
-Guardado aqui só o que **não é reproduzível barato**; clones e builds foram descartados
-porque um `git clone` os traz de volta.
+Rescued from the ephemeral scratchpad (`c4edfc9e-…`, 1.7 GB) before it expired.
+Only what is **not cheaply reproducible** was kept here; clones and builds were discarded
+because a `git clone` brings them back.
 
-As conclusões destiladas deste material estão em [`../`](../) — comece por lá.
-Este diretório é a evidência de origem, não a leitura.
+The conclusions distilled from this material are in [`../`](../) — start there.
+This directory is the source evidence, not the reading.
 
-## Estrutura
+## Structure
 
-| Diretório | O que é | Versionar? |
+| Directory | What it is | Version it? |
 |---|---|---|
-| `upstream/` | READMEs, docs e trechos de fonte dos projetos analisados, mais issues/comentários coletados do GitHub | **Não** — obra de terceiros, licenças variadas (AGPL-3.0 no CliGate, entre outras). Já está no `.gitignore`. |
-| `evidence/` | Saída dos testes feitos nesta máquina + a matriz visual | Sim |
-| `configs-redacted/` | Configs dos proxies testados, com segredos removidos | Sim |
+| `upstream/` | READMEs, docs and source excerpts of the projects analysed, plus issues/comments collected from GitHub | **No** — third-party work, assorted licences (AGPL-3.0 for CliGate, among others). Already in `.gitignore`. |
+| `evidence/` | Output of the tests run on this machine + the visual matrix | Yes |
+| `configs-redacted/` | Configs of the proxies tested, with secrets removed | Yes |
 
-## Sobre `configs-redacted/`
+## About `configs-redacted/`
 
-`teamclaude.json` e `tc-affinity.json` continham, em texto claro, o par
-access token + refresh token OAuth das duas contas. Os valores foram substituídos por
-`<prefixo>…REDACTED…(N chars)`, preservando prefixo e comprimento — o que documenta o
-**formato** do credential sem expor o segredo.
+`teamclaude.json` and `tc-affinity.json` contained, in clear text, the OAuth
+access token + refresh token pair of both accounts. The values were replaced with
+`<prefixo>…REDACTED…(N chars)`, preserving prefix and length — which documents the
+credential's **format** without exposing the secret.
 
-Os originais ficaram no scratchpad e desaparecem com ele. **Não os recopie.**
+The originals stayed in the scratchpad and disappear with it. **Do not copy them again.**
 
-> Os tokens redigidos aqui vieram de concessões OAuth extras mintadas em 2026-08-04 para
-> testar o teamclaude. Continuam válidos até serem revogados ou rotacionados — mais um
-> motivo para nunca versionar o original.
+> The tokens redacted here came from extra OAuth grants minted on 2026-08-04 to
+> test teamclaude. They remain valid until revoked or rotated — one more
+> reason never to version the original.
 
-## Por que `upstream/` não é versionado
+## Why `upstream/` is not versioned
 
-São READMEs e código de dez projetos de terceiros, com licenças distintas e nenhuma
-atribuição no arquivo copiado. Servem de referência local durante o desenvolvimento;
-redistribuí-los num repositório próprio seria outra coisa. Se o material for perdido,
-os repositórios de origem estão listados em
-[`../01-comparativo-inicial.md`](../01-comparativo-inicial.md).
+They are READMEs and code from ten third-party projects, with different licences and no
+attribution in the copied file. They serve as a local reference during development;
+redistributing them in a repository of our own would be something else. If the material is lost,
+the source repositories are listed in
+[`../01-initial-comparison.md`](../01-initial-comparison.md).
 
-## Coleta cara de refazer
+## Collection that is costly to redo
 
-`upstream/all.txt`, `all_bodies.txt` e `all_comments.txt` são issues e comentários
-baixados da API do GitHub (~630 KB). Refazer custa cota de rate limit — foi o principal
-motivo de resgatá-los.
+`upstream/all.txt`, `all_bodies.txt` and `all_comments.txt` are issues and comments
+downloaded from the GitHub API (~630 KB). Redoing it costs rate-limit quota — that was the main
+reason for rescuing them.

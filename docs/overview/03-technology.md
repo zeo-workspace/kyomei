@@ -1,178 +1,180 @@
-# 3 · Tecnologia
+# 3 · Technology
 
-## 1. Go, e por quê
+## 1. Go, and why
 
-Decisão derivada dos 98 recursos catalogados, não de gosto
-([R10](../briefing/10-decisao-de-linguagem.md)). Sete dos onze grupos de recursos empatam entre Go e
-Rust; a decisão vive em quatro, e **as vantagens do Go caem nas fases 1 a 4 — o caminho crítico**,
-enquanto a grande vantagem do Rust (máquina de estados exaustiva) cai na fase 6, "sem prazo".
+A decision derived from the 98 catalogued features, not from taste
+([R10](../briefing/10-language-decision.md)). Seven of the eleven feature groups tie between Go and
+Rust; the decision lives in four, and **Go's advantages fall in phases 1 to 4 — the critical path**,
+while Rust's big advantage (exhaustive state machine) falls in phase 6, "no deadline".
 
-Os três argumentos que sobreviveram à revisão:
+The three arguments that survived review:
 
-| Argumento | Peso |
+| Argument | Weight |
 |---|---|
-| **Distribuir binário** para N máquinas heterogêneas: `GOOS=windows GOARCH=arm64 go build` de qualquer host, sem toolchain cruzada | decisivo |
-| **SQLite em Go puro** (`modernc.org/sqlite`) — é o que viabiliza o cross-compile acima sem cgo | decisivo |
-| **Ebuild**: `go-module.eclass` pede um tarball de dependências; `cargo.eclass` pede `CRATES=` com toda a árvore transitiva, regenerada a cada bump | recorrente, e o overlay é mantido nesta máquina |
+| **Distributing a binary** to N heterogeneous machines: `GOOS=windows GOARCH=arm64 go build` from any host, with no cross toolchain | decisive |
+| **Pure-Go SQLite** (`modernc.org/sqlite`) — it is what makes the cross-compile above possible without cgo | decisive |
+| **Ebuild**: `go-module.eclass` asks for a dependency tarball; `cargo.eclass` asks for `CRATES=` with the whole transitive tree, regenerated on every bump | recurring, and the overlay is maintained on this machine |
 
-**Dívida assumida:** o zoológico de estratégias de rotação em Go é *stringly-typed*. Mitigação barata —
-uma tabela única de estratégias com **teste de exaustividade**, para que acrescentar uma estratégia sem
-tratá-la em todos os pontos reprove no CI, e não em produção.
+**Debt accepted:** the zoo of rotation strategies in Go is *stringly-typed*. Cheap mitigation — a single
+table of strategies with an **exhaustiveness test**, so that adding a strategy without handling it at
+every point fails in CI, and not in production.
 
-## 2. Regras de linguagem
+## 2. Language rules
 
-Valem as regras globais de Go, e três específicas deste projeto:
+The global Go rules apply, plus three specific to this project:
 
-- Tratar **todo** erro; embrulhar com `%w` e o identificador que reproduz o caso. `go vet` e
-  `staticcheck` antes de fechar qualquer tarefa.
-- `context.Context` com timeout em **todo** I/O de rede. Uma renovação pendurada segura a trava da
-  conta.
-- Estado compartilhado sob mutex; testes com `-race`, sempre.
-- Logs estruturados com `log/slog`. **Biblioteca devolve erro, não loga** — só `main` e handlers logam.
-- `cgo` **desligado** (`CGO_ENABLED=0`). É o que mantém o cross-compile trivial e o binário estático.
+- Handle **every** error; wrap it with `%w` and the identifier that reproduces the case. `go vet` and
+  `staticcheck` before closing any task.
+- `context.Context` with a timeout on **all** network I/O. A hung renewal holds the account's
+  lock.
+- Shared state under a mutex; tests with `-race`, always.
+- Structured logs with `log/slog`. **A library returns errors, it does not log** — only `main` and handlers log.
+- `cgo` **off** (`CGO_ENABLED=0`). It is what keeps the cross-compile trivial and the binary static.
 
-## 3. O padrão de renovação — o detalhe que decide tudo
+## 3. The renewal pattern — the detail that decides everything
 
-O mecanismo que impede duas renovações de queimarem o mesmo refresh token. Errar aqui **mata a conta**,
-então está escrito por extenso.
+The mechanism that stops two renewals from burning the same refresh token. Getting this wrong **kills the
+account**, so it is written out in full.
 
-### 3.1 Por que `singleflight` não basta
+### 3.1 Why `singleflight` is not enough
 
-`golang.org/x/sync/singleflight` colapsa chamadas que **se sobrepõem no tempo**. É o que o teamclaude
-implementa — e ele ainda assim falha: os 401 de requisições em voo chegam **escalonados**, depois de o
-líder já ter limpado a promessa, e cada retardatário força a própria renovação.
-**N 401 obsoletos → N rotações.** `singleflight` tem `Forget()`, **não tem compare-and-swap**.
-([R13 §4](../briefing/13-achados-da-comunidade.md))
+`golang.org/x/sync/singleflight` collapses calls that **overlap in time**. That is what teamclaude
+implements — and it still fails: the 401s of in-flight requests arrive **staggered**, after the leader
+has already cleared the promise, and each straggler forces its own renewal.
+**N stale 401s → N rotations.** `singleflight` has `Forget()`, it **does not have compare-and-swap**.
+([R13 §4](../briefing/13-community-findings.md))
 
-### 3.2 O padrão correto
+### 3.2 The correct pattern
 
 ```
-por conta:
-  1. snapshot := token_atual              ← ANTES de travar
-  2. adquirir mutex da conta
-  3. se token_atual != snapshot:          ← COMPARE-AND-SWAP
-        soltar trava e RETORNAR o token novo   (não chama a Anthropic)
-  4. se em cooldown: soltar e retornar erro brando
-  5. renovar upstream
-  6. enfileirar a persistência na FILA SERIALIZADA (não gravar aqui)
-  7. armar cooldown curto auto-expirante
-  8. soltar mutex
+per account:
+  1. snapshot := current_token            ← BEFORE locking
+  2. acquire the account mutex
+  3. if current_token != snapshot:        ← COMPARE-AND-SWAP
+        release the lock and RETURN the new token   (does not call Anthropic)
+  4. if in cooldown: release and return a soft error
+  5. renew upstream
+  6. enqueue the persistence on the SERIALISED QUEUE (do not write here)
+  7. arm a short self-expiring cooldown
+  8. release the mutex
 ```
 
-O passo 3 é o que `singleflight` não faz: o seguidor **enxerga o resultado do líder e pula a chamada
-inteira**. O passo 6 é o segundo achado: coalescer a renovação não basta — a *escrita* do resultado
-precisa da própria serialização (teamclaude PR #96).
+Step 3 is what `singleflight` does not do: the follower **sees the leader's result and skips the whole
+call**. Step 6 is the second finding: coalescing the renewal is not enough — the *write* of the result
+needs its own serialisation (teamclaude PR #96).
 
-### 3.3 Nunca esquecer
+### 3.3 Never forget
 
-Renovar **rotaciona** o refresh token da conta. Portanto o perfil arquivado no cofre precisa ser
-**reescrito** ao fim da renovação, ou o cofre passa a guardar um token já morto. Vale igual para a
-renovação de contas ociosas.
+Renewing **rotates** the account's refresh token. So the profile stored in the vault must be
+**rewritten** at the end of the renewal, or the vault ends up holding an already-dead token. The same
+applies to the renewal of idle accounts.
 
-## 4. Dependências
+## 4. Dependencies
 
-Regra geral: justificar por que a biblioteca padrão não basta antes de adicionar qualquer coisa.
+General rule: justify why the standard library is not enough before adding anything.
 
-| Necessidade | Escolha | Observação |
+| Need | Choice | Note |
 |---|---|---|
-| SQLite | `modernc.org/sqlite` | **Go puro.** Não trocar por `mattn/go-sqlite3`: traz cgo e mata o cross-compile |
-| TUI | `bubbletea` + `lipgloss` | fase 5 |
-| CLI | `cobra` ou `flag` da stdlib | preferir a stdlib enquanto couber |
-| HTTP | `net/http` | não há razão para cliente externo |
-| Lock de arquivo | `github.com/gofrs/flock` | precisa funcionar em Windows; ver [Invariantes §3](05-invariantes.md) |
-| Log | `log/slog` | com redação **no logger**, nunca no ponto de chamada |
-| Traços | `go.opentelemetry.io/otel` | propagar pelo `context.Context` |
-| Desktop | **Wails** | fase 5, por último. Evita Rust, que Tauri exigiria |
+| SQLite | `modernc.org/sqlite` | **Pure Go.** Do not swap it for `mattn/go-sqlite3`: it brings cgo and kills the cross-compile |
+| TUI | `bubbletea` + `lipgloss` | phase 5 |
+| CLI | `cobra` or the stdlib's `flag` | prefer the stdlib while it fits |
+| HTTP | `net/http` | there is no reason for an external client |
+| File lock | `github.com/gofrs/flock` | must work on Windows; see [Invariants §3](05-invariants.md) |
+| Log | `log/slog` | with redaction **at the logger**, never at the call site |
+| Traces | `go.opentelemetry.io/otel` | propagate through `context.Context` |
+| Desktop | **Wails** | phase 5, last. Avoids Rust, which Tauri would require |
 
-**Higiene de suprimentos:** evitar versão publicada há menos de 7 dias · lockfile commitado ·
-`go mod verify` · nenhuma Action do GitHub por tag mutável, sempre por SHA.
+**Supply-chain hygiene:** avoid a version published less than 7 days ago · lockfile committed ·
+`go mod verify` · no GitHub Action by mutable tag, always by SHA.
 
-## 5. Build e distribuição
+## 5. Build and distribution
 
 ```
 CGO_ENABLED=0 GOOS={linux,windows} GOARCH={amd64,arm64} go build -trimpath \
   -ldflags "-s -w -X main.version=$VERSION"
 ```
 
-Quatro alvos. ARM64 deixa de ser refinamento quando alguém da equipe usa outra arquitetura.
+Four targets. ARM64 stops being a refinement when someone on the team uses another architecture.
 
-**Integridade — falha fechada.** A referência é o que a Anthropic faz: manifesto com SHA-256 de todos os
-binários, **assinado com GPG**, mais Authenticode no `.exe`. Nós fazemos o mesmo, com `cosign` ou
+**Integrity — fail closed.** The reference is what Anthropic does: a manifest with the SHA-256 of every
+binary, **signed with GPG**, plus Authenticode on the `.exe`. We do the same, with `cosign` or
 `minisign`.
 
-> A verificação **recusa** quando a assinatura falta ou não confere. O lembrete é a issue #59 do caam:
-> a verificação existia e **falhava aberta**, o que é o mesmo que não existir.
+> Verification **refuses** when the signature is missing or does not match. The reminder is caam's
+> issue #59: the verification existed and **failed open**, which is the same as not existing.
 
-**Empacotamento Gentoo:** categoria `app-misc/` ou `dev-util/`, `go-module.eclass`, dependências
-vendorizadas (dispensa `RESTRICT="network-sandbox"`). USE flags para as superfícies opcionais:
-`tui`, `mcp`, `daemon`, `gui`. Usar os agentes `bentoo-dev` (`ebuild-creator`, `qa-checker`).
+**Gentoo packaging:** category `app-misc/` or `dev-util/`, `go-module.eclass`, vendored dependencies
+(no need for `RESTRICT="network-sandbox"`). USE flags for the optional surfaces:
+`tui`, `mcp`, `daemon`, `gui`. Use the `bentoo-dev` agents (`ebuild-creator`, `qa-checker`).
 
-## 6. Windows — o que é diferente
+## 6. Windows — what is different
 
-Windows 11 **nativo**, não WSL2 ([R14 §6](../briefing/14-superficies-nativas-do-claude-code.md)).
-A credencial é o mesmo arquivo JSON no mesmo formato; não há DPAPI nem Credential Manager envolvido.
+**Native** Windows 11, not WSL2 ([R14 §6](../briefing/14-claude-code-native-surfaces.md)).
+The credential is the same JSON file in the same format; no DPAPI or Credential Manager is involved.
 
-| Ponto | Cuidado |
+| Point | Care |
 |---|---|
-| Caminho | `%USERPROFILE%\.claude\.credentials.json` — e `.claude.json` fica **na home**, fora de `.claude\` |
-| Permissão | herda a ACL do perfil; **não é equivalente a `0600`**. Restringir explicitamente |
-| Junctions e symlinks de diretório | tratá-las como diretório comum **destrói o alvo**. Aconteceu com o próprio Claude Code (2.1.218) e com o claude-swap (PR #159) |
-| Caminhos com `\u` | `C:\Users\unicorn` já virou CJK por bug de escape (2.1.224). Nunca montar caminho por concatenação de string |
-| Liveness de processo | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `CloseHandle`, não spawn de PowerShell |
-| `HOME` espúrio no ambiente | já causou bug de autenticação (2.1.221). Resolver a home pela API, não pela variável |
-| Política para N máquinas | registro: `HKLM\SOFTWARE\Policies\ClaudeCode`, valor `Settings` com JSON |
+| Path | `%USERPROFILE%\.claude\.credentials.json` — and `.claude.json` sits **in the home**, outside `.claude\` |
+| Permission | inherits the profile's ACL; **it is not equivalent to `0600`**. Restrict it explicitly |
+| Junctions and directory symlinks | treating them as an ordinary directory **destroys the target**. It happened to Claude Code itself (2.1.218) and to claude-swap (PR #159) |
+| Paths with `\u` | `C:\Users\unicorn` has already turned into CJK through an escaping bug (2.1.224). Never build a path by string concatenation |
+| Process liveness | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `CloseHandle`, not a PowerShell spawn |
+| Spurious `HOME` in the environment | has already caused an authentication bug (2.1.221). Resolve the home through the API, not the variable |
+| Policy for N machines | registry: `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` with JSON |
 
-> ⚠️ **não medido — os três locks do [I-3](05-invariantes.md) no Windows.** O invariante manda seguir a
-> ordem que o Claude Code usa, e essa ordem foi observada no Linux. Que o cliente use **os mesmos três
-> arquivos, na mesma ordem, com a mesma semântica** no Windows é suposição, não medição — e a
-> semântica de lock difere entre os sistemas (no Windows o lock é obrigatório, não consultivo).
-> Custo de errar: deadlock ou credencial corrompida com sessão viva. Medir antes da primeira entrega
-> de Windows.
+> ⚠️ **not measured — the three locks of [I-3](05-invariants.md) on Windows.** The invariant says to
+> follow the order Claude Code uses, and that order was observed on Linux. That the client uses **the
+> same three files, in the same order, with the same semantics** on Windows is an assumption, not a
+> measurement — and lock semantics differ between the systems (on Windows the lock is mandatory, not
+> advisory). Cost of getting it wrong: deadlock or a corrupted credential with a live session. Measure
+> before the first Windows delivery.
 
-## 7. Observabilidade
+## 7. Observability
 
-Sem isto, a coordenação distribuída é indepurável.
+Without this, distributed coordination is undebuggable.
 
-- **Um evento JSON por linha.** Log que humano grepa mas máquina não parseia é meio log.
-- **Logar nas fronteiras:** entrada e saída de processo, toda chamada externa, todo erro. Dentro de
-  função, propagar.
-- **Nunca logar segredo**, nem em debug. Redação no logger. Cópia para documentação vai redigida
-  preservando prefixo e comprimento: `sk-ant-ort01…REDACTED…(108 chars)` — ensina o formato sem expor.
-- **Níveis com significado:** ERROR = humano precisa agir · WARN = degradou e se recuperou ·
-  INFO = evento de negócio · DEBUG = desligado em produção.
-- **Daemon expõe** health e readiness, e permite subir o nível de log sem redeploy.
-- Eventos que **precisam** existir: `switch`, `renew`, `renew-skipped-cas`,
+- **One JSON event per line.** A log a human can grep but a machine cannot parse is half a log.
+- **Log at the boundaries:** process entry and exit, every external call, every error. Inside a
+  function, propagate.
+- **Never log a secret**, not even at debug. Redaction at the logger. A copy for documentation is
+  redacted preserving prefix and length: `sk-ant-ort01…REDACTED…(108 chars)` — it teaches the format
+  without exposing it.
+- **Levels with meaning:** ERROR = a human must act · WARN = degraded and recovered ·
+  INFO = business event · DEBUG = off in production.
+- **The daemon exposes** health and readiness, and allows raising the log level without a redeploy.
+- Events that **must** exist: `switch`, `renew`, `renew-skipped-cas`,
   **`renew-skipped-cooldown`**, `quarantine`, `coordinator-start`, `epoch-bump`,
   `stale-epoch-rejected`, **`startup-guard-blocked`**, `badge-issued`, `badge-denied`,
   **`vault-backup`**, **`vault-restore-drill`**, `poll`, `poll-throttled`.
 
-> **Saíram** `lease-acquired` e `lease-lost`: não há mais lease
-> ([Arquitetura §4.1](02-arquitetura.md)). **Entraram** os três que o coordenador fixo tornou
-> observáveis — `startup-guard-blocked` é um zumbi que se recusou a assumir, e os dois de `vault-*`
-> são o que faz o backup do [I-19](05-invariantes.md) ser auditável em vez de prometido.
+> **Removed:** `lease-acquired` and `lease-lost`: there is no lease any more
+> ([Architecture §4.1](02-architecture.md)). **Added:** the three that the fixed coordinator made
+> observable — `startup-guard-blocked` is a zombie that refused to take over, and the two `vault-*` ones
+> are what makes the backup of [I-19](05-invariants.md) auditable instead of promised.
 
-> **Por que o `renew-skipped-cooldown` é separado do `-cas`.** São os passos 3 e 4 do §3.2, e o
-> critério de pronto da [Fase 1](07-roteiro.md) conta um deles: *"20 renovações concorrentes → 1
-> rotação, 19 com `renew-skipped-cas`"*. Se os retardatários saírem pelo **cooldown** e os dois ramos
-> compartilharem o mesmo evento, o teste não distingue "o CAS funcionou" de "o CAS nunca foi
-> exercitado". Um evento por ramo, sempre.
+> **Why `renew-skipped-cooldown` is separate from `-cas`.** They are steps 3 and 4 of §3.2, and the
+> done criterion of [Phase 1](07-roadmap.md) counts one of them: *"20 concurrent renewals → 1
+> rotation, 19 with `renew-skipped-cas`"*. If the stragglers leave through the **cooldown** and the two
+> branches share the same event, the test cannot tell "the CAS worked" from "the CAS was never
+> exercised". One event per branch, always.
 
-## 8. Testes — local, e com evidência
+## 8. Tests — local, and with evidence
 
-Vale a regra global: **local é o padrão, e o resultado local É a prova de que o trabalho está feito.**
-Nada é reportado como pronto sem saída de execução colada.
+The global rule applies: **local is the default, and the local result IS the proof that the work is
+done.** Nothing is reported as done without pasted execution output.
 
-| Nível | O que cobre |
+| Level | What it covers |
 |---|---|
-| Unidade | merge de credencial, ordem de locks, CAS da renovação, máquina de estados |
-| Integração | 100 trocas em laço **com sessão do Claude Code aberta** — o critério da fase 0 |
-| Distribuído | 3 nós em contêineres, matando o coordenador no meio; verificar época e fencing |
-| Ponta a ponta | 3 máquinas reais, uma semana, contando `invalid_grant` |
+| Unit | credential merge, lock order, renewal CAS, state machine |
+| Integration | 100 swaps in a loop **with a Claude Code session open** — the phase 0 criterion |
+| Distributed | 3 nodes in containers, killing the coordinator midway; check epoch and fencing |
+| End to end | 3 real machines, one week, counting `invalid_grant` |
 
-O aparato existente é reaproveitável e já está no repositório:
-[`credential-probe/`](../briefing/scripts/credential-probe/) (captor local que responde 400 ou 401,
-sem falar com a Anthropic) e [`auth-doors-probe/`](../briefing/scripts/auth-doors-probe/).
+The existing apparatus is reusable and is already in the repository:
+[`credential-probe/`](../briefing/scripts/credential-probe/) (a local captor that answers 400 or 401,
+without talking to Anthropic) and [`auth-doors-probe/`](../briefing/scripts/auth-doors-probe/).
 
-**Antes de qualquer push:** `go vet` · `staticcheck` · `go test -race` · `gitleaks` · `opengrep` ·
-`trivy` na imagem, se houver. Havendo workflow de CI, reproduzir com `act` antes — mirrorando o
-**ambiente** do runner (checkout limpo, sem `node_modules`, sem `.env` local), não só o comando.
+**Before any push:** `go vet` · `staticcheck` · `go test -race` · `gitleaks` · `opengrep` ·
+`trivy` on the image, if there is one. If there is a CI workflow, reproduce it with `act` first —
+mirroring the runner's **environment** (clean checkout, no `node_modules`, no local `.env`), not just the
+command.

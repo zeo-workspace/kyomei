@@ -31,7 +31,7 @@ import (
 // What section 7 asks for
 // ---------------------------------------------------------------------------
 
-// sectionSevenEvents are the fifteen events docs/overview/03-tecnologia.md
+// sectionSevenEvents are the fifteen events docs/overview/03-technology.md
 // section 7 says MUST exist, in the order the document lists them (R8.4).
 //
 // Written out here rather than derived from the catalog: a list that came from

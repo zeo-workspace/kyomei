@@ -1,151 +1,151 @@
-# Relatório 10 — Go ou Rust, derivado dos 98 recursos
+# Report 10 — Go or Rust, derived from the 98 features
 
-> **Data:** 2026-08-06 · Fecha a decisão 1 da [seção 6 do R7](07-catalogo-de-recursos-e-cronograma.md),
-> que bloqueia a fase 0. Deriva do catálogo do [R7 §2](07-catalogo-de-recursos-e-cronograma.md) e das
-> linguagens levantadas no [R3 §4](03-matriz-de-recursos.md).
-> **Requisito desta sessão:** equipe de **3 pessoas hoje, menos de 10** adiante.
+> **Date:** 2026-08-06 · Closes decision 1 of [section 6 of R7](07-feature-catalogue-and-schedule.md),
+> which blocks phase 0. It derives from the catalogue in [R7 §2](07-feature-catalogue-and-schedule.md) and from the
+> languages surveyed in [R3 §4](03-feature-matrix.md).
+> **Requirement in this session:** a team of **3 people today, fewer than 10** later.
 
 ---
 
-## 1. Método: por que o campo não decide
+## 1. Method: why the field does not decide
 
-Linguagem dos 13 projetos catalogados:
+Language of the 13 catalogued projects:
 
-| Linguagem | Projetos |
+| Language | Projects |
 |---|---|
 | **Node / TS / Bun** | 8 — ccs, teamclaude, better-ccflare, ccflare, CC-Router, CRS, CliGate, clankermux |
 | Python | 1 — claude-swap |
 | Go | 1 — caam |
 | Shell | 1 — claude-code-profiles |
-| **Rust** | 1 — `tcr` (porte do teamclaude) |
+| **Rust** | 1 — `tcr` (port of teamclaude) |
 
-**Ninguém escolheu Go nem Rust de origem.** O campo escolheu JavaScript, já descartado no
-[R6 §3.4](06-handoff-e-brief-do-projeto.md). Logo o comparativo não pode ser por popularidade nem por
-"de quem copiar" — tem que ser **derivado da demanda técnica dos 98 recursos**.
+**Nobody chose Go or Rust from the start.** The field chose JavaScript, already discarded in
+[R6 §3.4](06-handoff-and-project-brief.md). So the comparison cannot be by popularity nor by
+"who to copy from" — it has to be **derived from the technical demand of the 98 features**.
 
-Único sinal do campo sobre Rust: o `tcr` reimplementa um projeto Node e saiu **com menos escopo** — o
-[R5](05-testes-empiricos.md) registra que ele não expõe endpoint de controle, que o original tem. Sinal
-fraco, mas é o que existe.
+The only signal from the field about Rust: `tcr` reimplements a Node project and came out **with less scope** —
+[R5](05-empirical-tests.md) records that it does not expose a control endpoint, which the original has. A weak
+signal, but it is what exists.
 
-## 2. A maioria dos recursos é indiferente
+## 2. Most features are indifferent
 
-Agrupando os 98 por aquilo que de fato exigem de uma linguagem:
+Grouping the 98 by what they actually demand of a language:
 
-| Grupo | Recursos | Exigência | Go | Rust |
+| Group | Features | Demand | Go | Rust |
 |---|---|---|---|---|
-| A · Troca | R-01…R-08 | reescrever arquivo, variáveis de ambiente | = | = |
-| B · Cofre | R-09…R-17 | `flock`, escrita atômica, AES-GCM, Argon2id, PKCE | = | **+** `zeroize` |
-| C · Renovação | R-18…R-23 | HTTP com timeout, **coalescência de renovações** | **++** | − |
-| D · Rotação | R-24…R-38 | máquina de estados com muitos casos | − | **++** |
-| E · Quota/obs. | R-39…R-47 | polling AIMD, logs estruturados | **+** | = |
-| F · Seleção | R-48…R-54 | nada de especial | = | = |
-| G · Interfaces | R-55…R-67 | TUI, REST/SSE, **MCP**, dashboard embutido | **+** | = |
-| H · Serviço | R-68…R-75 | daemon, SQLite/Postgres, ARM64, **distribuir binário** | **++** | − |
-| I · Equipe | R-76…R-84 | JWT, quota por pessoa, cofre no servidor | = | **+** |
-| J · Risco | R-85…R-90 | parsear erro do upstream, SOCKS5 | = | = |
-| K · Amplitude | R-91…R-98 | tradução de protocolo | = | = |
+| A · Swap | R-01…R-08 | rewrite a file, environment variables | = | = |
+| B · Vault | R-09…R-17 | `flock`, atomic write, AES-GCM, Argon2id, PKCE | = | **+** `zeroize` |
+| C · Renewal | R-18…R-23 | HTTP with timeout, **coalescing of renewals** | **++** | − |
+| D · Rotation | R-24…R-38 | state machine with many cases | − | **++** |
+| E · Quota/obs. | R-39…R-47 | AIMD polling, structured logs | **+** | = |
+| F · Selection | R-48…R-54 | nothing special | = | = |
+| G · Interfaces | R-55…R-67 | TUI, REST/SSE, **MCP**, embedded dashboard | **+** | = |
+| H · Service | R-68…R-75 | daemon, SQLite/Postgres, ARM64, **distributing the binary** | **++** | − |
+| I · Team | R-76…R-84 | JWT, quota per person, vault on the server | = | **+** |
+| J · Risk | R-85…R-90 | parsing the upstream error, SOCKS5 | = | = |
+| K · Breadth | R-91…R-98 | protocol translation | = | = |
 
-**Sete dos onze grupos empatam.** A decisão vive em quatro.
+**Seven of the eleven groups tie.** The decision lives in four.
 
-## 3. Os quatro que decidem
+## 3. The four that decide
 
-### C · Coalescência de renovações (R-20) — ~~Go, com folga~~ · **[rev.6] a folga não existe**
+### C · Coalescing of renewals (R-20) — ~~Go, comfortably~~ · **[rev.6] the comfort does not exist**
 
-~~`golang.org/x/sync/singleflight` é literalmente a primitiva que R-20 descreve: N chamadas concorrentes
-para a mesma chave colapsam em uma execução. Em Rust não há equivalente estabelecido — escreve-se à mão
-sobre `tokio` mais um mapa concorrente.~~
+~~`golang.org/x/sync/singleflight` is literally the primitive that R-20 describes: N concurrent calls
+for the same key collapse into one execution. In Rust there is no established equivalent — it is written by hand
+on top of `tokio` plus a concurrent map.~~
 
-R-20 não é enfeite: é o mecanismo que impede duas renovações simultâneas de queimarem o mesmo refresh
-token de uso único, que é o problema central do [R7 §1.1](07-catalogo-de-recursos-e-cronograma.md).
+R-20 is not decoration: it is the mechanism that prevents two simultaneous renewals from burning the same
+single-use refresh token, which is the central problem of [R7 §1.1](07-feature-catalogue-and-schedule.md).
 
-> **[rev.6] · 2026-08-07 — o argumento estava incompleto.** `singleflight` colapsa apenas chamadas que
-> **se sobrepõem no tempo**. É exatamente o que o teamclaude implementa — e ele **ainda assim falha**: o
-> corpo do PR #139 declara que os 401 de requisições em voo chegam **escalonados**, depois de o líder ter
-> limpado a promessa, e cada retardatário força a própria renovação. **N 401 obsoletos → N rotações.**
+> **[rev.6] · 2026-08-07 — the argument was incomplete.** `singleflight` only collapses calls that
+> **overlap in time**. That is exactly what teamclaude implements — and it **still fails**: the
+> body of PR #139 states that the 401s of in-flight requests arrive **staggered**, after the leader has
+> cleared the promise, and each straggler forces its own renewal. **N stale 401s → N rotations.**
 >
-> O padrão correto, que o **tcr (Rust)** implementa e quatro projetos convergiram para ele, exige um
-> **compare-and-swap sob a trava**: tirar um snapshot do access token antes de travar e **re-comparar
-> depois de adquirir**, para que um seguidor veja o token novo e **pule a chamada upstream inteira**.
-> `singleflight` tem `Forget()`, **não tem CAS**.
+> The correct pattern, which **tcr (Rust)** implements and four projects converged on, requires a
+> **compare-and-swap under the lock**: take a snapshot of the access token before locking and **re-compare
+> after acquiring**, so that a follower sees the new token and **skips the whole upstream call**.
+> `singleflight` has `Forget()`, **it has no CAS**.
 >
-> A receita em Go passa a ser `sync.Mutex` por conta + snapshot + CAS + cooldown curto auto-expirante —
-> mais uma **fila de persistência separada** (teamclaude PR #96: coalescer o refresh não basta, a escrita
-> do resultado precisa da própria serialização). Detalhes em
-> [R13 §4](13-achados-da-comunidade.md).
+> The recipe in Go becomes a `sync.Mutex` per account + snapshot + CAS + a short self-expiring cooldown —
+> plus a **separate persistence queue** (teamclaude PR #96: coalescing the refresh is not enough, writing
+> the result needs its own serialisation). Details in
+> [R13 §4](13-community-findings.md).
 >
-> **A decisão por Go não se inverte** — os grupos H (distribuir binário), B/I e E seguem de pé, e
-> `modernc.org/sqlite` em Go puro é o que viabiliza `GOOS=windows go build` sem toolchain cruzada
-> (confirmado no caam, [R13 §8.4](13-achados-da-comunidade.md)). **Mas este grupo deixa de ser vantagem
-> e passa a ser empate**: os dois lados precisam escrever o mesmo padrão à mão.
+> **The decision for Go is not reversed** — groups H (distributing the binary), B/I and E still stand, and
+> pure-Go `modernc.org/sqlite` is what makes `GOOS=windows go build` possible without a cross toolchain
+> (confirmed in caam, [R13 §8.4](13-community-findings.md)). **But this group stops being an advantage
+> and becomes a tie**: both sides need to write the same pattern by hand.
 
-### H · Distribuir o binário — Go, e o peso subiu com o requisito de equipe
+### H · Distributing the binary — Go, and the weight went up with the team requirement
 
-São 3 pessoas indo para menos de 10, cada uma na sua máquina. Alguém compila para todas:
+It is 3 people going towards fewer than 10, each on their own machine. Someone compiles for all of them:
 
 | | Go | Rust |
 |---|---|---|
-| Compilação cruzada | `GOOS=linux GOARCH=arm64 go build`, de qualquer host, sem instalar nada | `rustup target add` + linker por alvo |
-| Estático de verdade | padrão | exige `musl` e cuidado extra |
-| SQLite sem C (R-46) | `modernc.org/sqlite`, Go puro | `rusqlite` com C embutido ou do sistema |
+| Cross-compilation | `GOOS=linux GOARCH=arm64 go build`, from any host, without installing anything | `rustup target add` + a linker per target |
+| Truly static | default | requires `musl` and extra care |
+| SQLite without C (R-46) | `modernc.org/sqlite`, pure Go | `rusqlite` with C bundled or from the system |
 
-R-75 (ARM64) deixa de ser refinamento quando alguém da equipe usa outra arquitetura.
+R-75 (ARM64) stops being a refinement when someone on the team uses another architecture.
 
-### D · Zoológico de estratégias (R-24…R-38) — Rust, com folga
+### D · Strategy zoo (R-24…R-38) — Rust, comfortably
 
-Quinze recursos que são todos variações de máquina de estados: stickiness, circuit breaker, TTL de
-cooldown por classe de erro, storm control, combos. `enum` mais `match` exaustivo faz o compilador
-apontar o caso esquecido; em Go a estratégia vira string e o caso esquecido aparece em produção.
+Fifteen features that are all variations of a state machine: stickiness, circuit breaker, cooldown TTL
+per error class, storm control, combos. `enum` plus an exhaustive `match` makes the compiler
+point out the forgotten case; in Go the strategy becomes a string and the forgotten case shows up in production.
 
-### B/I · Higiene de memória — Rust, mas menos do que parece
+### B/I · Memory hygiene — Rust, but less than it seems
 
-`zeroize` apaga segredo da memória; o coletor de lixo do Go não dá essa garantia.
+`zeroize` wipes a secret from memory; Go's garbage collector does not give that guarantee.
 
-No **cliente** o argumento é fraco: o access token vai para o disco em texto puro de qualquer jeito — é
-o formato que o Claude Code exige, conforme o [R9](09-experimento-da-credencial-sem-refresh-token.md).
-No **servidor do chaveiro**, que guarda todos os refresh tokens e nunca os escreve em disco do cliente,
-o argumento é real.
+On the **client** the argument is weak: the access token goes to disk in plaintext anyway — it is
+the format Claude Code requires, according to [R9](09-credential-without-refresh-token-experiment.md).
+On the **keyring server**, which keeps all the refresh tokens and never writes them to a client's disk,
+the argument is real.
 
-## 4. O desempate: onde cada vantagem cai no cronograma
+## 4. The tie-breaker: where each advantage falls in the schedule
 
 ```
-Fase 0  Fundação        B, F           empate
-Fase 1  Não perder      C ★            Go
-Fase 2  Decidir         D (núcleo), E  misto, Go leve
-Fase 3  Coordenação     C ★, I, H ★    Go, com a ressalva de memória p/ Rust
-Fase 4  Operar          H ★, I, J      Go
-Fase 5  Superfícies     G              Go leve
-Fase 6  Refinos         D ★★           Rust
+Phase 0  Foundation     B, F           tie
+Phase 1  Not losing     C ★            Go
+Phase 2  Deciding       D (core), E    mixed, slight Go
+Phase 3  Coordination   C ★, I, H ★    Go, with the memory caveat for Rust
+Phase 4  Operating      H ★, I, J      Go
+Phase 5  Surfaces       G              slight Go
+Phase 6  Refinements    D ★★           Rust
 ```
 
-**As vantagens do Go caem nas fases 1 a 4 — o caminho crítico. A grande vantagem do Rust cai na fase 6**,
-que o próprio R7 marca como "sem prazo".
+**Go's advantages fall in phases 1 to 4 — the critical path. Rust's big advantage falls in phase 6**,
+which R7 itself marks as "no deadline".
 
-E o que sobra do grupo D nas fases 2 e 3 é a parte simples: R-26 (mais folga), R-27 (reseta antes),
-R-32 (limiar de quota). Os monstros de estado — R-29 `smart`, R-30 combos, R-35 circuit breaker, R-36,
-R-37 storm control — são todos "só caam" ou "só better-ccflare" e estão no fim da fila.
+And what remains of group D in phases 2 and 3 is the simple part: R-26 (most headroom), R-27 (resets sooner),
+R-32 (quota threshold). The state monsters — R-29 `smart`, R-30 combos, R-35 circuit breaker, R-36,
+R-37 storm control — are all "caam only" or "better-ccflare only" and are at the end of the queue.
 
-## 5. O fator local: empacotamento Gentoo
+## 5. The local factor: Gentoo packaging
 
-O overlay é mantido nesta máquina, o que torna o custo concreto e recorrente:
+The overlay is maintained on this machine, which makes the cost concrete and recurring:
 
 | | Go | Rust |
 |---|---|---|
 | Eclass | `go-module.eclass` | `cargo.eclass` |
-| Dependências no ebuild | um tarball de dependências | `CRATES=` enumerando **toda** a árvore transitiva |
-| Custo por bump de versão | regenerar um tarball | regenerar centenas de linhas |
+| Dependencies in the ebuild | one dependency tarball | `CRATES=` enumerating **the whole** transitive tree |
+| Cost per version bump | regenerate one tarball | regenerate hundreds of lines |
 
-## 6. Veredito
+## 6. Verdict
 
 **Go.**
 
-Não por gosto e não por ser mais fácil: porque as vantagens dele coincidem com o caminho crítico deste
-catálogo, e a vantagem do Rust coincide com a fase que talvez nunca chegue.
+Not by taste and not because it is easier: because its advantages coincide with the critical path of this
+catalogue, and Rust's advantage coincides with the phase that may never come.
 
-**O que inverteria a decisão:** se a arquitetura virasse **porteiro (relay)**. Aí vazão no caminho da
-requisição e cofre permanente em memória no servidor passariam a mandar, e os dois pontos fortes do Rust
-sairiam da fase 6 para o núcleo. O experimento do [R9](09-experimento-da-credencial-sem-refresh-token.md)
-é justamente o que tornou esse cenário improvável.
+**What would reverse the decision:** if the architecture became a **relay**. Then throughput in the
+request path and a permanent in-memory vault on the server would take charge, and Rust's two strong points
+would move from phase 6 into the core. The experiment in [R9](09-credential-without-refresh-token-experiment.md)
+is precisely what made that scenario unlikely.
 
-**Dívida assumida com a escolha:** o grupo D em Go é stringly-typed por natureza. Mitigação barata —
-uma tabela única de estratégias com teste de exaustividade, para que acrescentar uma estratégia sem
-tratá-la em todos os pontos reprove no CI em vez de em produção.
+**Debt taken on with the choice:** group D in Go is stringly-typed by nature. A cheap mitigation —
+a single strategy table with an exhaustiveness test, so that adding a strategy without
+handling it at every point fails in CI instead of in production.

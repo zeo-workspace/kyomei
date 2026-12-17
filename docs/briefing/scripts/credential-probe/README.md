@@ -1,120 +1,120 @@
-# credential-probe — o Claude Code aceita crachá sem documento?
+# credential-probe — does Claude Code accept a badge without a document?
 
-Responde a pergunta que a [seção 6 do relatório 8](../../08-anatomia-da-credencial-e-arquiteturas.md)
-deixou em aberto: um `.credentials.json` pode conter **apenas access token**, sem **refresh token**, e
-ainda funcionar?
+Answers the question that [section 6 of report 8](../../08-credential-anatomy-and-architectures.md)
+left open: can a `.credentials.json` contain **only an access token**, with no **refresh token**, and
+still work?
 
-A pergunta decide a arquitetura de equipe. O desenho do **chaveiro** só existe se a resposta for sim: o
-servidor guarda todos os refresh tokens e entrega apenas access tokens de vida curta, de modo que
-nenhuma máquina consiga queimar um refresh token de uso único que outra máquina também tenha.
+The question decides the team architecture. The **keyring** design only exists if the answer is yes: the
+server keeps all the refresh tokens and hands out only short-lived access tokens, so that no machine can
+burn a single-use refresh token that another machine also holds.
 
-**Resposta, medida em 2026-08-06, Claude Code 2.1.223: sim — e o campo precisa estar ausente, não falso.**
+**Answer, measured on 2026-08-06, Claude Code 2.1.223: yes — and the field must be absent, not false.**
 
-## Resultados
+## Results
 
-| # | `refreshToken` | access token | API respondeu | requisições | credencial depois | desfecho |
+| # | `refreshToken` | access token | API replied | requests | credential afterwards | outcome |
 |---|---|---|---|---|---|---|
-| 01 | ausente | válido, +30 d | 400 | 2 | intacta | ✅ prossegue |
-| 02a–d | ausente | +60/+15/+5/+1 min | 400 | 2 | intacta | ✅ prossegue, sem efeito de margem |
-| 03 | ausente | vencido | 400 | 2 | intacta | ✅ prossegue mesmo assim |
-| 04 | ausente | válido | **401** | 2 | intacta | ✅ reporta falha de auth, sem dano |
-| 05 | **sentinela (inválido)** | vencido | 400 | **0** | **apagada** | ❌ ver abaixo |
-| 06 | presente | válido, +30 d | 400 | 2 | intacta | controle |
-| 07 | presente | válido, +30 d | 400 | 2 | intacta | controle, proxy offline |
+| 01 | absent | valid, +30 d | 400 | 2 | intact | ✅ proceeds |
+| 02a–d | absent | +60/+15/+5/+1 min | 400 | 2 | intact | ✅ proceeds, no margin effect |
+| 03 | absent | expired | 400 | 2 | intact | ✅ proceeds anyway |
+| 04 | absent | valid | **401** | 2 | intact | ✅ reports an auth failure, no damage |
+| 05 | **sentinel (invalid)** | expired | 400 | **0** | **erased** | ❌ see below |
+| 06 | present | valid, +30 d | 400 | 2 | intact | control |
+| 07 | present | valid, +30 d | 400 | 2 | intact | control, proxy offline |
 
-Toda requisição de todo caso sobrevivente levou **o access token semeado** — verificado por igualdade,
-não por sinalizador de presença. Nada foi renovado às escondidas.
+Every request of every surviving case carried **the seeded access token** — verified by equality, not by
+a presence flag. Nothing was renewed behind our backs.
 
-### As três hipóteses que o relatório 8 levantou
+### The three hypotheses report 8 raised
 
-* **Falhar em silêncio e seguir com o crachá válido** — ✅ é o que acontece. Sem pedido de login, sem
-  corrupção, sem nenhuma tentativa proativa de renovação.
-* **Pedir login** — não ocorreu. O modo `-p` não renderiza prompt, mas nem o caminho de saída nem a
-  mensagem se pareceram com um.
-* **Corromper o arquivo** — só no caso 05, e só com refresh token **falso**. Ver abaixo.
+* **Fail silently and carry on with the valid badge** — ✅ that is what happens. No login request, no
+  corruption, no proactive renewal attempt at all.
+* **Ask for login** — did not occur. `-p` mode does not render a prompt, but neither the exit path nor
+  the message looked like one.
+* **Corrupt the file** — only in case 05, and only with a **fake** refresh token. See below.
 
-### Caso 05 — documento quebrado é pior que documento ausente
+### Case 05 — a broken document is worse than an absent one
 
-Com `refreshToken` inválido presente e access token vencido, o Claude Code recusa-se a enviar a
-requisição e reescreve a credencial, zerando três campos:
+With an invalid `refreshToken` present and an expired access token, Claude Code refuses to send the
+request and rewrites the credential, zeroing three fields:
 
 ```
-accessToken        33 caracteres  ->  0
+accessToken        33 characters  ->  0
 expiresAt        <timestamp>      ->  0
-refreshToken       34 caracteres  ->  0
-scopes, subscriptionType, refreshTokenExpiresAt   inalterados
+refreshToken       34 characters  ->  0
+scopes, subscriptionType, refreshTokenExpiresAt   unchanged
 ```
 
-Saída: `Failed to authenticate: OAuth session expired and could not be refreshed`.
+Output: `Failed to authenticate: OAuth session expired and could not be refreshed`.
 
-**Regra de desenho que decorre disto: o agente local do chaveiro deve omitir `refreshToken` por
-completo. Nunca escrever um valor de fachada.** Um valor de fachada faz o Claude Code apagar justamente
-o crachá que acabou de ser entregue.
+**Design rule that follows from this: the keyring's local agent must omit `refreshToken` entirely.
+Never write a placeholder value.** A placeholder value makes Claude Code erase precisely the badge that
+has just been delivered.
 
-### Achados incidentais
+### Incidental findings
 
-* A tentativa de renovação disca **`platform.claude.com:443`**, observada como alvo de `CONNECT`. Isso
-  confirma por observação o que o [relatório 1](../../01-comparativo-inicial.md) trazia apenas da
-  documentação.
-* Toda execução — inclusive os dois controles — abre exatamente uma conexão para `api.anthropic.com:443`,
-  independentemente do estado da credencial. O caso 07 repete o controle com o proxy recusando todo
-  CONNECT e chega a desfecho idêntico, o que é o que autoriza subtrair essa conexão como tráfego de
-  fundo inerte em vez de lê-la como tentativa de renovação.
-* Os erros vão para **stdout**, não stderr. O `stderr` ficou vazio nas dez execuções.
+* The renewal attempt dials **`platform.claude.com:443`**, observed as a `CONNECT` target. That
+  confirms by observation what [report 1](../../01-initial-comparison.md) only had from the
+  documentation.
+* Every run — including the two controls — opens exactly one connection to `api.anthropic.com:443`,
+  regardless of the credential's state. Case 07 repeats the control with the proxy refusing every
+  CONNECT and reaches an identical outcome, which is what allows that connection to be subtracted as
+  inert background traffic instead of being read as a renewal attempt.
+* Errors go to **stdout**, not stderr. `stderr` stayed empty across the ten runs.
 
-## Por que é seguro
+## Why it is safe
 
-* A credencial é **falsa**, num `CLAUDE_CONFIG_DIR` descartável. A real nunca é lida.
-* `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` e `CLAUDE_CODE_OAUTH_TOKEN` são explicitamente removidas a
-  cada execução. Qualquer uma delas definida faria o Claude Code pular o OAuth inteiro e transformaria a
-  execução num falso positivo silencioso.
-* `probe_api.py` compara o header de autorização com o falso semeado e registra só o booleano. Valores de
-  header nunca são gravados nem impressos.
-* `probe_connect.py` registra apenas o host alvo do `CONNECT`. Nunca termina TLS, e drena os headers da
-  requisição sem lê-los.
-* A credencial é comparada por **lista de chaves e comprimento dos valores**, nunca por hash do conteúdo
-  — token renovado é saúde, chave ausente é dano.
-* Só o caso 05 alcança a rede, por desenho: ele precisa de um `invalid_grant` real. Uma requisição, com
-  um token que nunca foi válido.
+* The credential is **fake**, in a disposable `CLAUDE_CONFIG_DIR`. The real one is never read.
+* `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are explicitly removed on
+  every run. Any one of them set would make Claude Code skip OAuth altogether and turn the run into a
+  silent false positive.
+* `probe_api.py` compares the authorization header with the seeded fake and records only the boolean.
+  Header values are never stored or printed.
+* `probe_connect.py` records only the `CONNECT` target host. It never terminates TLS, and drains the
+  request headers without reading them.
+* The credential is compared by **list of keys and length of the values**, never by a hash of the
+  content — a renewed token is health, a missing key is damage.
+* Only case 05 reaches the network, by design: it needs a real `invalid_grant`. One request, with a
+  token that was never valid.
 
-## Como rodar
+## How to run
 
 ```bash
-./run_probe.sh [diretorio_de_saida]        # os dez casos, ~3 min
-PROBE_ONLY=05-sentinel ./run_probe.sh      # um caso só, para iterar
+./run_probe.sh [output_directory]          # the ten cases, ~3 min
+PROBE_ONLY=05-sentinel ./run_probe.sh      # a single case, to iterate
 ```
 
-Cada caso escreve `<nome>.api.ndjson`, `<nome>.connect.ndjson`, `<nome>.stdout`, `<nome>.stderr`, e uma
-linha em `summary.ndjson`.
+Each case writes `<name>.api.ndjson`, `<name>.connect.ndjson`, `<name>.stdout`, `<name>.stderr`, and a
+line in `summary.ndjson`.
 
-## Sessão longa — `long_session_probe.sh`
+## Long session — `long_session_probe.sh`
 
-O `run_probe.sh` dirige `claude -p`, que vive segundos. O `long_session_probe.sh` mantém sessões
-interativas vivas por horas sob pty e observa o que o cliente faz sozinho. Resultado completo no
-[R11](../../11-sessao-longa-e-a-margem-de-renovacao.md); em uma linha:
+`run_probe.sh` drives `claude -p`, which lives for seconds. `long_session_probe.sh` keeps interactive
+sessions alive for hours under a pty and watches what the client does on its own. Full result in
+[R11](../../11-long-session-and-renewal-margin.md); in one line:
 
-**Não existe timer de renovação de fundo.** O gatilho é por evento — arranque e requisição — e a margem
-são **5 minutos** de vida restante do crachá.
+**There is no background renewal timer.** The trigger is event-driven — startup and request — and the
+margin is **5 minutes** of the badge's remaining life.
 
 ```bash
-DURATION=7200 EXPIRES_IN=3600 ./long_session_probe.sh          # sessão ociosa de 2 h
-DURATION=1200 EXPIRES_IN=900 PROMPT_AT=1020 ./long_session_probe.sh  # digitar após o vencimento
-PROBE_ONLY=margin ./run_probe.sh                               # varredura da margem
+DURATION=7200 EXPIRES_IN=3600 ./long_session_probe.sh          # 2 h idle session
+DURATION=1200 EXPIRES_IN=900 PROMPT_AT=1020 ./long_session_probe.sh  # type after expiry
+PROBE_ONLY=margin ./run_probe.sh                               # margin sweep
 ```
 
-## O que isto não cobre
+## What this does not cover
 
-* **O prompt interativo de login.** Modo headless não renderiza um; a ausência aqui é evidência, não
-  prova.
-* **Sessões de dias.** Foram medidas 2 h 15 min. Nada indica um timer de período maior, mas nada o
-  exclui.
-* **Aceitação do lado do servidor.** A sonda nunca valida token real contra a Anthropic. Ela mostra que o
-  cliente aceita enviar um crachá vencido — o servidor continua recusando, então o agente do chaveiro
-  precisa manter o crachá fresco por razão funcional, não por imposição do cliente.
+* **The interactive login prompt.** Headless mode does not render one; its absence here is evidence, not
+  proof.
+* **Sessions lasting days.** 2 h 15 min were measured. Nothing points to a timer with a longer period,
+  but nothing rules it out.
+* **Server-side acceptance.** The probe never validates a real token against Anthropic. It shows that
+  the client is willing to send an expired badge — the server still refuses it, so the keyring's agent
+  must keep the badge fresh for a functional reason, not because the client imposes it.
 
-## Relação com o aparato irmão
+## Relationship with the sibling apparatus
 
-O [`../tool-search-test/`](../tool-search-test/) está congelado: o `capture_proxy.py` dele sempre
-responde 400, porque é o artefato por trás do Teste 10 e o resultado precisa continuar reproduzível.
-Este diretório tem servidor de captura próprio justamente para não perturbar aquela restrição — 400 não
-é gatilho de renovação, 401 é, e o caso 04 não poderia existir de outro modo.
+[`../tool-search-test/`](../tool-search-test/) is frozen: its `capture_proxy.py` always replies 400,
+because it is the artefact behind Test 10 and the result must remain reproducible. This directory has
+its own capture server precisely so as not to disturb that constraint — 400 is not a renewal trigger,
+401 is, and case 04 could not exist otherwise.

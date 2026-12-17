@@ -78,7 +78,7 @@ type Server struct {
 const maxJoinBody = 16 << 10
 
 // TakeRole makes this process the coordinator: it increments the vault's
-// epoch and serves badges under the new one (I-10, 02-arquitetura §4.2 step 1).
+// epoch and serves badges under the new one (I-10, 02-architecture §4.2 step 1).
 func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 	if s.Baton == nil {
 		s.Baton = &VaultBaton{Store: s.Keyring.Store}

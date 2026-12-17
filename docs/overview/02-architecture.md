@@ -1,276 +1,282 @@
-# 2 · Arquitetura
+# 2 · Architecture
 
-## 1. Chaveiro, não porteiro
+## 1. Keyring, not relay
 
-Duas formas de resolver o problema do [Produto §1](01-produto.md). A escolha está fechada.
+Two ways to solve the problem in [Product §1](01-product.md). The choice is closed.
 
-| | **Chaveiro** (escolhido) | Porteiro / relay |
+| | **Keyring** (chosen) | Relay |
 |---|---|---|
-| Onde mora a credencial | coordenador guarda o refresh; cliente recebe o access | só no servidor |
-| Por onde passa o tráfego | **direto para a Anthropic** | pelo servidor |
-| Latência | **zero** | +1,5 % a +71 %, medido |
-| Busca de ferramentas MCP | preservada | preservável, se encaminhar `tool_reference` byte a byte |
-| **Remote Control** | preservado | **perdido, sem volta** (v2.1.198+) |
-| Se o serviço cair | todos seguem até o crachá expirar | ninguém trabalha |
-| Já existe pronto | não | sim (CRS) |
+| Where the credential lives | coordinator keeps the refresh; client receives the access | only on the server |
+| Where traffic goes | **straight to Anthropic** | through the server |
+| Latency | **zero** | +1.5 % to +71 %, measured |
+| MCP tool search | preserved | preservable, if it forwards `tool_reference` byte for byte |
+| **Remote Control** | preserved | **lost, no way back** (v2.1.198+) |
+| If the service goes down | everyone carries on until the badge expires | nobody works |
+| Already exists off the shelf | no | yes (CRS) |
 
-O porteiro continua sendo o plano B. O que o tirou da mesa foi o [R9](../briefing/09-experimento-da-credencial-sem-refresh-token.md):
-o cliente aceita crachá sem refresh token, então não há motivo para interpor um servidor no caminho da
-requisição.
+The relay remains plan B. What took it off the table was [R9](../briefing/09-credential-without-refresh-token-experiment.md):
+the client accepts a badge without a refresh token, so there is no reason to put a server in the path of
+the request.
 
-> **O que inverteria a decisão:** se vazão e cofre permanente em memória virassem o gargalo. Aí Rust
-> voltaria à mesa junto ([R10 §6](../briefing/10-decisao-de-linguagem.md)).
+> **What would reverse the decision:** if throughput and a permanent in-memory vault became the
+> bottleneck. Then Rust would come back to the table with it ([R10 §6](../briefing/10-language-decision.md)).
 
-## 2. Os dois papéis
+## 2. The two roles
 
 ```
-┌─ COORDENADOR · uma máquina designada ────────┐
-│  detém   refresh tokens das N assinaturas    │
-│  faz     renovação (dono único, por desenho) │
-│          leitura de quota  (user:profile)    │
-│          escolha de conta                    │
-│          registro de quem está usando o quê  │
-│  entrega crachá de 5–8 h, refreshToken       │
-│          OMITIDO, para quem provar ser da    │
-│          equipe                              │
-│  guarda  backup cifrado do cofre, fora dela  │
+┌─ COORDINATOR · one designated machine ───────┐
+│  holds   refresh tokens of N subscriptions   │
+│  does    renewal (single owner, by design)   │
+│          quota reading  (user:profile)       │
+│          account choice                      │
+│          record of who is using what         │
+│  hands   a 5–8 h badge, refreshToken         │
+│          OMITTED, to whoever proves to be on │
+│          the team                            │
+│  keeps   encrypted backup of the vault,      │
+│          off the machine                     │
 └──────────────────────────────────────────────┘
-                    │ malha Tailscale
+                    │ Tailscale mesh
     ┌───────────────┼───────────────┐
 ┌───┴────┐     ┌────┴───┐      ┌────┴───┐
-│cliente │     │cliente │      │cliente │
+│ client │     │ client │      │ client │
 │  Ana   │     │ Bruno  │      │ Carla  │
 └────────┘     └────────┘      └────────┘
 ```
 
-**O coordenador é uma máquina designada, não um papel móvel.** Uma máquina sempre-ligada da equipe roda
-o `kyomeid` com o cofre; as demais rodam o mesmo binário em modo cliente. Trocar de coordenador é um
-**procedimento manual** (§4.3), não uma eleição.
+**The coordinator is a designated machine, not a movable role.** One always-on machine on the team runs
+`kyomeid` with the vault; the others run the same binary in client mode. Changing coordinator is a
+**manual procedure** (§4.3), not an election.
 
-**O cofre não sai da máquina designada.** Só o backup cifrado sai — e ele existe para o dia em que a
-máquina não voltar. Isso preserva literalmente a linha "refresh token nunca trafega" da §5.
+**The vault does not leave the designated machine.** Only the encrypted backup leaves — and it exists for
+the day the machine does not come back. This literally preserves the line "refresh token never travels"
+of §5.
 
-> **Isto reverte a decisão da sessão 5**, que previa eleição por lease. O motivo está por extenso na
-> §4.1, e em uma frase: sem um ponto de serialização compartilhado, dois nós que veem o lease vencido
-> ao mesmo tempo assumem **ambos** com época N+1 — o fencing só rejeita época *menor* — e os dois
-> renovam o mesmo refresh token de uso único.
+> **This reverses the decision of session 5**, which planned an election by lease. The reason is spelled
+> out in §4.1, and in one sentence: without a shared point of serialisation, two nodes that see the lease
+> expired at the same time **both** take over with epoch N+1 — fencing only rejects a *lower* epoch — and
+> both renew the same single-use refresh token.
 
-## 3. Os dois tokens que nunca se confundem
+## 3. The two tokens that are never confused
 
-Erro fácil e caro: usar o mesmo objeto para as duas coisas.
+An easy and expensive mistake: using the same object for both things.
 
-| | **Convite** | **Crachá** |
+| | **Invite** | **Badge** |
 |---|---|---|
-| O que prova | que você é da equipe | que você pode falar com a Anthropic |
-| Quem emite | o coordenador, uma vez por pessoa | o coordenador, sob demanda |
-| Vida | longa, até ser revogado | 5–8 h |
-| Revogável | ✅ **individualmente** | expira sozinho |
-| Onde vive | config do cliente | `~/.claude/.credentials.json` ou variável de ambiente |
+| What it proves | that you are on the team | that you may talk to Anthropic |
+| Who issues it | the coordinator, once per person | the coordinator, on demand |
+| Lifetime | long, until revoked | 5–8 h |
+| Revocable | ✅ **individually** | expires on its own |
+| Where it lives | client config | `~/.claude/.credentials.json` or environment variable |
 
-Se o convite **for** o crachá, tirar alguém da equipe derruba todo mundo. É exatamente o que acontece
-quando se distribui `setup-token` (§6).
+If the invite **is** the badge, removing someone from the team brings everyone down. That is exactly what
+happens when `setup-token` is handed out (§6).
 
-## 4. O coordenador designado — época, fencing e failover manual
+## 4. The designated coordinator — epoch, fencing and manual failover
 
-### 4.1 Por que designado, e não eleito
+### 4.1 Why designated, and not elected
 
-O perigo de dois coordenadores simultâneos (*split-brain*) não é lentidão: é que **os dois renovam o
-mesmo refresh token de uso único e matam a conta permanentemente**. Consenso mal resolvido aqui é dano
-irreversível — e é isso que derruba a eleição.
+The danger of two simultaneous coordinators (*split-brain*) is not slowness: it is that **both renew the
+same single-use refresh token and kill the account permanently**. Badly resolved consensus here is
+irreversible damage — and that is what rules out the election.
 
-**A eleição por lease foi desenhada e descartada.** Ela quebra numa pergunta simples: *onde o lease
-mora?* Se A e B veem o lease vencido ao mesmo tempo, os dois assumem com **a mesma** época N+1.
-O fencing rejeita época *menor*, não *igual* — então aceita os dois. Para que "assumir" seja uma
-operação decidível é preciso um **compare-and-set linearizável** (`SET epoch=N+1 IF epoch==N`), e isso
-exige um store compartilhado que o desenho não tinha.
+**Election by lease was designed and discarded.** It breaks on a simple question: *where does the lease
+live?* If A and B see the lease expired at the same time, both take over with **the same** epoch N+1.
+Fencing rejects a *lower* epoch, not an *equal* one — so it accepts both. For "taking over" to be a
+decidable operation a **linearisable compare-and-set** (`SET epoch=N+1 IF epoch==N`) is needed, and that
+requires a shared store the design did not have.
 
-⚠️ **A mitigação intuitiva não funciona**, e vale registrar para não ser reproposta: *"blindar com o
-CAS do [I-11](05-invariantes.md)"* falha porque aquele CAS é **por processo, contra o cofre local**.
-Dois coordenadores têm dois cofres; cada um vê o próprio snapshot inalterado e renova.
+⚠️ **The intuitive mitigation does not work**, and it is worth recording so that it is not proposed again:
+*"shield it with the CAS of [I-11](05-invariants.md)"* fails because that CAS is **per process, against
+the local vault**. Two coordinators have two vaults; each sees its own snapshot unchanged and renews.
 
-As três arquiteturas comparadas:
+The three architectures compared:
 
-| | **Fixo** *(escolhido)* | Raft embutido | Store designado + eleição |
+| | **Fixed** *(chosen)* | Embedded Raft | Designated store + election |
 |---|---|---|---|
-| Empate de época | não existe eleição | impossível por construção | o CAS arbitra |
-| Onde mora o cofre | **só na máquina designada** | replicado em todos os nós | no store |
-| Refresh token trafega? | **nunca** | sim, para todos | sim, até o coordenador da vez |
-| Disponibilidade da renovação | a máquina designada de pé | **quórum** — 2 de 3 nós | o store de pé |
-| Failover | manual, a partir de backup | automático | automático |
-| Custo na Fase 3 | ~2 sem | maior, e é onde Go perde para Rust | ~igual ao Raft, com a fragilidade do fixo |
+| Epoch tie | there is no election | impossible by construction | the CAS arbitrates |
+| Where the vault lives | **only on the designated machine** | replicated on every node | in the store |
+| Does the refresh token travel? | **never** | yes, to everyone | yes, to the current coordinator |
+| Renewal availability | the designated machine up | **quorum** — 2 of 3 nodes | the store up |
+| Failover | manual, from backup | automatic | automatic |
+| Cost in Phase 3 | ~2 wk | higher, and it is where Go loses to Rust | ~same as Raft, with the fragility of the fixed one |
 
-O que decidiu: o Raft compra failover automático pagando com **quórum** — dois laptops fechados e
-ninguém renova — e obriga o refresh token a existir em toda máquina, contra a §5. O store designado
-tem a mesma fragilidade do fixo e ainda mantém eleição, época e fencing para testar. **O fixo remove o
-modo de falha mais caro do projeto em vez de administrá-lo.**
+What decided it: Raft buys automatic failover by paying with **quorum** — two laptops closed and nobody
+renews — and forces the refresh token to exist on every machine, against §5. The designated store has
+the same fragility as the fixed one and still keeps election, epoch and fencing to test. **The fixed one
+removes the most expensive failure mode of the project instead of managing it.**
 
-O que se perde é failover automático. O custo é limitado e conhecido: quem já tem crachá segue
-trabalhando por até 8 h (§8), e o procedimento manual da §4.3 cabe nesse prazo.
+What is lost is automatic failover. The cost is bounded and known: whoever already has a badge keeps
+working for up to 8 h (§8), and the manual procedure of §4.3 fits within that time.
 
-> **O que inverteria a decisão:** a equipe passar a depender de renovação 24/7 sem ninguém disponível
-> para executar o failover — ou seja, crescer a ponto de o procedimento manual não caber na janela de
-> 8 h. Aí o Raft volta à mesa, com o custo de quórum assumido.
+> **What would reverse the decision:** the team coming to depend on 24/7 renewal with nobody available
+> to carry out the failover — that is, growing to the point where the manual procedure no longer fits in
+> the 8 h window. Then Raft comes back to the table, with the cost of quorum accepted.
 
-**Efeito no catálogo:** **F-1** (renovação com dono único) passa a ser satisfeito *por construção* —
-existe uma máquina, logo existe um dono. **F-2** (lock distribuído) **deixa de ser necessário**: não há
-o que travar entre nós quando só um nó escreve.
+**Effect on the catalogue:** **F-1** (renewal with a single owner) becomes satisfied *by construction* —
+there is one machine, so there is one owner. **F-2** (distributed lock) **is no longer needed**: there is
+nothing to lock between nodes when only one node writes.
 
-### 4.2 O mecanismo — época e fencing sobrevivem
+### 4.2 The mechanism — epoch and fencing survive
 
-Sem eleição, ainda sobra um cenário de dois coordenadores: **o failover manual**. Você promove a
-máquina B, e a máquina A volta do conserto com o serviço ainda habilitado.
-
-```
-1. Ao arrancar, o coordenador LÊ a época do cofre e a INCREMENTA.
-2. Todo estado que ele publica carrega a época vigente.
-3. FENCING: cliente REJEITA estado ou crachá com época menor que a maior que já viu.
-4. GUARDA DE ARRANQUE: antes de renovar qualquer coisa, o coordenador pergunta à malha.
-   Vendo época maior que a sua, ele NÃO assume — registra e sai com código 3.
-```
-
-**Os passos 3 e 4 têm alcances diferentes, e a diferença importa.** O fencing do passo 3 protege os
-*clientes*: eles param de aceitar um zumbi. Ele **não** impede o zumbi de chamar a Anthropic e queimar
-um refresh token, porque essa chamada não passa por cliente nenhum. Quem cobre isso é o passo 4 — e o
-passo 4 é *best-effort*: um zumbi isolado da malha não pergunta a ninguém.
-
-> **Portanto o passo 0 é procedimental, e é o que de fato carrega a garantia:** o failover da §4.3
-> **desabilita** o coordenador antigo antes de promover o novo. Época e fencing são a rede de
-> segurança para quando esse passo for esquecido — não substitutos dele. Está escrito assim porque
-> fingir o contrário é como se perde uma conta.
-
-### 4.3 O failover manual
-
-Procedimento, não recurso. Precisa estar escrito e **ter sido ensaiado** antes de fazer falta.
+Without election, one two-coordinator scenario still remains: **the manual failover**. You promote
+machine B, and machine A comes back from repair with the service still enabled.
 
 ```
-1. DESABILITAR o coordenador antigo   (systemctl --user disable --now kyomeid)
-   Inacessível? Tire-o da ACL do Tailscale — é o que impede o zumbi de voltar sozinho
-2. Restaurar o backup cifrado do cofre na máquina nova
-3. Subir o kyomeid lá             → a época incrementa sozinha (§4.2, passo 1)
-4. Apontar os clientes para o novo endereço
-5. Conferir: `kyomei list` em cada cliente mostra a época nova
+1. On startup, the coordinator READS the epoch from the vault and INCREMENTS it.
+2. Every state it publishes carries the current epoch.
+3. FENCING: a client REJECTS state or a badge with an epoch lower than the highest it has seen.
+4. STARTUP GUARD: before renewing anything, the coordinator asks the mesh.
+   Seeing an epoch higher than its own, it does NOT take over — it logs and exits with code 3.
 ```
 
-**Janela aceitável: 8 h**, que é a vida do crachá já entregue. Dentro dela ninguém para de trabalhar.
+**Steps 3 and 4 have different reaches, and the difference matters.** The fencing of step 3 protects the
+*clients*: they stop accepting a zombie. It does **not** stop the zombie from calling Anthropic and
+burning a refresh token, because that call goes through no client at all. What covers that is step 4 —
+and step 4 is *best-effort*: a zombie cut off from the mesh asks nobody.
 
-**Backup do cofre**, que é o que torna o passo 2 possível: cifrado, fora da máquina designada, e com
-**restauração testada** — backup nunca verificado é backup que não existe. É o [I-19](05-invariantes.md).
+> **So step 0 is procedural, and it is what actually carries the guarantee:** the failover of §4.3
+> **disables** the old coordinator before promoting the new one. Epoch and fencing are the safety net
+> for when that step is forgotten — not substitutes for it. It is written this way because pretending
+> otherwise is how an account gets lost.
 
-### 4.4 Regras de operação do coordenador
+### 4.3 The manual failover
 
-| Regra | Motivo |
+A procedure, not a feature. It must be written down and **have been rehearsed** before it is needed.
+
+```
+1. DISABLE the old coordinator   (systemctl --user disable --now kyomeid)
+   Unreachable? Remove it from the Tailscale ACL — that is what stops the zombie from coming back on its own
+2. Restore the encrypted backup of the vault on the new machine
+3. Start kyomeid there             → the epoch increments on its own (§4.2, step 1)
+4. Point the clients at the new address
+5. Check: `kyomei list` on each client shows the new epoch
+```
+
+**Acceptable window: 8 h**, which is the lifetime of the badge already handed out. Within it nobody stops
+working.
+
+**Vault backup**, which is what makes step 2 possible: encrypted, off the designated machine, and with
+**tested restoration** — a backup never verified is a backup that does not exist. That is
+[I-19](05-invariants.md).
+
+### 4.4 Coordinator operating rules
+
+| Rule | Reason |
 |---|---|
-| Só a máquina designada renova refresh token | é a única operação irreversível |
-| Antes de renovar: relê o token do cofre, compara com o snapshot, e **pula se já mudou** | compare-and-swap: um retardatário não força uma segunda rotação ([R13 §4](../briefing/13-achados-da-comunidade.md)) |
-| Persistência do resultado numa **fila serializada própria** | coalescer a renovação não basta; a escrita precisa da própria ordem (teamclaude PR #96) |
-| A época entra no estado **desde o primeiro commit** | o failover manual precisa dela desde o dia 1, e acrescentá-la depois é refatoração |
+| Only the designated machine renews a refresh token | it is the only irreversible operation |
+| Before renewing: re-read the token from the vault, compare it with the snapshot, and **skip if it has already changed** | compare-and-swap: a straggler does not force a second rotation ([R13 §4](../briefing/13-community-findings.md)) |
+| Persisting the result in a **serialised queue of its own** | coalescing the renewal is not enough; the write needs its own ordering (teamclaude PR #96) |
+| The epoch goes into the state **from the first commit** | the manual failover needs it from day 1, and adding it later is a refactoring |
 
-> ⚠️ **`singleflight` não resolve isto.** Ele colapsa apenas chamadas que se sobrepõem no tempo. Os 401
-> obsoletos chegam escalonados, depois de o líder ter limpado a promessa — e cada retardatário força
-> a própria renovação. **N 401 obsoletos → N rotações.** O padrão correto exige o CAS sob a trava.
-> Detalhe em [Tecnologia §3](03-tecnologia.md).
+> ⚠️ **`singleflight` does not solve this.** It only collapses calls that overlap in time. The stale 401s
+> arrive staggered, after the leader has cleared the promise — and each straggler forces its own
+> renewal. **N stale 401s → N rotations.** The correct pattern requires the CAS under the lock.
+> Detail in [Technology §3](03-technology.md).
 >
-> Com o coordenador fixo esse CAS passa a ser **suficiente**, e não só necessário: há um cofre só, logo
-> o snapshot que ele compara é o estado real da conta. Era exatamente isso que faltava no desenho com
-> eleição.
+> With the fixed coordinator that CAS becomes **sufficient**, and not just necessary: there is only one
+> vault, so the snapshot it compares is the real state of the account. That was exactly what was missing
+> in the design with election.
 
-## 5. A malha
+## 5. The mesh
 
-> **Substituída em 2026-12-02** pela [proposta de coordenador por túnel](../TEAM-COORDINATOR-PROPOSAL.md),
-> aceita e implementada: membros que são outras pessoas, transporte agnóstico publicado primeiro por
-> Cloudflare Tunnel + Access, requisições assinadas por membro e o crachá cifrado para a chave de
-> cada membro (HPKE), para que o transporte nunca carregue um token utilizável. O texto abaixo é o
-> registro da decisão anterior; a tabela do que trafega continua valendo.
+> **Superseded on 2026-12-02** by the [tunnel coordinator proposal](../TEAM-COORDINATOR-PROPOSAL.md),
+> accepted and implemented: members who are other people, an agnostic transport published first through
+> Cloudflare Tunnel + Access, requests signed per member and the badge encrypted to each member's key
+> (HPKE), so that the transport never carries a usable token. The text below is the record of the
+> previous decision; the table of what travels still holds.
 
-**Tailscale, não Headscale.** Headscale exige um servidor com IP público — não elimina a nuvem, apenas
-troca quem a opera. O Tailscale dá identidade por nó, NAT traversal e ACL sem servidor nosso.
+**Tailscale, not Headscale.** Headscale requires a server with a public IP — it does not eliminate the
+cloud, it only changes who runs it. Tailscale gives per-node identity, NAT traversal and ACLs without a
+server of our own.
 
-> ⚠️ **não medido.** Nenhuma sondagem do briefing tocou na malha: nem NAT traversal entre as máquinas
-> reais da equipe, nem latência. É decisão de desenho, não resultado. O primeiro experimento da
-> [Fase 3](07-roteiro.md) deveria ser esse.
+> ⚠️ **not measured.** No probe in the briefing touched the mesh: neither NAT traversal between the team's
+> real machines, nor latency. It is a design decision, not a result. The first experiment of
+> [Phase 3](07-roadmap.md) should be this one.
 
-Com o coordenador fixo, a malha ficou mais simples do que seria: ela transporta crachás e metadados
-**de um endereço conhecido**, sem precisar descobrir quem manda.
+With the fixed coordinator, the mesh became simpler than it would have been: it carries badges and
+metadata **from a known address**, without needing to discover who is in charge.
 
-**O que trafega na malha:**
+**What travels on the mesh:**
 
-| Trafega | Nunca trafega |
+| Travels | Never travels |
 |---|---|
-| crachás (access token, vida curta) | **refresh tokens** — nem cifrados, nem no failover |
-| metadados de sessão: `pid`, início, versão do cliente, **hash** do `cwd` | caminho real, nome de projeto |
-| percentual de quota por conta | conteúdo de prompt ou resposta |
-| época vigente do coordenador | — |
+| badges (access token, short-lived) | **refresh tokens** — not encrypted, not during failover |
+| session metadata: `pid`, start, client version, **hash** of the `cwd` | real path, project name |
+| quota percentage per account | prompt or response content |
+| the coordinator's current epoch | — |
 
-A primeira linha da direita ficou **literal** ao escolher o coordenador fixo: o cofre não se replica, e
-o backup cifrado sai por outro caminho, fora de banda ([I-19](05-invariantes.md)) — não pela malha.
+The first line on the right became **literal** when the fixed coordinator was chosen: the vault is not
+replicated, and the encrypted backup leaves by another path, out of band ([I-19](05-invariants.md)) —
+not over the mesh.
 
-A regra "auditoria propaga metadado, nunca conteúdo" preserva a razão nº 1 de ter escolhido o chaveiro.
-O antimodelo é o ccflare, com histórico completo de prompts em SQLite sem autenticação.
+The rule "auditing propagates metadata, never content" preserves reason no. 1 for having chosen the
+keyring. The anti-model is ccflare, with full prompt history in SQLite without authentication.
 
-## 6. Três modos de entrega do crachá
+## 6. Three badge delivery modes
 
-Medidos no [R15 §2](../briefing/15-as-tres-portas-medidas.md). O cliente escolhe pelo que a superfície
-permite.
+Measured in [R15 §2](../briefing/15-the-three-doors-measured.md). The client chooses by what the surface
+allows.
 
-| Modo | Como | Serve | Custo |
+| Mode | How | Serves | Cost |
 |---|---|---|---|
-| **Arquivo** *(principal)* | escreve `~/.claude/.credentials.json`, `refreshToken` omitido | **editor** — é o único que permite trocar de conta em sessão viva | exige lock, merge e escrita atômica: toda a [Fase 0](07-roteiro.md) |
-| **Ambiente** | `ANTHROPIC_AUTH_TOKEN=<crachá>` | CLI, headless, CI | não escreve arquivo nenhum. Mas o ambiente do extension host é fixado no arranque do editor — não serve para troca ao vivo |
-| **`setup-token`** *(escotilha)* | token de 1 ano em `CLAUDE_CODE_OAUTH_TOKEN` | máquina fora da malha, CI, contingência | **F-4 morre**: não há UI de revogação. Ver abaixo |
+| **File** *(main)* | writes `~/.claude/.credentials.json`, `refreshToken` omitted | **editor** — it is the only one that allows an account swap in a live session | requires lock, merge and atomic write: all of [Phase 0](07-roadmap.md) |
+| **Environment** | `ANTHROPIC_AUTH_TOKEN=<badge>` | CLI, headless, CI | writes no file at all. But the extension host's environment is fixed at editor startup — it does not work for a live swap |
+| **`setup-token`** *(escape hatch)* | 1-year token in `CLAUDE_CODE_OAUTH_TOKEN` | machine off the mesh, CI, contingency | **F-4 dies**: there is no revocation UI. See below |
 
-**Entregar não é uma vez só.** O crachá vale 5–8 h e o cliente **não tem timer**: ele não renova nada
-sozinho, nem percebe o vencimento ([R11](../briefing/11-sessao-longa-e-a-margem-de-renovacao.md)).
-Manter o crachá vivo é trabalho recorrente do kyōmei — a cada 5–8 h, por máquina, e no modo *arquivo*
-isso significa a sequência atômica inteira do [I-5](05-invariantes.md) com sessão viva. Regras de piso
-e limiar no **I-18**.
+**Delivering is not a one-off.** The badge lasts 5–8 h and the client **has no timer**: it renews nothing
+on its own, nor does it notice expiry ([R11](../briefing/11-long-session-and-renewal-margin.md)).
+Keeping the badge alive is recurring work for kyōmei — every 5–8 h, per machine, and in *file* mode that
+means the whole atomic sequence of [I-5](05-invariants.md) with a live session. Floor and threshold rules
+in **I-18**.
 
-### 6.1 Por que `apiKeyHelper` não está na lista
+### 6.1 Why `apiKeyHelper` is not on the list
 
-Ele manda a saída em **`X-Api-Key` e `Authorization: Bearer`**. A presença do `X-Api-Key` faz o servidor
-julgar o valor como chave de API, e um `sk-ant-oat01-…` não é uma chave de API válida — resposta
-`Invalid API key`. As portas que mandam só `Bearer` aceitam **o mesmo token, sem alteração**.
-Medido em [R15 §2.2](../briefing/15-as-tres-portas-medidas.md).
+It sends its output in **`X-Api-Key` and `Authorization: Bearer`**. The presence of `X-Api-Key` makes the
+server judge the value as an API key, and an `sk-ant-oat01-…` is not a valid API key — response
+`Invalid API key`. The doors that send only `Bearer` accept **the same token, unchanged**.
+Measured in [R15 §2.2](../briefing/15-the-three-doors-measured.md).
 
-### 6.2 Por que `setup-token` é escotilha e não fundação
+### 6.2 Why `setup-token` is an escape hatch and not a foundation
 
-Ele dissolve o problema que F-1 e F-2 endereçavam — um token que não rotaciona não tem o que ser
-queimado, então não precisa de dono único nem de trava. Mas:
+It dissolves the problem that F-1 and F-2 addressed — a token that does not rotate has nothing to be
+burned, so it needs neither a single owner nor a lock. But:
 
-> Vale **um ano** e **não existe UI de revogação por concessão**. A única ação é *"Log out of all
-> devices"*, que derruba todo mundo. **Quem sai da equipe leva o acesso junto.**
+> It lasts **one year** and **there is no per-grant revocation UI**. The only action is *"Log out of all
+> devices"*, which brings everyone down. **Whoever leaves the team takes the access with them.**
 
-E o escopo é `user:inference` apenas: o portador **não consegue ler quota** (`/api/oauth/usage` → 403,
-falta `user:profile`). Isso é bom como separação de privilégio, e ruim como caminho único.
+And the scope is `user:inference` only: the bearer **cannot read quota** (`/api/oauth/usage` → 403,
+`user:profile` is missing). That is good as privilege separation, and bad as the only path.
 
-## 7. Sensores — o que já é nativo
+## 7. Sensors — what is already native
 
-Não construir o que a plataforma dá ([R14](../briefing/14-superficies-nativas-do-claude-code.md)).
+Do not build what the platform provides ([R14](../briefing/14-claude-code-native-surfaces.md)).
 
-| Precisamos saber | Sensor nativo |
+| We need to know | Native sensor |
 |---|---|
-| A requisição bateu em rate limit / sobrecarga / erro de auth | hook **`StopFailure`**, matchers `rate_limit`, `overloaded`, `authentication_failed`, `oauth_org_not_allowed`, `billing_error` |
-| Alguém rodou `logout` (o anti-padrão nº 1) | hook `SessionEnd`, matcher `logout` |
-| Outro gerenciador mexeu na config | hook `ConfigChange` |
-| Quem está usando o quê, agora | ler `~/.claude/sessions/{pid}.json` |
-| Qual versão de cliente cada máquina roda | o campo `version` do mesmo arquivo |
-| Uniformizar a versão entre máquinas | `managed-settings.json` com `requiredMinimumVersion` / `requiredMaximumVersion` — **sem código** |
+| The request hit a rate limit / overload / auth error | hook **`StopFailure`**, matchers `rate_limit`, `overloaded`, `authentication_failed`, `oauth_org_not_allowed`, `billing_error` |
+| Someone ran `logout` (anti-pattern no. 1) | hook `SessionEnd`, matcher `logout` |
+| Another manager touched the config | hook `ConfigChange` |
+| Who is using what, right now | read `~/.claude/sessions/{pid}.json` |
+| Which client version each machine runs | the `version` field of the same file |
+| Make the version uniform across machines | `managed-settings.json` with `requiredMinimumVersion` / `requiredMaximumVersion` — **no code** |
 
-⚠️ **Limite do `StopFailure`:** *"output and exit code are ignored"*. Ele não bloqueia nem decide — só
-provoca efeito colateral. A requisição **já falhou** quando o hook roda, então a troca que ele dispara
-vale para a **próxima** mensagem. Aceitável, porque a troca pega em sessão viva.
+⚠️ **Limit of `StopFailure`:** *"output and exit code are ignored"*. It neither blocks nor decides — it
+only causes a side effect. The request **has already failed** when the hook runs, so the swap it triggers
+applies to the **next** message. Acceptable, because the swap takes effect in a live session.
 
-## 8. Modos de falha
+## 8. Failure modes
 
-| Falha | O que acontece | O que o desenho garante |
+| Failure | What happens | What the design guarantees |
 |---|---|---|
-| Coordenador cai e volta rápido | clientes seguem com o crachá em mãos | nada a fazer: a janela útil é de **8 h** e a maioria das quedas cabe nela |
-| Coordenador cai e **não volta** | failover manual (§4.3) dentro das 8 h | backup cifrado e restauração ensaiada ([I-19](05-invariantes.md)). ⚠️ **É trabalho humano** — o preço assumido ao escolher o coordenador fixo |
-| Coordenador antigo volta como zumbi, depois do failover | tenta publicar estado com época velha | **rejeitado pelo fencing** nos clientes, e barrado pela guarda de arranque antes de renovar (§4.2) |
-| Zumbi isolado da malha, com o serviço habilitado | não vê ninguém, se acha coordenador | ⚠️ **sem defesa técnica** — cobre-se pelo passo 1 do failover: desabilitar, ou tirar da ACL |
-| Dois coordenadores simultâneos | — | **não ocorre por desenho**: só uma máquina roda em modo coordenador |
-| Malha cai para um cliente | ele fica sem crachá novo | escotilha `setup-token`, se autorizada |
-| Crachá vence antes da reemissão | a requisição sai e leva **401**; o usuário perde um turno | credencial **intacta** — o campo ausente garante que nada seja apagado (I-2). Limiar de reemissão no I-18 |
-| Duas renovações concorrentes | — | CAS sob a trava: a segunda vê o token novo e pula. Com cofre único o CAS é **suficiente**, não só necessário (§4.4) |
-| Pool vazio | healthcheck responde **200 com estado degradado** | ⚠️ **nunca 5xx** — 503 com 0 contas gera laço de reinício no supervisor |
-| Conta com `invalid_grant` | quarentena explícita, fora da rotação | falha visível, não silenciosa |
-| Ban detectado | auto-pause da conta | matchers do `StopFailure`, com a ressalva de que **403 é indeterminado, só 401 é conclusivo** |
+| Coordinator goes down and comes back quickly | clients carry on with the badge in hand | nothing to do: the useful window is **8 h** and most outages fit in it |
+| Coordinator goes down and **does not come back** | manual failover (§4.3) within the 8 h | encrypted backup and rehearsed restoration ([I-19](05-invariants.md)). ⚠️ **It is human work** — the price accepted when choosing the fixed coordinator |
+| Old coordinator comes back as a zombie, after the failover | tries to publish state with an old epoch | **rejected by fencing** on the clients, and stopped by the startup guard before renewing (§4.2) |
+| Zombie cut off from the mesh, with the service enabled | sees nobody, thinks it is the coordinator | ⚠️ **no technical defence** — covered by step 1 of the failover: disable it, or remove it from the ACL |
+| Two simultaneous coordinators | — | **does not happen by design**: only one machine runs in coordinator mode |
+| Mesh goes down for a client | it is left without a new badge | `setup-token` escape hatch, if authorised |
+| Badge expires before reissue | the request goes out and gets a **401**; the user loses a turn | credential **intact** — the absent field guarantees nothing is erased (I-2). Reissue threshold in I-18 |
+| Two concurrent renewals | — | CAS under the lock: the second sees the new token and skips. With a single vault the CAS is **sufficient**, not just necessary (§4.4) |
+| Empty pool | healthcheck answers **200 with a degraded state** | ⚠️ **never 5xx** — a 503 with 0 accounts causes a restart loop in the supervisor |
+| Account with `invalid_grant` | explicit quarantine, out of rotation | visible failure, not silent |
+| Ban detected | auto-pause of the account | `StopFailure` matchers, with the caveat that **403 is indeterminate, only 401 is conclusive** |

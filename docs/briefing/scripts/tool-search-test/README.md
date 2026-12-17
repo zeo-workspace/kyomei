@@ -1,28 +1,28 @@
-# tool-search-test — a busca de ferramentas MCP sobrevive a um proxy?
+# tool-search-test — does MCP tool search survive a proxy?
 
-Reproduz o [Teste 10](../../05-testes-empiricos.md) sem tocar em nenhuma credencial real.
+Reproduces [Test 10](../../05-empirical-tests.md) without touching any real credential.
 
-**Resultado obtido em 2026-08-04**, Claude Code 2.1.222, com 60 ferramentas MCP sintéticas:
+**Result obtained on 2026-08-04**, Claude Code 2.1.222, with 60 synthetic MCP tools:
 
-| | padrão | `ENABLE_TOOL_SEARCH=true` |
+| | default | `ENABLE_TOOL_SEARCH=true` |
 |---|---|---|
-| ferramentas no corpo | 81 | **10** |
-| sintéticas enviadas | 60 | **0** |
-| tamanho do corpo | 116.970 B | **73.048 B** |
+| tools in the body | 81 | **10** |
+| synthetic ones sent | 60 | **0** |
+| body size | 116,970 B | **73,048 B** |
 
-## Por que é seguro
+## Why it is safe
 
-- A credencial usada é **falsa**, num `CLAUDE_CONFIG_DIR` isolado — o token real nunca é enviado.
-- `capture_proxy.py` **nunca grava headers**. Registra a *presença* do header de autorização, jamais o
-  valor.
-- Nada é encaminhado para a Anthropic: o captor responde 400 e encerra.
+- The credential used is **fake**, in an isolated `CLAUDE_CONFIG_DIR` — the real token is never sent.
+- `capture_proxy.py` **never stores headers**. It records the *presence* of the authorization header,
+  never the value.
+- Nothing is forwarded to Anthropic: the capturer replies 400 and closes.
 
-## Como rodar
+## How to run
 
 ```bash
 D=$(mktemp -d)
 
-# 1. credencial falsa + identidade falsa
+# 1. fake credential + fake identity
 FUT=$(( ($(date +%s) + 86400*30) * 1000 ))
 cat > "$D/.credentials.json" <<EOF
 {"claudeAiOauth":{"accessToken":"sk-ant-oat01-FAKE","refreshToken":"sk-ant-ort01-FAKE",
@@ -34,13 +34,13 @@ cat > "$D/.claude.json" <<'EOF'
 "organizationName":"Test"},"hasCompletedOnboarding":true}
 EOF
 
-# 2. servidor MCP sintético
+# 2. synthetic MCP server
 echo "{\"mcpServers\":{\"faketools\":{\"command\":\"python3\",\"args\":[\"$PWD/fake_mcp.py\"]}}}" > "$D/mcp.json"
 
-# 3. captor
+# 3. capturer
 python3 capture_proxy.py 8765 "$D/capture.ndjson" &
 
-# 4. os dois cenários
+# 4. the two scenarios
 for TS in "" "true"; do
   : > "$D/capture.ndjson"
   env CLAUDE_CONFIG_DIR="$D" ANTHROPIC_BASE_URL=http://127.0.0.1:8765 \
@@ -50,16 +50,16 @@ for TS in "" "true"; do
   jq -c '{n_tools, n_deferred}' "$D/capture.ndjson" | head -1
 done
 
-# 5. limpeza
+# 5. cleanup
 pkill -f 'python3 .*capture_proxy' ; shred -u "$D/.credentials.json" ; rm -rf "$D"
 ```
 
-> Cuidado com `pkill -f capture_proxy.py`: o padrão casa com a própria linha de comando do shell que o
-> executa e mata o processo pai. Use `'python3 .*capture_proxy'`, como acima.
+> Beware of `pkill -f capture_proxy.py`: the pattern matches the command line of the very shell that
+> runs it and kills the parent process. Use `'python3 .*capture_proxy'`, as above.
 
-## Onde isto reaparece
+## Where this comes up again
 
-Na **fase 3** do [cronograma](../../07-catalogo-de-recursos-e-cronograma.md), para responder a
-pergunta ainda em aberto: o Claude Code funciona com um `.credentials.json` que contém **apenas access
-token**, sem refresh token? O mesmo aparato responde — basta omitir o campo `refreshToken` da credencial
-falsa e observar o comportamento perto da expiração.
+In **phase 3** of the [schedule](../../07-feature-catalogue-and-schedule.md), to answer the
+still-open question: does Claude Code work with a `.credentials.json` that contains **only an access
+token**, with no refresh token? The same apparatus answers it — just omit the `refreshToken` field from
+the fake credential and watch the behaviour near expiry.

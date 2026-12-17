@@ -1,82 +1,82 @@
 # 6 · Interfaces
 
-> A CLI é a superfície de referência. TUI, web e GUI são clientes do mesmo contrato JSON.
-> **Se um recurso só existe na TUI, ele está no lugar errado.**
+> The CLI is the reference surface. TUI, web and GUI are clients of the same JSON contract.
+> **If a feature exists only in the TUI, it is in the wrong place.**
 
-## 1. Contrato da CLI
+## 1. CLI contract
 
-### 1.1 As três regras
+### 1.1 The three rules
 
-1. **`stdout` é dado. `stderr` é diagnóstico.** Sempre, em todo comando. É o que permite
-   `kyomei list --json | jq` sem filtrar ruído.
-2. **`--json` é global**, e a saída carrega `schemaVersion`. Consumidor que não checa a versão vai
-   quebrar; consumidor que checa, degrada com elegância.
-3. **O código de saída é resultado, não só erro.**
+1. **`stdout` is data. `stderr` is diagnostics.** Always, in every command. That is what allows
+   `kyomei list --json | jq` without filtering out noise.
+2. **`--json` is global**, and the output carries `schemaVersion`. A consumer that does not check the
+   version will break; a consumer that checks it degrades gracefully.
+3. **The exit code is a result, not just an error.**
 
-| Código | Significado |
+| Code | Meaning |
 |---|---|
-| `0` | agiu com sucesso |
-| `1` | erro |
-| `2` | **nada a fazer** — não é falha |
-| `3` | bloqueado (lock, quarentena, época perdida) |
+| `0` | acted successfully |
+| `1` | error |
+| `2` | **nothing to do** — not a failure |
+| `3` | blocked (lock, quarantine, lost epoch) |
 
-> O `2` existe por uma razão operacional concreta: numa unit systemd, sem
-> `SuccessExitStatus=0 2`, o caso **mais comum** — "nada a fazer" — seria marcado como falha, e o
-> operador aprenderia a ignorar o vermelho.
+> The `2` exists for a concrete operational reason: in a systemd unit, without
+> `SuccessExitStatus=0 2`, the **most common** case — "nothing to do" — would be marked as a failure,
+> and the operator would learn to ignore the red.
 >
-> **E o `3` fica de fora de propósito.** "Bloqueado" não é rotina: lock preso, conta em quarentena ou
-> época perdida são exatamente as situações em que alguém precisa olhar. Absolvê-lo no
-> `SuccessExitStatus` faria uma quarentena permanente ficar verde para sempre — o mesmo erro que o `2`
-> evita, na direção oposta.
+> **And the `3` is left out on purpose.** "Blocked" is not routine: a stuck lock, an account in
+> quarantine or a lost epoch are exactly the situations in which someone needs to look. Absolving it in
+> `SuccessExitStatus` would make a permanent quarantine stay green forever — the same mistake the `2`
+> avoids, in the opposite direction.
 
-### 1.2 Comandos
+### 1.2 Commands
 
-A coluna da direita é a [fase](07-roteiro.md) em que o comando passa a existir. **Comando sem fase é
-comando órfão** — ou entra num roteiro, ou sai daqui.
+The right-hand column is the [phase](07-roadmap.md) in which the command comes into existence. **A
+command with no phase is an orphan command** — either it enters a roadmap, or it leaves this list.
 
 ```
-                                                                      fase
-kyomei list                     contas, quota, saúde                   0  (quota em 2)
-kyomei which                    qual conta está ativa agora            0
-kyomei switch <n|alias|email>   troca manual                           0
-kyomei alias <n> <nome>         apelido                                0
-kyomei import                   importa a credencial existente,        0
-                                sem navegador
-kyomei renew [<n>|--idle]       renova; --idle cobre as ociosas        1
-kyomei suggest                  sugere a troca, NÃO executa            2
-kyomei disable|enable <n>       segura a conta fora da rotação         2
-kyomei watch                    stream NDJSON de eventos               2
-kyomei doctor                   diagnóstico e reparo                   2  (completo em 6, R-73)
-kyomei export [<n>...] --out F   arquivo cifrado por senha (argon2id);  3  (manual, adiantado
-                                completo = move (a origem para de          em 2026-12-02; o
-                                renovar); --access-only = copia crachás    automático é 3.3)
-kyomei restore <arquivo>        mescla um export no cofre;             3
-                                exit 2 = nada mais novo
-kyomei reactivate <n>           conta exportada volta a renovar aqui   3
-kyomeid serve                   daemon: coordenador + web local        3  (web em 5; feito
-                                                                          2026-12-02 sem web)
-kyomei join <url> --name <n>    pede entrada; mostra o código          3  (feito 2026-12-02)
-kyomei pull [--watch]           busca e grava o crachá do membro       3  (feito 2026-12-02)
-kyomei team pending|list|approve|assign|revoke                         3  (feito 2026-12-02)
-kyomei run <n> -- <cmd>         roda um comando como outra conta,      5  (usa a entrega por
-                                só naquele terminal                       ANTHROPIC_AUTH_TOKEN)
+                                                                      phase
+kyomei list                     accounts, quota, health                0  (quota in 2)
+kyomei which                    which account is active now            0
+kyomei switch <n|alias|email>   manual swap                            0
+kyomei alias <n> <name>         nickname                               0
+kyomei import                   imports the existing credential,       0
+                                no browser
+kyomei renew [<n>|--idle]       renews; --idle covers idle ones        1
+kyomei suggest                  suggests the swap, does NOT run it     2
+kyomei disable|enable <n>       holds the account out of rotation      2
+kyomei watch                    NDJSON event stream                    2
+kyomei doctor                   diagnosis and repair                   2  (complete in 6, R-73)
+kyomei export [<n>...] --out F   passphrase-encrypted file (argon2id);  3  (manual, brought
+                                full = move (the source stops              forward on 2026-12-02;
+                                renewing); --access-only = copies badges   the automatic one is 3.3)
+kyomei restore <file>           merges an export into the vault;       3
+                                exit 2 = nothing newer
+kyomei reactivate <n>           exported account renews here again     3
+kyomeid serve                   daemon: coordinator + local web        3  (web in 5; done
+                                                                          2026-12-02 without web)
+kyomei join <url> --name <n>    requests entry; shows the code         3  (done 2026-12-02)
+kyomei pull [--watch]           fetches and writes the member's badge  3  (done 2026-12-02)
+kyomei team pending|list|approve|assign|revoke                         3  (done 2026-12-02)
+kyomei run <n> -- <cmd>         runs a command as another account,     5  (uses delivery via
+                                only in that terminal                     ANTHROPIC_AUTH_TOKEN)
 ```
 
-`suggest` merece nota: **sugerir em vez de executar** foi identificado como um dos dois buracos de todo
-o levantamento, e é o que mantém o humano na decisão de troca — a defesa que o
-[Produto §5](01-produto.md) lista como real.
+`suggest` deserves a note: **suggesting instead of executing** was identified as one of the two gaps
+of the whole survey, and it is what keeps the human in the swap decision — the defence that
+[Product §5](01-product.md) lists as real.
 
-### 1.3 Forma da saída
+### 1.3 Output shape
 
 ```jsonc
 {
   "schemaVersion": 1,
-  "activeAccountNumber": 1,           // fonte única — não há "active" por conta
+  "activeAccountNumber": 1,           // single source — there is no per-account "active"
   "accounts": [{
     "number": 1, "alias": "proton", "email": "…",
     "authStatus": "valid",            // valid | expiring | expired | invalid_grant
     "poolStatus": "eligible",         // eligible | disabled | quarantined | exported
-    "accessOnly": false,              // restaurada de um export --access-only: não renova
+    "accessOnly": false,              // restored from an export --access-only: does not renew
     "usageStatus": "ok",              // ok | throttled
     "usage": {
       "fiveHour":  { "pct": 23.0, "resetsAt": "…" },
@@ -85,66 +85,68 @@ o levantamento, e é o que mantém o humano na decisão de troca — a defesa qu
                      "projectedExhaustionAt": "…", "willLastToReset": true },
       "scoped":    [{ "name": "Fable", "pct": 0.0 }]
     },
-    "usageFetchedAt": "…", "usageAgeSeconds": 288.1,   // frescor explícito
+    "usageFetchedAt": "…", "usageAgeSeconds": 288.1,   // explicit freshness
     "nextRefreshAt": "…"
   }]
 }
 ```
 
-Três escolhas que valem explicar:
+Three choices worth explaining:
 
-- **Três eixos, não um.** Estavam misturados: `quarantined` vivia em `usageStatus`, mas quarentena é
-  consequência de `invalid_grant` — condição de **autenticação**, não de uso. Separados, cada campo
-  responde uma pergunta e nunca contradiz o outro:
+- **Three axes, not one.** They used to be mixed: `quarantined` lived in `usageStatus`, but quarantine
+  is a consequence of `invalid_grant` — an **authentication** condition, not a usage one. Separated,
+  each field answers one question and never contradicts the other:
 
-  | Campo | Pergunta | Quem decide |
+  | Field | Question | Who decides |
   |---|---|---|
-  | `authStatus` | a credencial está viva? | o servidor da Anthropic |
-  | `poolStatus` | esta conta entra na rotação? | nós — `disabled` é escolha humana, `quarantined` é reação a `invalid_grant` |
-  | `usageStatus` | há quota disponível? | a leitura de `/api/oauth/usage` |
+  | `authStatus` | is the credential alive? | Anthropic's server |
+  | `poolStatus` | does this account enter the rotation? | us — `disabled` is a human choice, `quarantined` is a reaction to `invalid_grant` |
+  | `usageStatus` | is there quota available? | the reading of `/api/oauth/usage` |
 
-- **`activeAccountNumber` é fonte única.** O `active: true` por conta era o mesmo fato escrito duas
-  vezes, e duas fontes de verdade divergem no primeiro bug. Quem renderiza tabela compara
+- **`activeAccountNumber` is the single source.** The per-account `active: true` was the same fact
+  written twice, and two sources of truth diverge at the first bug. Whoever renders a table compares
   `number == activeAccountNumber`.
 
-- **`usageAgeSeconds` é obrigatório.** Quota é lida com orçamento (I-15), logo é sempre um pouco velha.
-  Esconder isso faz a UI mentir com confiança.
-- **A projeção semanal** (`expectedPct`, `aheadOfPace`, `projectedExhaustionAt`) é o que transforma um
-  percentual em decisão. "75 %" não diz nada; "75 %, adiantado, esgota antes do reset" diz.
+- **`usageAgeSeconds` is mandatory.** Quota is read on a budget (I-15), so it is always a little old.
+  Hiding that makes the UI lie with confidence.
+- **The weekly projection** (`expectedPct`, `aheadOfPace`, `projectedExhaustionAt`) is what turns a
+  percentage into a decision. "75 %" says nothing; "75 %, ahead of pace, runs out before the reset"
+  does.
 
-### 1.4 Eventos — NDJSON, um por linha
+### 1.4 Events — NDJSON, one per line
 
 ```jsonc
 {"event":"switch","ts":"…","trigger":"proactive","from":{…},"to":{…},"dryRun":false}
 {"event":"renew","ts":"…","account":1,"outcome":"rotated"}
-{"event":"renew-skipped-cas","ts":"…","account":1}     // o CAS do I-11 funcionou
+{"event":"renew-skipped-cas","ts":"…","account":1}     // the CAS of I-11 worked
 {"event":"renew-skipped-cooldown","ts":"…","account":1}
-{"event":"coordinator-start","ts":"…","epoch":8}       // arrancou e incrementou
-{"event":"stale-epoch-rejected","ts":"…","seen":7,"current":8}   // cliente recusou um zumbi
-{"event":"startup-guard-blocked","ts":"…","mine":7,"seen":8}     // o zumbi se recusou a assumir
+{"event":"coordinator-start","ts":"…","epoch":8}       // started and incremented
+{"event":"stale-epoch-rejected","ts":"…","seen":7,"current":8}   // a client refused a zombie
+{"event":"startup-guard-blocked","ts":"…","mine":7,"seen":8}     // the zombie refused to take over
 {"event":"vault-restore-drill","ts":"…","durationS":412,"ok":true}
 {"event":"poll-throttled","ts":"…","retryAfterS":60}
 ```
 
-**Nunca um segredo neste stream.** Nem redigido — simplesmente não vai.
+**Never a secret in this stream.** Not even redacted — it simply does not go there.
 
-## 2. Servidor MCP
+## 2. MCP server
 
-O recurso mais valioso de todo o levantamento, e o único projeto que o tem é o clauth.
+The most valuable feature of the whole survey, and the only project that has it is clauth.
 
-| Ferramenta | O que faz |
+| Tool | What it does |
 |---|---|
-| `list` | contas e quota, para o modelo raciocinar sobre elas |
-| `which` | conta ativa |
-| `switch` | troca de dentro da sessão |
-| **`delegate`** | **manda um prompt para outra conta sem trocar nada** |
-| `delegate_result` | busca o resultado de uma delegação em background |
+| `list` | accounts and quota, for the model to reason about them |
+| `which` | active account |
+| `switch` | swap from inside the session |
+| **`delegate`** | **sends a prompt to another account without swapping anything** |
+| `delegate_result` | fetches the result of a background delegation |
 
-`delegate` é o que permite gastar a quota de uma conta ociosa sem interromper a sessão em curso.
+`delegate` is what allows spending the quota of an idle account without interrupting the session in
+progress.
 
-## 3. Hooks do Claude Code
+## 3. Claude Code hooks
 
-O que **consumimos** da plataforma ([Arquitetura §7](02-arquitetura.md)).
+What we **consume** from the platform ([Architecture §7](02-architecture.md)).
 
 ```jsonc
 {
@@ -161,50 +163,53 @@ O que **consumimos** da plataforma ([Arquitetura §7](02-arquitetura.md)).
 }
 ```
 
-Três limites documentados, que moldam o desenho do `kyomei-hook`:
+Three documented limits, which shape the design of `kyomei-hook`:
 
-| Limite | Consequência |
+| Limit | Consequence |
 |---|---|
-| *"Output and exit code are ignored"* em `StopFailure` e `SessionEnd` | o hook **não decide nada** — só provoca efeito colateral |
-| A requisição **já falhou** quando `StopFailure` roda | a troca vale para a **próxima** mensagem. Aceitável: a troca pega em sessão viva |
-| `SessionEnd` tem **1,5 s compartilhados** entre todos os seus hooks | o binário precisa ser minúsculo e devolver rápido. Trabalho pesado vai para o daemon, por socket |
+| *"Output and exit code are ignored"* in `StopFailure` and `SessionEnd` | the hook **decides nothing** — it only causes a side effect |
+| The request **has already failed** when `StopFailure` runs | the swap applies to the **next** message. Acceptable: the swap takes effect in a live session |
+| `SessionEnd` has **1.5 s shared** among all its hooks | the binary must be tiny and return fast. Heavy work goes to the daemon, over a socket |
 
-⚠️ **`SessionStart` dispara antes ou depois de o Claude Code ler a credencial? Não documentado, não
-medido.** Decide se a semeadura pega já na primeira sessão ou só na seguinte. Teste de ~15 min, ainda
-pendente.
+⚠️ **Does `SessionStart` fire before or after Claude Code reads the credential? Not documented, not
+measured.** It decides whether the seeding takes effect in the very first session or only in the next
+one. A ~15 min test, still pending.
 
-**A chave `hooks` é do usuário.** Mesclar com a mesma disciplina do `mcpOAuth` (I-1) — nunca
-sobrescrever o bloco inteiro.
+**The `hooks` key belongs to the user.** Merge with the same discipline as `mcpOAuth` (I-1) — never
+overwrite the whole block.
 
-## 4. Plugin do Claude Code
+## 4. Claude Code plugin
 
-Um plugin empacota **hooks + servidor MCP + slash commands + skills** num artefato só, instalável por
-marketplace. Para 3–10 máquinas, isso troca *"edite seu `settings.json`"* por *"instale o plugin"*.
+A plugin packages **hooks + MCP server + slash commands + skills** into a single artefact, installable
+from a marketplace. For 3–10 machines, that replaces *"edit your `settings.json`"* with *"install the
+plugin"*.
 
-É o formato de entrega preferencial das superfícies do §2 e §3 — e o que torna a configuração
-uniforme entre máquinas sem editar arquivo em cada uma.
+It is the preferred delivery format for the surfaces of §2 and §3 — and what makes the configuration
+uniform across machines without editing a file on each one.
 
-## 5. Ordem das superfícies
+## 5. Order of the surfaces
 
-Decidida, e nesta ordem exata:
+Decided, and in this exact order:
 
 ```
-CLI  →  TUI  →  Web local (servida pelo daemon)  →  Wails
+CLI  →  TUI  →  Local web (served by the daemon)  →  Wails
 ```
 
-| Superfície | Nota |
+| Surface | Note |
 |---|---|
-| **CLI** | a referência. Tudo que existe, existe aqui primeiro |
-| **TUI** | `bubbletea`. Dashboard interativo para quem vive no terminal |
-| **Web local** | servida pelo daemon em `localhost`. **Não tem toolchain de desktop e funciona igual nos três sistemas** |
-| **Wails** | por último. Escolhido em vez de Tauri porque Tauri implicaria backend em Rust |
+| **CLI** | the reference. Everything that exists, exists here first |
+| **TUI** | `bubbletea`. Interactive dashboard for those who live in the terminal |
+| **Local web** | served by the daemon on `localhost`. **It has no desktop toolchain and works the same on all three systems** |
+| **Wails** | last. Chosen over Tauri because Tauri would imply a Rust backend |
 
-## 6. Vínculo com o diretório
+## 6. Binding to the directory
 
-- `.claude-profile` **commitável** no repositório: a conta segue a pasta, e o time herda a escolha.
-- Vínculo diretório → conta na configuração local, para o que não é do time.
-- Troca automática no `cd`, via hook de shell — **opcional, e só na CLI**.
+- `.claude-profile` **committable** in the repository: the account follows the folder, and the team
+  inherits the choice.
+- Directory → account binding in the local configuration, for what does not belong to the team.
+- Automatic swap on `cd`, via a shell hook — **optional, and only in the CLI**.
 
-> ⚠️ Isolamento por ambiente (`CLAUDE_CONFIG_DIR`, `$HOME` raso) **serve só à CLI**. A extensão do
-> VSCode ignora `CLAUDE_CONFIG_DIR` (issue #30538) e enxerga o `$HOME` do processo do editor, que não
-> varia por sessão. Documentar assim, para não gerar expectativa de funcionar no editor.
+> ⚠️ Isolation by environment (`CLAUDE_CONFIG_DIR`, a shallow `$HOME`) **serves only the CLI**. The
+> VSCode extension ignores `CLAUDE_CONFIG_DIR` (issue #30538) and sees the `$HOME` of the editor's
+> process, which does not vary per session. Document it that way, so as not to create the expectation
+> that it works in the editor.

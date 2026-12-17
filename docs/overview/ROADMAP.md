@@ -8,23 +8,23 @@ before the next thing starts. It does **not** restate *why* — that lives in th
 
 | Document | Answers |
 |---|---|
-| [`07-roteiro.md`](07-roteiro.md) | **What** each phase delivers and **why** it is ordered that way |
+| [`07-roadmap.md`](07-roadmap.md) | **What** each phase delivers and **why** it is ordered that way |
 | **This file** | **In what order**, with **dependencies**, **risks** and the **gate that closes each stage** |
-| [`05-invariantes.md`](05-invariantes.md) | The rules under which none of this destroys someone's credential |
+| [`05-invariants.md`](05-invariants.md) | The rules under which none of this destroys someone's credential |
 
-> **This is the one document in `docs/overview/` written in English**, by explicit decision. The other
-> eight are deliberately in Portuguese, for continuity with the 15 briefing reports. This one is read
-> while implementing, next to code and commit messages that are English by convention
-> ([`04-estrutura.md §4`](04-estrutura.md)) — so it matches what it sits beside.
+> **This was the one document in `docs/overview/` written in English from the start.** The other
+> eight and the 15 briefing reports were written in Portuguese and translated to English on
+> 2026-12-17. This one is read while implementing, next to code and commit messages
+> ([`04-structure.md §4`](04-structure.md)).
 
 **There is no time axis.** No weeks, no dates, no velocity. Sequencing here is expressed as
 *dependencies* and *gates*: task B blocks on task A, and a stage does not open until the previous
-stage's success criteria produce pasted execution output. The `~11 weeks` in the roteiro is retained
+stage's success criteria produce pasted execution output. The `~11 weeks` in the phase plan ([`07-roadmap.md`](07-roadmap.md)) is retained
 there as a sizing signal and is deliberately absent here.
 
-**Stage numbering matches the roteiro's phases 0–6**, so the invariant-to-phase contract keeps
-holding. Stage **B** (bootstrap) is new: it is real work the roteiro does not cover, because the
-roteiro starts at the first line of production code and there is no repository yet.
+**Stage numbering matches the phase plan's phases 0–6**, so the invariant-to-phase contract keeps
+holding. Stage **B** (bootstrap) is new: it is real work the phase plan does not cover, because the
+phase plan starts at the first line of production code and there is no repository yet.
 
 ---
 
@@ -45,7 +45,7 @@ below. The [Epic Story Index](#epic-story-index) and the stage sections carry th
 | **Dropped: kyōmei's own surfaces** | 5.1, 5.2, 5.3, 5.4, 5.10 | Zeo is the interface (Claude Accounts page, `0219`); MCP, skills and plugins reach a Zeo session only through Zeo. What stays is the CLI's JSON contract, `kyomeid`'s HTTP API (5.5), 5.8 for CI and 5.9 `run` outside Zeo |
 | **Dropped: per-model cost limit** | 4.4 | A subscription has no per-token cost; 4.3's per-person usage report covers the team question |
 | **Narrowed: directory binding** | 5.6, 5.7 | Zeo's `claude_home` already binds an account to a project. Outside Zeo, 5.9 `run` covers the need |
-| **Retired: measured by practice or replaced** | S4, S5 | S4: story 003 ran the switch live. S5: replaced by the coordinator proposal's P0 probes ([02 §5](02-arquitetura.md#5-a-malha)) |
+| **Retired: measured by practice or replaced** | S4, S5 | S4: story 003 ran the switch live. S5: replaced by the coordinator proposal's P0 probes ([02 §5](02-architecture.md#5-the-mesh)) |
 | **Adopt, not build** | 2.8 | The `redeliver` timer and `kyomeid.service` exist; the story adopts them and closes the gate |
 | **Deferred indefinitely** | 6.1 | Triage of the 40 unallocated features — most are other providers and CLIs |
 | **Changed (recorded 2026-12-12): automatic swap adopted in 0.5.0** | 2.5 | `policy` + `tick` move a folder whose account reached a threshold, in place, with hysteresis (≥ 10 points better, ≥ 5 min apart) and a pool per folder. The "never execute" rule predated two measurements: a swap in place reaches the next request with no restart (`inplace-swap-probe/`, `midturn-swap-probe/`), and kyōmei became the one quota reader per account. What stays from the old rule: renewal never decides an account, a swap typed by hand is a human decision, and the ban axis is people per account (4.2), not swapping itself. Written down only on 2026-12-12, when the [competitor survey](../research/competitors-2026-12-12.md) found §2.5 still forbidding what shipped |
@@ -59,7 +59,7 @@ below. The [Epic Story Index](#epic-story-index) and the stage sections carry th
   - When Doc/Context7? = "✅ Yes", Perplexity? becomes "⚠️ Conditional" (only if docs are insufficient)
   - When Doc/Context7? = "❌ No", Perplexity? can be "✅ Yes" or "❌ No" independently
 - **Tests?**: Unit, Integration, Distributed, E2E, Property, or ❌ None
-- **Invariant**: the rule from [`05-invariantes.md`](05-invariantes.md) this task proves.
+- **Invariant**: the rule from [`05-invariants.md`](05-invariants.md) this task proves.
   A task carrying an invariant is **not done** until that invariant's test passes.
 - **Risks/Blockers**: what can delay or complicate the task
 - **Dependencies**: tasks that must be complete first
@@ -110,7 +110,7 @@ sizing signal.
 | B.1.1 | `git init` under the `kyomei` name | Simple | ❌ No | ❌ No | ❌ None | — | A non-ASCII name leaks into URLs | None |
 | B.1.2 | Create `.gitignore` with `.epic` | Trivial | ❌ No | ❌ No | ❌ None | — | No `.gitignore` exists — create it, then verify | B.1.1 |
 | B.1.3 | `go mod init` with ASCII module path | Simple | ✅ Yes | ❌ No | ❌ None | — | Macron in path breaks Go tooling | B.1.1 |
-| B.2 | Package skeleton | Simple | ❌ No | ❌ No | Unit | — | Layout drift from `04-estrutura` | B.1 |
+| B.2 | Package skeleton | Simple | ❌ No | ❌ No | Unit | — | Layout drift from `04-structure` | B.1 |
 | B.2.1 | Create `cmd/` trees | Simple | ❌ No | ❌ No | ❌ None | — | Three binaries, not one | B.1.3 |
 | B.2.2 | Create `internal/` packages | Simple | ❌ No | ❌ No | ❌ None | — | Package per responsibility | B.1.3 |
 | B.2.3 | Boundary enforcement test | Medium | ❌ No | ❌ No | Unit | — | Import-graph assertion in Go | B.2.1, B.2.2 |
@@ -285,9 +285,8 @@ These apply to every task above and are not repeated per stage.
    the code.
 5. **Nothing in `internal/` writes to stdout.** stdout is CLI data; diagnostics go to stderr.
 6. **Everything written in the repository is English** — code, comments, identifiers, error messages,
-   commits, README. `docs/overview/` and `docs/briefing/` are the deliberate exception, kept in
-   Portuguese for continuity with the 15 reports; this file is the exception's exception, as stated at
-   the top.
+   commits, README, and the documents under `docs/overview/` and `docs/briefing/`, which were in
+   Portuguese until their translation on 2026-12-17.
 
 ---
 
@@ -327,7 +326,7 @@ This stage produces a repository that can be trusted to fail loudly.
 2.2 **Create the `internal/` packages**
 - **TODO**: `credential`, `vault`, `refresh`, `quota`, `strategy`, `coordinator`, `mesh`, `sensor`,
   `platform`, `observability` — empty, with a doc comment stating each one's single responsibility
-- **WHY**: The layout is already decided in [`04-estrutura.md`](04-estrutura.md); creating
+- **WHY**: The layout is already decided in [`04-structure.md`](04-structure.md); creating
   it upfront stops it from drifting under implementation pressure
 - **DO NOT**: Create a consensus package. There is none in the layout, and that is on purpose
 
@@ -416,7 +415,7 @@ costs a credential, so its first artifact is a test, not code.
 
 - **TODO**: Verify on real Windows 11 that Claude Code uses the **same three lock files, in the same
   order, with the same semantics** as observed on Linux
-- **WHY**: [`03-tecnologia.md §6`](03-tecnologia.md) marks this `⚠️ não medido`, and
+- **WHY**: [`03-technology.md §6`](03-technology.md) marks this `⚠️ não medido`, and
   Windows locking is **mandatory**, not advisory. The cost of guessing wrong is a deadlock or a
   corrupted credential with a live session
 - **DO NOT**: Ship any Windows target before this number exists. Delete the `⚠️` from the source
@@ -580,7 +579,7 @@ Plus:
 - A write to a symlinked or junctioned target is **refused**
 - `.claude.json` project history is byte-identical after a switch, except `oauthAccount`
 - `gitleaks --no-git` clean over the repository and over any `export` artifact
-- S1 answered, and the `⚠️` removed from `03-tecnologia.md §6`
+- S1 answered, and the `⚠️` removed from `03-technology.md §6`
 
 ---
 
@@ -601,7 +600,7 @@ irreversible operation.
 
 - **TODO**: Decide and write down: how a version bump is detected, how the old file is backed up
   before conversion, and what happens on a downgrade
-- **WHY**: [`01-produto.md §7.1`](01-produto.md) lists this as open. The format changes
+- **WHY**: [`01-product.md §7.1`](01-product.md) lists this as open. The format changes
   between stages, and without a policy an upgrade becomes a credential loss
 - **DO NOT**: Treat this as documentation. It ships with a test that migrates a real old-format vault
 
@@ -1371,12 +1370,12 @@ Stage B.
 
 | # | Open question | Source | Blocks |
 |---|---|---|---|
-| S1 | The three locks on Windows — same files, same order, same semantics? | `03-tecnologia.md §6` | 0.2.3, 0.4.1 |
+| S1 | The three locks on Windows — same files, same order, same semantics? | `03-technology.md §6` | 0.2.3, 0.4.1 |
 | S2 | Does `SessionStart` fire before or after the credential read? | `06-interfaces.md §3` | 1.6.2 |
-| S3 | Vault format migration policy | `01-produto.md §7.1` | any vault schema change |
-| S4 | Switch latency budget | `01-produto.md §7.1` | the Stage 2 gate |
-| S5 | Tailscale mesh — NAT traversal and latency | `02-arquitetura.md §5` | 3.1, therefore all of Stage 3 |
-| S6 | Backup frequency and retention | `01-produto.md §7.1` | 3.3.1 |
+| S3 | Vault format migration policy | `01-product.md §7.1` | any vault schema change |
+| S4 | Switch latency budget | `01-product.md §7.1` | the Stage 2 gate |
+| S5 | Tailscale mesh — NAT traversal and latency | `02-architecture.md §5` | 3.1, therefore all of Stage 3 |
+| S6 | Backup frequency and retention | `01-product.md §7.1` | 3.3.1 |
 
 **A spike is closed when the `⚠️` is deleted from its source document**, not when a number is written
 down here.

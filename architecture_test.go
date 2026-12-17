@@ -21,7 +21,7 @@ import (
 )
 
 // skeletonPackageNames is the internal/ layout fixed by section 1 of
-// docs/overview/04-estrutura.md (R2.1). The order follows the document, so a
+// docs/overview/04-structure.md (R2.1). The order follows the document, so a
 // diff against it stays readable.
 var skeletonPackageNames = []string{
 	"credential",
@@ -39,7 +39,7 @@ var skeletonPackageNames = []string{
 // discardedPackageName is the package the layout deliberately does NOT have
 // (R2.3). The coordinator shrank when the lease election was discarded, so
 // there is nothing left to reach consensus about; its absence is a decision,
-// not an omission (04-estrutura.md section 1, note on vault and coordinator).
+// not an omission (04-structure.md section 1, note on vault and coordinator).
 const discardedPackageName = "consensus"
 
 // skeletonPkg is the slice of `go list -json` output this check needs. go list
@@ -1082,7 +1082,7 @@ const (
 
 // applicationFacadePath is the single package under internal/ that a package
 // under surface/ is allowed to import (BR-3): the application facade of section
-// 2 of docs/overview/04-estrutura.md, which exists so that four surfaces do not
+// 2 of docs/overview/04-structure.md, which exists so that four surfaces do not
 // each reimplement the same decision.
 //
 // PLACEHOLDER. No direction document names the facade's import path yet and
@@ -1107,7 +1107,7 @@ var networkImportTrees = []string{"golang.org/x/net"}
 
 // runtimeImport is the import BR-4 refuses under internal/ outside the exempt
 // subtrees. Deliberately stricter than the rule as written in section 2 of
-// 04-estrutura.md, which is about runtime.GOOS: go list reports imports, not
+// 04-structure.md, which is about runtime.GOOS: go list reports imports, not
 // identifiers, so runtime.NumCPU is refused too. The choice is on record in
 // design.md C3, and it is the cheap direction to be wrong in, since a false
 // positive costs one line in platformExemptions and a false negative costs the
@@ -2371,7 +2371,7 @@ func loadASTPkgs(fset *token.FileSet, root string, graph []pkg) ([]astPkg, error
 }
 
 // tokenEndpoint is the one URL in the system that spends a refresh token, minus
-// its scheme (BR-2). Located in docs/briefing/01-comparativo-inicial.md, which
+// its scheme (BR-2). Located in docs/briefing/01-initial-comparison.md, which
 // is the only document that names it; the direction documents say "o endpoint
 // de token" and leave it at that.
 //
@@ -2418,7 +2418,7 @@ var stdoutSelectors = []qualifiedIdent{
 // no import list can catch them. Strictly they are not stdout at all: the gc
 // compiler sends them to stderr, and the language leaves the destination
 // unspecified. They are refused under internal/ for the reason section 2 of
-// 04-estrutura.md gives for the rule, which is that stdout carries the command's
+// 04-structure.md gives for the rule, which is that stdout carries the command's
 // data while diagnostics go to stderr, rather than for its letter: both builtins
 // are debugging output that bypasses observability entirely, and neither
 // survives a release.
@@ -2562,7 +2562,7 @@ func isUnderInternal(p astPkg) bool {
 // underneath it, which is the one place BR-2 allows the token endpoint. The
 // exemption is the subtree because a package underneath refresh is part of
 // refresh; everything else in the module is in scope, internal/ and surface/
-// and cmd/ alike, since section 2 of 04-estrutura.md saying nobody else calls
+// and cmd/ alike, since section 2 of 04-structure.md saying nobody else calls
 // the token endpoint has no second reading.
 func isRefreshExempt(p astPkg) bool {
 	rel, insideModule := relImportPath(p.ModulePath, p.ImportPath)

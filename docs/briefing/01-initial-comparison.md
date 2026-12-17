@@ -1,138 +1,139 @@
-# Relatório 1 — Comparativo inicial de soluções multi-conta para Claude Code
+# Report 1 — Initial comparison of multi-account solutions for Claude Code
 
-> **Data:** 2026-08-04
-> **Contexto:** contas Anthropic próprias (não compartilhadas). Objetivo: parar de interromper o
-> trabalho para fazer login de novo, e poder escolher a conta (ou deixar no automático) dentro do VSCode.
-> **Máquina:** Linux (Gentoo), bun 1.3.14 · node 24.19.0 · python 3.14.6 + uv 0.12.1
+> **Date:** 2026-08-04
+> **Context:** own Anthropic accounts (not shared). Goal: stop interrupting work to log in again, and be
+> able to choose the account (or leave it on automatic) inside VSCode.
+> **Machine:** Linux (Gentoo), bun 1.3.14 · node 24.19.0 · python 3.14.6 + uv 0.12.1
 
-> ⚠️ **Duas afirmações deste relatório foram corrigidas pelo [Relatório 2](02-dossie-aprofundado.md):**
-> 1. **"Nenhum projeto existente tem UI dentro do VSCode"** — **errado**. Existem ~6 extensões de troca
->    de conta no Marketplace, a maior com 2.599 instalações.
-> 2. **O aviso de banimento citado do ccflare** é opinião não fundamentada do autor, escrita dois dias
->    após a criação do repositório, sem nenhum caso relatado. Os banimentos confirmados envolvem
->    compartilhamento de conta entre pessoas + VPS, não uso pessoal.
+> ⚠️ **Two claims in this report were corrected by [Report 2](02-in-depth-dossier.md):**
+> 1. **"No existing project has a UI inside VSCode"** — **wrong**. There are ~6 account-swap extensions
+>    on the Marketplace, the largest with 2,599 installs.
+> 2. **The ban warning quoted from ccflare** is the author's unsupported opinion, written two days
+>    after the repository was created, with no reported case. The confirmed bans involve
+>    account sharing between people + a VPS, not personal use.
 >
-> O Relatório 2 também acrescenta que a Anthropic **documenta oficialmente** rodar várias contas lado a
-> lado (`CLAUDE_CONFIG_DIR`) e proxies locais com injeção de credencial.
+> Report 2 also adds that Anthropic **officially documents** running several accounts side by
+> side (`CLAUDE_CONFIG_DIR`) and local proxies with credential injection.
 
 ---
 
-## 1. Resposta curta
+## 1. Short answer
 
-A ideia **já existe** em várias implementações maduras. Não vale a pena escrever um proxy do zero —
-o que não existe é a **camada de UI dentro do VSCode**, e é aí que está o valor de um projeto próprio.
+The idea **already exists** in several mature implementations. It is not worth writing a proxy from
+scratch — what does not exist is the **UI layer inside VSCode**, and that is where the value of a project of
+our own lies.
 
-Duas descobertas mudam o desenho da solução:
+Two discoveries change the design of the solution:
 
-1. A extensão do Claude Code no VSCode **honra `ANTHROPIC_BASE_URL`** quando definido pela chave `env`
-   do `settings.json` do Claude Code — global (`~/.claude/settings.json`) ou por projeto
-   (`.claude/settings.json`). Logo, qualquer proxy local funciona dentro do VSCode.
-2. No Linux, o Claude Code **relê `~/.claude/.credentials.json` quando o arquivo muda**. Trocar a conta
-   por fora vale para uma sessão **já aberta** no VSCode, já na mensagem seguinte, sem reiniciar nada.
-   É literalmente o requisito "não quero parar para logar".
+1. The Claude Code extension in VSCode **honours `ANTHROPIC_BASE_URL`** when it is set through the `env` key
+   of Claude Code's `settings.json` — global (`~/.claude/settings.json`) or per project
+   (`.claude/settings.json`). So any local proxy works inside VSCode.
+2. On Linux, Claude Code **re-reads `~/.claude/.credentials.json` when the file changes**. Swapping the account
+   from outside applies to a session **already open** in VSCode, from the very next message, without restarting anything.
+   It is literally the "I don't want to stop to log in" requirement.
 
-Os três candidatos fazem **auto-refresh do token OAuth** — você loga uma vez por conta e não repete.
-
----
-
-## 2. Duas famílias de solução
-
-**Proxy local** — um servidor em `localhost` recebe as chamadas do Claude Code (via `ANTHROPIC_BASE_URL`
-ou via proxy MITM) e distribui entre contas. Permite contas **simultâneas** e troca no meio do fluxo.
-
-**Trocador de credencial** — reescreve o arquivo de login ativo do Claude Code. Mais simples, sem
-componente de rede, sem MITM. No Linux vale para sessão já aberta (ver item 1).
+All three candidates **auto-refresh the OAuth token** — you log in once per account and never repeat it.
 
 ---
 
-## 3. Comparativo dos três candidatos
+## 2. Two families of solution
+
+**Local proxy** — a server on `localhost` receives Claude Code's calls (via `ANTHROPIC_BASE_URL`
+or via a MITM proxy) and distributes them across accounts. Allows **simultaneous** accounts and a swap mid-flow.
+
+**Credential swapper** — rewrites Claude Code's active login file. Simpler, with no
+network component, no MITM. On Linux it applies to an already-open session (see item 1).
+
+---
+
+## 3. Comparison of the three candidates
 
 | | **claude-swap** | **teamclaude** | **ccflare** |
 |---|---|---|---|
-| Abordagem | Troca de credencial (sem proxy) | Proxy local (Node, zero deps) | Proxy local (Bun) |
-| Stack / requisito | Python ≥3.12 (`uv tool install claude-swap`) | Node ≥20 (`npm i -g @karpeleslab/teamclaude`) | **Bun ≥1.2.8** (Node inviável) |
-| Rotação automática | Sim — monitora uso oficial, troca a **90%**, anti-flap (histerese 10%); estratégias `best` (mais folga) e `consume-first` (gastar o que reseta antes) | Sim — lê headers de quota da Anthropic, troca a **98%**, rastreia quota **por modelo** (Fable/Sonnet/Opus separados) | Parcial — gruda numa conta por 5h, só troca em rate limit; **estratégia única** |
-| Escolher conta manualmente | `cswap switch N --json` — afeta até sessão aberta | `TC_ACCT` por processo lançado; TUI para pin global; **sem endpoint HTTP** de troca | **Não existe** — só pausando as outras (hack global, mata o failover) |
-| Gancho p/ extensão VSCode | **Pronto:** CLI `--json` + `cache/usage.json` (leitura sem custo de API) | Parcial: `GET /teamclaude/status`, `POST /teamclaude/reload` | REST completa e sem autenticação, mas sem seleção de conta |
-| Contas em paralelo | `cswap run N` — uma conta por terminal via `CLAUDE_CONFIG_DIR` isolado | Nativo — distribui sessões entre contas simultaneamente | Não por request |
-| Auto-refresh OAuth | Sim, inclusive de contas **inativas** (não apodrecem) | Sim, com coalescência e retry/backoff | Sim, com de-duplicação de refresh concorrente |
-| Armazenamento de token | Arquivos base64 em `~/.local/share/claude-swap` (0600) | JSON plaintext em `~/.config/teamclaude.json` (0600) | **SQLite sem criptografia** + API de gestão **sem autenticação** |
-| Manutenção | **Excelente** — commit em 2026-08-04, ~1900 testes, CI tem Linux como job principal | Boa — commit em 2026-07-28, 47 arquivos de teste, CI Node 20/22/24 | **Fraca** — histórico esmagado em 1 commit (2026-04-15), docs desatualizadas |
-| Licença | MIT | MIT | MIT |
+| Approach | Credential swap (no proxy) | Local proxy (Node, zero deps) | Local proxy (Bun) |
+| Stack / requirement | Python ≥3.12 (`uv tool install claude-swap`) | Node ≥20 (`npm i -g @karpeleslab/teamclaude`) | **Bun ≥1.2.8** (Node not viable) |
+| Automatic rotation | Yes — monitors official usage, swaps at **90%**, anti-flap (10% hysteresis); strategies `best` (most headroom) and `consume-first` (spend what resets first) | Yes — reads Anthropic's quota headers, swaps at **98%**, tracks quota **per model** (Fable/Sonnet/Opus separately) | Partial — sticks to one account for 5h, only swaps on a rate limit; **single strategy** |
+| Choose the account manually | `cswap switch N --json` — affects even an open session | `TC_ACCT` per launched process; TUI for a global pin; **no HTTP endpoint** for swapping | **Does not exist** — only by pausing the others (a global hack, kills the failover) |
+| Hook for a VSCode extension | **Ready:** CLI `--json` + `cache/usage.json` (read with no API cost) | Partial: `GET /teamclaude/status`, `POST /teamclaude/reload` | Full REST with no authentication, but no account selection |
+| Accounts in parallel | `cswap run N` — one account per terminal via an isolated `CLAUDE_CONFIG_DIR` | Native — distributes sessions across accounts simultaneously | Not per request |
+| OAuth auto-refresh | Yes, including **inactive** accounts (they do not rot) | Yes, with coalescing and retry/backoff | Yes, with de-duplication of concurrent refresh |
+| Token storage | base64 files in `~/.local/share/claude-swap` (0600) | plaintext JSON in `~/.config/teamclaude.json` (0600) | **Unencrypted SQLite** + management API **without authentication** |
+| Maintenance | **Excellent** — commit on 2026-08-04, ~1900 tests, CI has Linux as its main job | Good — commit on 2026-07-28, 47 test files, CI Node 20/22/24 | **Weak** — history squashed into 1 commit (2026-04-15), outdated docs |
+| Licence | MIT | MIT | MIT |
 
 ---
 
-## 4. Detalhes técnicos relevantes
+## 4. Relevant technical details
 
 ### claude-swap
-- Escreve `~/.claude/.credentials.json` (atômico, 0600) e faz splice de `oauthAccount` em `~/.claude.json`.
-- **Locking cuidadoso:** reimplementa a semântica de lock do próprio Claude Code
-  (`~/.claude/.oauth_refresh.lock`, `~/.claude.lock`, `~/.claude.json.lock`), adquirindo na mesma ordem
-  para não dar deadlock. Toda a I/O de rede acontece **antes** dos locks.
-- Polling de uso via `GET https://api.anthropic.com/api/oauth/usage`, com política de taxa medida
-  empiricamente (~28–30 req/hora por token) e backoff AIMD.
-- Detecta sessões vivas lendo `~/.claude/sessions/{pid}.json` e `~/.claude/ide/{port}.lock`
-  (o valor `claude-vscode` aparece aí) — usado para avisos e heurística de espera.
-- Contas cujo refresh token retorna `invalid_grant` são **colocadas em quarentena** e reportadas.
-- Linux é a plataforma mais simples do código (macOS carrega toda a complexidade de Keychain);
-  XDG respeitado; CI principal roda em `ubuntu-latest`.
+- Writes `~/.claude/.credentials.json` (atomic, 0600) and splices `oauthAccount` into `~/.claude.json`.
+- **Careful locking:** reimplements Claude Code's own lock semantics
+  (`~/.claude/.oauth_refresh.lock`, `~/.claude.lock`, `~/.claude.json.lock`), acquiring them in the same order
+  so as not to deadlock. All network I/O happens **before** the locks.
+- Usage polling via `GET https://api.anthropic.com/api/oauth/usage`, with an empirically measured rate policy
+  (~28–30 req/hour per token) and AIMD backoff.
+- Detects live sessions by reading `~/.claude/sessions/{pid}.json` and `~/.claude/ide/{port}.lock`
+  (the value `claude-vscode` appears there) — used for warnings and a waiting heuristic.
+- Accounts whose refresh token returns `invalid_grant` are **put in quarantine** and reported.
+- Linux is the simplest platform in the code (macOS carries all the Keychain complexity);
+  XDG respected; the main CI runs on `ubuntu-latest`.
 
 ### teamclaude
-- Dois modos: **base-URL** (`ANTHROPIC_BASE_URL`, sem setup) e **MITM** (padrão desde 1.1.0, usa CA
-  local gerada na hora, **nunca** instalada no trust store do sistema — só o `claude` filho confia).
-- Rotação por quota lendo `anthropic-ratelimit-unified-{5h,7d,7d_oi}-*`. Seleção prefere a conta cuja
-  janela semanal **reseta mais cedo** (gastar o que ia expirar).
-- Em 429 **transitório não rotaciona de propósito** (issue #84): rotacionar moveria o burst e jogaria
-  fora o cache de prompt. Pausa e repete na mesma conta.
-- Reescreve `account_uuid` em `metadata.user_id` para casar com o token injetado — a troca fica
-  invisível para o cliente.
-- Zero dependências de runtime; flake Nix + módulo NixOS disponíveis.
+- Two modes: **base-URL** (`ANTHROPIC_BASE_URL`, no setup) and **MITM** (default since 1.1.0, uses a local CA
+  generated on the spot, **never** installed in the system trust store — only the child `claude` trusts it).
+- Quota rotation by reading `anthropic-ratelimit-unified-{5h,7d,7d_oi}-*`. Selection prefers the account whose
+  weekly window **resets soonest** (spend what was going to expire).
+- On a **transient** 429 it **does not rotate on purpose** (issue #84): rotating would move the burst and throw
+  away the prompt cache. It pauses and retries on the same account.
+- Rewrites `account_uuid` in `metadata.user_id` to match the injected token — the swap becomes
+  invisible to the client.
+- Zero runtime dependencies; Nix flake + NixOS module available.
 
 ### ccflare
-- Só sobrou a estratégia `session` — a documentação afirma que as outras foram removidas porque
-  "podem acionar os sistemas antiabuso da Claude e resultar em banimento de contas". **Este ponto
-  precisa de investigação** (ver Relatório 2).
-- Coluna `weight` existe mas é inerte (só exibição). `findAvailableForProvider` não tem `ORDER BY`.
-- Se **nenhuma** conta é selecionável, encaminha a requisição **sem credencial** em vez de erro.
-- Em resposta em streaming, o ramo de detecção de rate limit é ignorado — falha de failover.
+- Only the `session` strategy is left — the documentation states the others were removed because
+  they "may trigger Claude's anti-abuse systems and result in account bans". **This point
+  needs investigation** (see Report 2).
+- A `weight` column exists but is inert (display only). `findAvailableForProvider` has no `ORDER BY`.
+- If **no** account is selectable, it forwards the request **without a credential** instead of an error.
+- On a streaming response, the rate-limit detection branch is skipped — a failover failure.
 
 ---
 
-## 5. Fragilidade comum aos três
+## 5. A fragility common to all three
 
-Todos dependem de engenharia reversa do Claude Code e de superfícies não documentadas da Anthropic:
+All of them depend on reverse engineering of Claude Code and on undocumented Anthropic surfaces:
 
-- O mesmo **`client_id` OAuth do Claude Code** (`9d1c250a-e61b-44d9-88ed-5944d1962f5e`) — revogável.
-- Endpoints `claude.ai/oauth/authorize` e `platform.claude.com/v1/oauth/token`.
-- Headers `anthropic-ratelimit-unified-*`, não documentados.
-- O endpoint beta `/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`).
-- Formato de `~/.claude/.credentials.json` e nomes/semântica dos arquivos de lock.
+- The same **Claude Code OAuth `client_id`** (`9d1c250a-e61b-44d9-88ed-5944d1962f5e`) — revocable.
+- The `claude.ai/oauth/authorize` and `platform.claude.com/v1/oauth/token` endpoints.
+- The `anthropic-ratelimit-unified-*` headers, undocumented.
+- The beta endpoint `/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`).
+- The format of `~/.claude/.credentials.json` and the names/semantics of the lock files.
 
-Uma mudança do lado da Anthropic quebra qualquer um deles até sair correção.
-
----
-
-## 6. Recomendação
-
-**claude-swap** é o melhor encaixe: elimina o re-login (auto-refresh + troca válida em sessão viva no
-Linux), auto-rotação madura, é o mais bem mantido, e já expõe as duas superfícies que uma extensão
-VSCode precisaria — `cswap switch/list/status --json` para agir e `cache/usage.json` para exibir uso ao
-vivo na status bar **sem gastar cota de API**.
-
-**teamclaude** é a alternativa se o desejado for distribuição *simultânea* (várias sessões em contas
-diferentes ao mesmo tempo, via proxy) em vez de "uma conta ativa por vez".
-
-**ccflare** fica descartado: falta justamente a seleção de conta, a manutenção é a mais fraca, e o
-modelo de segurança (tokens em claro + API sem auth) é o pior dos três.
-
-### O que faltaria construir
-Uma extensão VSCode pequena: item na status bar com conta ativa e % de uso (lendo `usage.json`),
-comando de troca (chamando `cswap switch --json`) e um toggle para o modo automático (gerenciando o
-daemon `cswap auto`). Nenhum projeto existente tem isso.
+A change on Anthropic's side breaks any of them until a fix comes out.
 
 ---
 
-## 7. Fontes
+## 6. Recommendation
+
+**claude-swap** is the best fit: it eliminates the re-login (auto-refresh + a swap that holds in a live session on
+Linux), mature auto-rotation, it is the best maintained, and it already exposes the two surfaces a VSCode
+extension would need — `cswap switch/list/status --json` to act and `cache/usage.json` to show live usage
+in the status bar **without spending API quota**.
+
+**teamclaude** is the alternative if what is wanted is *simultaneous* distribution (several sessions on different
+accounts at the same time, via a proxy) instead of "one active account at a time".
+
+**ccflare** is ruled out: it lacks precisely account selection, its maintenance is the weakest, and its
+security model (tokens in clear + an API with no auth) is the worst of the three.
+
+### What would remain to build
+A small VSCode extension: a status bar item with the active account and % of usage (reading `usage.json`),
+a swap command (calling `cswap switch --json`) and a toggle for automatic mode (managing the
+`cswap auto` daemon). No existing project has this.
+
+---
+
+## 7. Sources
 
 - [ccflare](https://github.com/snipeship/ccflare) · [site](https://ccflare.com/)
 - [teamclaude](https://github.com/KarpelesLab/teamclaude)
@@ -141,8 +142,8 @@ daemon `cswap auto`). Nenhum projeto existente tem isso.
 - [CC-Router](https://github.com/VictorMinemu/CC-Router)
 - [coding_agent_account_manager](https://github.com/Dicklesworthstone/coding_agent_account_manager)
 - [claude-code-profiles](https://github.com/quinnjr/claude-code-profiles)
-- [gist: multi-conta no Claude Code](https://gist.github.com/yurukusa/d880ecc984af5d664f003daf85f956e3)
+- [gist: multi-account in Claude Code](https://gist.github.com/yurukusa/d880ecc984af5d664f003daf85f956e3)
 - [ProxyPool Hub](https://dev.to/codekingai/proxypool-hub-use-claude-code-codex-cli-gemini-cli-for-free-with-multi-account-pooling-43eo)
-- Documentação oficial: [env-vars](https://code.claude.com/docs/en/env-vars.md) ·
+- Official documentation: [env-vars](https://code.claude.com/docs/en/env-vars.md) ·
   [settings](https://code.claude.com/docs/en/settings.md) ·
   [authentication](https://code.claude.com/docs/en/authentication.md)
