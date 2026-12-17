@@ -15,6 +15,43 @@ through its patches `0218`/`0219`; a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+Two commands Zeo needs (hub `docs/SPIKE-6.79-6.82.md`): a way back out of `switch` for the host's
+Claude Code (§6.79), and a way for a moved project folder to keep what kyomei recorded for it
+(§6.82). The vault format is unchanged -- no field added, none dropped -- so a kyomei 0.9.x writing
+the same vault loses nothing. **Zeo:** two new commands; nothing Zeo already reads changed meaning,
+except that `list --json`'s `activeAccount` is `null` while the host holds a login handed back.
+
+### Added
+
+- `kyomei restore --host REF [--force] [--json]` gives the host's Claude Code (`~/.claude`, or
+  `$CLAUDE_CONFIG_DIR`) REF's **full** login back, refresh token included, and stops renewing REF
+  here -- the same mark a full `export` sets, because a refresh token is single-use. Until now the
+  first `switch` adopted the host's own login and the only way back was another badge, which needs
+  kyomei's timer to stay logged in. It runs under Claude Code's three locks, as `switch` does, and
+  copies both host files to `$XDG_STATE_HOME/kyomei/host-backups/<UTC time>/` (0600) before writing.
+  It refuses, writing nothing: a full login on the host that kyomei did not write (a `claude /login`
+  since), a badge the vault does not know, an account with no refresh token (a setup token), and --
+  unless `--force` -- an account other folders or team members take, naming them. Exit 2 when the
+  host already holds REF's own login; 3 on a held lock, or REF exported or quarantined. A later
+  `switch` takes the login back into the same slot, which renews again.
+- `kyomei move-dir OLD NEW [--apply] [--json]`: a folder moved, so every record kyomei keys by its
+  path -- the vault's deliveries, `placement.json`'s bindings, `policy.json`'s policies, and a
+  member's team folders (`member.json` `folders` and `mixed`) -- is re-keyed from OLD, and from the
+  folders under it, to NEW. A dry run unless `--apply` (the convention of `team access --sweep`);
+  each line is `would move|moved  STORE  FROM  TO`. Exit 2 when nothing is recorded under OLD; 1
+  when OLD and NEW are the same or nested, either is or holds the host's Claude Code, or NEW already
+  has a record in some store -- checked in every store before anything is written. Only kyomei's own
+  records change: the folder itself, Zeo's tables and Claude Code's files are the caller's.
+- Events `host-restored` and `dir-moved`.
+
+### Changed
+
+- An exported account is never the active account: `list --json` answers `activeAccount: null`
+  while the host holds a login kyomei handed out.
+- `switch` meeting the host's full login of a slot that was handed out (`restore --host`, a full
+  `export`) takes it back into that slot -- the same login or a renewed one -- and clears the
+  exported mark; an older login is still refused.
+
 ## [0.9.1] — 2026-12-16
 
 What went wrong for the first team member on 2026-12-16 (docs/ACTIVE-AUTO-SWAP-PROPOSAL.md, C1,

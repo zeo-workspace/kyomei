@@ -53,6 +53,11 @@ kyomei export [<n>...] --out F   passphrase-encrypted file (argon2id);  3  (manu
 kyomei restore <file>           merges an export into the vault;       3
                                 exit 2 = nothing newer
 kyomei reactivate <n>           exported account renews here again     3
+kyomei restore --host <n>       the host gets <n>'s full login back;   3  (added 2026-12-17 for
+                                the vault stops renewing it               Zeo §6.79, hub
+                                                                          SPIKE-6.79-6.82.md)
+kyomei move-dir <old> <new>     re-keys a moved folder's records;      3  (added 2026-12-17 for
+                                dry run unless --apply                    Zeo §6.82)
 kyomeid serve                   daemon: coordinator + local web        3  (web in 5; done
                                                                           2026-12-02 without web)
 kyomei join <url> --name <n>    requests entry; shows the code         3  (done 2026-12-02)
