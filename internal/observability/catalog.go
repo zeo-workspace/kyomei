@@ -55,6 +55,12 @@ const (
 	// Added with the one-year token (2026-12-07): a long-lived account bypasses the renewal
 	// that every other account's history is made of, so its arrival must leave a trace.
 	EventSetupTokenAdded Event = "setup-token-added"
+
+	// Added with the host restore and the folder move (2026-12-17, hub
+	// docs/SPIKE-6.79-6.82.md): a refresh token handed out of the vault on
+	// purpose, and a folder's records re-keyed to a new path.
+	EventHostRestored Event = "host-restored"
+	EventDirMoved     Event = "dir-moved"
 )
 
 // ---------------------------------------------------------------------------
@@ -202,6 +208,11 @@ var eventDescriptors = map[Event]Descriptor{
 	EventQuotaSwap:           {slog.LevelInfo, "a config dir moved to another account because its own reached the dir's threshold"},
 	EventQuotaExhausted:      {slog.LevelWarn, "a config dir is over its threshold and no account in its pool has the room"},
 	EventSetupTokenAdded:     {slog.LevelInfo, "a long-lived setup token was stored as an account that will never renew"},
+
+	// Business events: the host got an account's full login back and the vault
+	// stopped renewing it; a folder's records followed it to a new path.
+	EventHostRestored: {slog.LevelInfo, "the host's Claude Code got an account's full login back; the vault stopped renewing it"},
+	EventDirMoved:     {slog.LevelInfo, "a folder's records were moved to its new path"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

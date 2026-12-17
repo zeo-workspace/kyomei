@@ -95,7 +95,13 @@ func archiveFull(state *vault.State, block []byte, tokens credential.Tokens, ide
 		}
 		// Newer wins (I-4, I-12): the timer may have renewed the vault copy
 		// since this login was written, which consumed the live refresh token.
-		if tokens.ExpiresAtMillis <= stored.ExpiresAtMillis {
+		// A slot handed out (`restore --host`, `export`) also takes a login as
+		// old as its own -- the very one it handed out: the vault stopped
+		// renewing it, so the live copy is the one in use, and taking it back
+		// is what lets the slot renew again. An older one is still refused.
+		older := tokens.ExpiresAtMillis < stored.ExpiresAtMillis
+		same := tokens.ExpiresAtMillis == stored.ExpiresAtMillis
+		if older || (same && known.ExportedAt == nil) {
 			return archiveResult{}, nil
 		}
 		// The matched slot is updated in place, never through Upsert: with no
@@ -107,6 +113,7 @@ func archiveFull(state *vault.State, block []byte, tokens credential.Tokens, ide
 			known.Email = identity.EmailAddress
 		}
 		known.Quarantined = false
+		known.ExportedAt = nil
 
 		return archiveResult{VaultChanged: true}, nil
 	}
