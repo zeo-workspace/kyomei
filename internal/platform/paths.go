@@ -46,6 +46,11 @@ type Paths struct {
 	// coordinator (`kyomei team access`): ids only, the API token is in the
 	// keyring.
 	AccessFile string
+
+	// HostBackupDir receives a timestamped copy of the host's two files
+	// before `restore --host` overwrites them. State: it is this machine's
+	// recent past, not data to carry elsewhere.
+	HostBackupDir string
 }
 
 // DefaultPaths resolves the XDG locations from getenv, which is os.Getenv in
@@ -81,6 +86,7 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 		BackupFile:    filepath.Join(dataHome, "kyomei", "backup.json"),
 		InstanceFile:  filepath.Join(stateHome, "kyomei", "instance"),
 		AccessFile:    filepath.Join(dataHome, "kyomei", "access.json"),
+		HostBackupDir: filepath.Join(stateHome, "kyomei", "host-backups"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v

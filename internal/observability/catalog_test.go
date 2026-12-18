@@ -77,6 +77,11 @@ var laterEvents = []Event{
 	// 2026-12-07: the one-year token (ROADMAP 3.13) is an account with no renewal history;
 	// the day it was added is the only record of where its year started.
 	"setup-token-added",
+	// 2026-12-17: `restore --host` hands a refresh token out of the vault on
+	// purpose, and `move-dir` re-keys a folder's records (hub
+	// docs/SPIKE-6.79-6.82.md); both change what kyomei serves.
+	"host-restored",
+	"dir-moved",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

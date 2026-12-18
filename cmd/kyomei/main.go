@@ -89,6 +89,14 @@ const usage = `usage: kyomei <command> [flags]
                                              moves them: they stop renewing here
   restore FILE [--passphrase-file F] [--json]
                                              merge an export into the vault (exit 2: nothing newer)
+  restore --host REF [--force] [--json]      give the host's Claude Code REF's full login back, refresh
+                                             token included, and stop renewing REF here (exit 2: already;
+                                             refused while the host holds a login kyomei did not write, or
+                                             -- without --force -- other folders take REF); what the host
+                                             held is copied to $XDG_STATE_HOME/kyomei/host-backups/ first
+  move-dir OLD NEW [--apply] [--json]        a folder moved: re-key kyomei's records of OLD (and of folders
+                                             under it) to NEW -- deliveries, bindings, policies, team folders.
+                                             A dry run unless --apply (exit 2: nothing recorded under OLD)
   reactivate REF                             let an exported account renew here again
   backup setup --to REMOTE --passphrase-file F [--keep N]
                                              copy the vault, encrypted, to an rclone remote after each renewal
@@ -350,6 +358,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.export(ctx, rest)
 	case "restore":
 		return a.restore(ctx, rest)
+	case "move-dir":
+		return a.moveDir(ctx, rest)
 	case "reactivate":
 		return a.reactivate(ctx, rest)
 	case "backup":

@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -218,6 +219,9 @@ func (a *app) freshenForExport(ctx context.Context, refs []string) error {
 // backup with its team (vault.State.RestoreBackup). Exit 2 when every account
 // and member was already there, at least as new.
 func (a *app) restore(ctx context.Context, args []string) error {
+	if slices.Contains(args, "--host") || slices.Contains(args, "-host") {
+		return a.restoreHost(ctx, args)
+	}
 	file, rest := splitRef(args)
 	flags := newFlags("restore")
 	passFile := flags.String("passphrase-file", "", "read the passphrase from FILE (- for stdin) instead of the terminal")

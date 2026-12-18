@@ -73,6 +73,10 @@ kyomei export work --out F              # move work to an encrypted file; it sto
 kyomei export --access-only --out F     # copy every account's badge; nothing changes here
 kyomei restore F                        # merge an export into this vault (exit 2: nothing newer)
 kyomei reactivate work                  # let an exported account renew here again
+kyomei restore --host 3                 # give ~/.claude account 3's full login back (refresh token
+                                        # included); kyomei stops renewing it (exit 2: already)
+kyomei move-dir OLD NEW                 # a folder moved: show which records would follow it;
+kyomei move-dir OLD NEW --apply         # re-key them (exit 2: nothing recorded under OLD)
 ```
 
 `add` is a separate login, not a copy: a copy shares one single-use refresh token and kills its
@@ -82,7 +86,20 @@ host's own login into the vault, so the host is left holding a badge and the ref
 one place; the switch takes Claude Code's own three locks, so it is safe beside a running session. One case is refused (exit 3): while the host still holds
 its own full login, a `switch` with a Claude Code running on `~/.claude` would leave that session and
 the vault sharing one single-use refresh token, so kyomei names the PIDs and asks you to close them
-first. Once the host holds a badge, switching beside a running session is fine. `contrib/systemd/` has a `--user` timer that runs `tick` every minute (it ran `redeliver` every ten
+first. Once the host holds a badge, switching beside a running session is fine.
+
+**Leaving kyomei.** `restore --host REF` is the way back: the host's Claude Code gets REF's whole
+login -- the one the first `switch` adopted, usually -- refresh token included, and keeps working
+with no kyomei timer behind it. Because a refresh token is single-use, the vault stops renewing REF
+from then on (`list` shows it `exported`); a later `switch` takes it back. What the host files held
+is copied to `$XDG_STATE_HOME/kyomei/host-backups/` first. It refuses a host that has a full login
+kyomei did not write (a `claude /login` since -- restoring would end it) and, without `--force`, an
+account other folders or team members still take, because they would lose it within hours.
+
+**A moved folder.** kyomei keys deliveries, bindings, policies and team folders by the folder's path.
+When a Zeo project moves, its Claude Code folder does too: `move-dir OLD NEW` lists the records that
+would follow it and `--apply` re-keys them (folders under OLD move too). It never moves anything on
+disk and never touches Zeo's or Claude Code's own files. `contrib/systemd/` has a `--user` timer that runs `tick` every minute (it ran `redeliver` every ten
 minutes until 0.5.0; the unit kept its name).
 
 **The automatic swap** moves a folder in place: `tick` rewrites the badge under Claude Code's
