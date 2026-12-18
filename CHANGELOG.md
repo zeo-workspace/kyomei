@@ -10,16 +10,22 @@ Changes are recorded under `## [Unreleased]` as they land, and that section is r
 `## [X.Y.Z] — YYYY-MM-DD` when the tag is cut. The entries for 0.1.0 and 0.2.0 were
 reconstructed from their tags and the git log on 2026-12-02, when this file was created.
 
-Zeo consumes kyomei as a CLI (`list --json`, `add`, `deliver`, `redeliver`, `renew`, `remove`)
-through its patches `0218`/`0219`; a change to that contract names Zeo here.
+Zeo consumes kyomei as a CLI (`list --json`, `add`, `deliver`, `redeliver`, `renew`, `remove`,
+and since 0.10.0 `restore --host` and `move-dir`) through its patches `0218`/`0219` and later;
+a change to that contract names Zeo here.
 
 ## [Unreleased]
+
+## [0.10.0] — 2026-12-18
 
 Two commands Zeo needs (hub `docs/SPIKE-6.79-6.82.md`): a way back out of `switch` for the host's
 Claude Code (§6.79), and a way for a moved project folder to keep what kyomei recorded for it
 (§6.82). The vault format is unchanged -- no field added, none dropped -- so a kyomei 0.9.x writing
 the same vault loses nothing. **Zeo:** two new commands; nothing Zeo already reads changed meaning,
 except that `list --json`'s `activeAccount` is `null` while the host holds a login handed back.
+Zeo 0.63.0 calls both (patches `0394`/`0395`: `restore --host REF --json`, `move-dir OLD NEW --apply
+--json`) and needs this release. No protocol change and no new dependency: the deps archive is
+0.9.0's module set.
 
 ### Added
 
