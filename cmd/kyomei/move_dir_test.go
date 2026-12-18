@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -299,5 +300,44 @@ func TestMoveDirNeedsTwoPaths(t *testing.T) {
 	newMoveDirSandbox(t)
 	if code, _, _ := runCLIWith(context.Background(), "move-dir", "/only-one"); code != exitError {
 		t.Errorf("exit %d, want %d", code, exitError)
+	}
+}
+
+// TestMoveDirZeoContract runs the exact argv Zeo's patch 0394 sends
+// (zeo_kyomei KyomeiCli::move_dir: OLD NEW --apply --json) and checks the
+// keys its parser reads: schemaVersion 1 and changes[] of store/from/to.
+// Exit 2 on the second run is what Zeo reads as "nothing to move".
+func TestMoveDirZeoContract(t *testing.T) {
+	s := newMoveDirSandbox(t)
+
+	code, stdout, stderr := runCLIWith(context.Background(), "move-dir", s.old, s.new, "--apply", "--json")
+	if code != exitActed {
+		t.Fatalf("exit %d, want %d; stderr: %s", code, exitActed, stderr)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stdout), &raw); err != nil {
+		t.Fatalf("--json: %v", err)
+	}
+	keys := slices.Sorted(maps.Keys(raw))
+	if want := []string{"applied", "changes", "new", "old", "schemaVersion"}; !slices.Equal(keys, want) {
+		t.Errorf("keys = %v, want %v", keys, want)
+	}
+	var view moveDirJSON
+	if err := json.Unmarshal([]byte(stdout), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.SchemaVersion != 1 || !view.Applied || len(view.Changes) != 5 {
+		t.Errorf("--json = %+v, want schemaVersion 1, applied, five changes", view)
+	}
+	var change []map[string]json.RawMessage
+	if err := json.Unmarshal(raw["changes"], &change); err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(maps.Keys(change[0])); !slices.Equal(got, []string{"from", "store", "to"}) {
+		t.Errorf("change keys = %v, want from/store/to", got)
+	}
+
+	if code, _, _ := runCLIWith(context.Background(), "move-dir", s.old, s.new, "--apply", "--json"); code != exitNothing {
+		t.Errorf("second run exit %d, want %d", code, exitNothing)
 	}
 }
