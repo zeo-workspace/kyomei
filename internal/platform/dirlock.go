@@ -107,7 +107,7 @@ func sleepJitter(ctx context.Context) error {
 }
 
 func (l DirLock) removeIfStale() bool {
-	info, err := os.Stat(l.Path)
+	info, err := os.Lstat(l.Path)
 	if err != nil {
 		// Gone between the mkdir and the stat: the holder released it.
 		return errors.Is(err, fs.ErrNotExist)
@@ -138,8 +138,8 @@ func startHolding(path string) *Held {
 			case now := <-ticker.C:
 				// The lock first, then its owner file: abandonedByKyomei
 				// reads a lock newer than its owner file as someone else's.
-				_ = os.Chtimes(path, now, now)
-				_ = os.Chtimes(ownerPath(path), now, now)
+				_ = touch(path, now)
+				_ = touch(ownerPath(path), now)
 			}
 		}
 	})

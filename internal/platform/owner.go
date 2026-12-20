@@ -52,11 +52,12 @@ func writeOwner(lockPath string, owner lockOwner) error {
 	if err := RequireRegularOrAbsent(path); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return fmt.Errorf("platform: writing the owner of %s: %w", lockPath, err)
+	// A new file each time, never an existing one reopened.
+	if err := removeOwner(lockPath); err != nil {
+		return err
 	}
 
-	return nil
+	return createExclusive(path, data, 0o600)
 }
 
 func readOwner(lockPath string) (lockOwner, error) {

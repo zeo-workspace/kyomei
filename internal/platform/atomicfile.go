@@ -76,21 +76,16 @@ func RequireRegularOrAbsent(path string) error {
 	return nil
 }
 
-// ReadFileIfRegular reads path, answering (nil, nil) when it does not exist
-// and ErrNotRegularFile when it is not a regular file.
+// ReadFileIfRegular reads path, answering (nil, nil) when it does not exist,
+// ErrNotRegularFile when it is not a regular file, and ErrFileTooLarge past
+// maxFileSize.
 func ReadFileIfRegular(path string) ([]byte, error) {
-	if err := RequireRegularOrAbsent(path); err != nil {
-		return nil, err
-	}
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path, maxFileSize)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("platform: reading %s: %w", path, err)
-	}
 
-	return data, nil
+	return data, err
 }
 
 // EnsurePrivateDir creates dir (and its parents) as 0700 when absent, and
