@@ -129,6 +129,8 @@ func TestTheMembersOwnTimerNeverTouchesATeamFolder(t *testing.T) {
 // The automatic paths then respect the new owner.
 func TestAManualCommandMovesAFolderBetweenTheTeamAndTheMember(t *testing.T) {
 	r := newMemberRig(t)
+	cacheFile := filepath.Join(t.TempDir(), "quota.json") // the watch leaves its mark beside it
+	t.Setenv("KYOMEI_QUOTA", cacheFile)
 	r.joinApproved(t)
 	if code, _, stderr := r.cli(context.Background(), "pull", "--config-dir", r.jail); code != exitActed {
 		t.Fatalf("pull exit %d: %s", code, stderr)
@@ -151,6 +153,11 @@ func TestAManualCommandMovesAFolderBetweenTheTeamAndTheMember(t *testing.T) {
 	r.cli(context.Background(), "pull", "--config-dir", other)
 	done := make(chan struct{})
 	go func() { defer close(done); r.cli(ctx, "pull", "--watch") }()
+	// The rig's coordinator and member share one vault, so a renewal that lands
+	// while the watch's first request is being sealed makes the coordinator
+	// rewrite r.jail, rightly, as a local delivery. The first pass goes first.
+	alive := filepath.Join(filepath.Dir(cacheFile), "pull-watch.alive")
+	waitFor(t, "the watch's first pass", func() bool { _, err := os.Stat(alive); return err == nil })
 	fresh := r.renewOnCoordinator(t, "n")
 	// The watch is stopped once it has demonstrably served a pass, not after
 	// a fixed time a slow machine may not make.
