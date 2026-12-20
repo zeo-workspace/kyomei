@@ -293,7 +293,7 @@ with its installation command, rather than skipping quietly.
 cmd/          the three binaries: kyomei (CLI), kyomeid (daemon), kyomei-hook
 internal/     ten packages, one responsibility each — see docs/overview/04-structure.md
 testdata/     synthetic credential templates; never a real token, not even an expired one
-scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v3)
+scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v1)
 .githooks/    pre-push, which runs it
 ```
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Builds the release's linux-amd64 archive for x86-64-v3 (Haswell, Zen 1 and
-# newer), and refuses a binary that does not start on an emulated Haswell.
+# Builds the release's linux-amd64 archive for x86-64-v1, every 64-bit x86 CPU,
+# and refuses a binary that does not start on an emulated first-generation one.
 #
 # The level is written out because Go takes it from the toolchain otherwise: a
 # distribution may build Go with a default of v4, and 0.9.0 and 0.10.1 went out
@@ -11,8 +11,8 @@
 
 set -euo pipefail
 
-readonly LEVEL="v3"
-readonly CPU="Haswell-noTSX"
+readonly LEVEL="v1"
+readonly CPU="Opteron_G1"
 
 die() {
 	printf 'build-release: %s\n' "$*" >&2
