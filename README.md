@@ -108,10 +108,24 @@ locks and a running session uses the new account on its next request -- proved l
 2026-12-03 (`docs/briefing/scripts/inplace-swap-probe/`), no restart. Usage is read once per
 account per machine, every 5 min (2 min while a window is past 70 %, up to 30 min after a 429),
 and cached in `$XDG_STATE_HOME/kyomei/quota.json`; policies live in
-`$XDG_DATA_HOME/kyomei/policy.json`. The target is the account in the policy's pool with the
-lowest use across the watched windows, at least 10 points under the current one, never within
-5 min of the last swap; with no such account the folder stays and the policy is marked exhausted
-(`policy --list`, event `quota-exhausted`).
+`$XDG_DATA_HOME/kyomei/policy.json`. The target is the account in the policy's pool that would lose the most
+quota at its weekly reset -- the room left in the watched windows, per hour to that reset -- among
+those at least 10 points under the current one, never within 5 min of the last swap; with no such
+account the folder stays and the policy is marked exhausted (`policy --list`, event
+`quota-exhausted`).
+
+**What the swap never picks on its own** (0.11.0; an account you name by hand is always taken):
+
+- An account with **paid extra usage** on, or not known to be off. `policy --config-dir DIR
+  --allow-extra-usage` lifts it for one folder. It picks the target only: a folder whose own
+  account fills, with nowhere to go, stays there, and is billed if that account has extra usage on.
+- An account whose **login is refused**: a 401 that a freshly renewed token gets too. It is paused
+  (`quota`, a desktop notice, event `account-paused`) until a read succeeds or you log in
+  again. A 403 may mean other things, so it pauses nothing.
+
+**Several people on one account** is the pattern reported before account bans. `team list`,
+`team approve`, `team assign` and `team invite` name every account two or more machines take (a
+member seen in the last day, or a folder of this machine). It warns; it blocks nothing.
 
 **Which account a folder uses** is kyomei's to say, not a frontend's (0.9.0, hub
 `docs/ACCOUNTS-SYNC-PROPOSAL.md`). A folder is bound to an account, to the *active* one -- the

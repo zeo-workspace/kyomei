@@ -1304,7 +1304,7 @@ new decision, recorded there.
 | 3.10, 3.11 | `badge-distribution-and-session-visibility` | ◐ 3.10: badges sealed per member, `pull --watch` long-poll (0.4.0); member secrets in the desktop keyring (`54859bd`), many folders per member with one owner each (`7ac97f8`, `410494b`), `kyomei status` (0.8.0) · owed: 3.11 who uses what |
 | 3.12 | `signed-release-fail-closed` | — |
 | 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ✅ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · 3.13 as `add --setup-token` (2026-12-07): a long-lived account, never renewed, usage unread, warned in its last month |
-| 4.1, 4.2 | `ban-detection-and-session-warning` | — |
+| 4.1, 4.2 | `ban-detection-and-session-warning` | ◐ 0.11.0: 4.1.2, a 401 that a renewed token gets too pauses the account, a 403 never does; 4.2 in its simple form, a warning naming accounts that two or more machines take (seen in the last day) · owed: 4.1.1 (`StopFailure` matchers), counting live sessions, the story's gate |
 | 4.3–4.5 | `usage-reporting-and-limits` | — · 4.4 ✗ dropped (no per-token cost on a subscription) |
 | 4.6 | `daemon-hardening` | — |
 | 4.7 | `client-version-uniformity` | — · **raised**, with S3 (review 2026-12-02) |
@@ -1313,7 +1313,9 @@ new decision, recorded there.
 | 5.6–5.9 | `profile-binding-and-env-delivery` | — · 5.8, 5.9 only; 5.6, 5.7 ✗ (Zeo's `claude_home` binds the account) |
 | 5.10 | `wails-desktop` | ✗ dropped — Zeo is the interface |
 | 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer; a `deliver` that renews rewrites the account's other directories, and `deliver --json` answers `needs-login` (2026-12-02) · owed: its story — consumed by Zeo `0218`/`0219` |
-| 1.8, 2.10–2.13, 3.15 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
+| 2.11 | *(no slug)* | ✅ 0.11.0: an account with paid extra usage on, or not known to be off, is never an automatic target; `policy --allow-extra-usage` lifts it per folder |
+| 2.13 | *(no slug)* | ◐ 0.11.0: room ÷ hours to the weekly reset · owed: the weighing by live sessions |
+| 1.8, 2.10, 2.12, 3.15 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — · 6.1 deferred indefinitely; 6.3, 6.4 fold into 2.1 |
 
 ---

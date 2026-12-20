@@ -16,6 +16,36 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-19
+
+**Update the machine that runs `kyomeid` first.** Members take their accounts' usage from it, and an
+older coordinator does not say whether extra usage is off: a 0.11.0 member reads that as unknown, and
+its automatic swap finds no account to go to until the coordinator is updated.
+
+The vault format and the team protocol are unchanged, and so are the dependencies. **Zeo:**
+`quota --json` gains `extraUsage` (`on`, `off`, `unknown`) and `pausedAt`; `policy` gains
+`--allow-extra-usage`, and keeps the folder's value when a caller omits it; `policy --list --json`
+gains `exhaustedHeld`, `extra-usage` when the only accounts with room were skipped for that.
+
+### Added
+
+- The automatic swap never picks an account with paid extra usage on, or not known to be off.
+  `policy --config-dir DIR --allow-extra-usage` lifts it for one folder. Naming an account by hand
+  still takes it. The rule is about the target: a folder is not moved off an account because that
+  account has extra usage on.
+- An account whose login is refused (401) even with a freshly renewed token is paused: the automatic
+  swap skips it, `quota` says so, and the desktop is notified. A read that succeeds, or a
+  new login, resumes it. Folders already on the account are not moved.
+- `team list`, `team approve`, `team assign` and `team invite` warn about accounts that two or more
+  machines take. `team list --json` gains `sharedAccounts`.
+- Events `account-paused` and `account-resumed`.
+
+### Changed
+
+- The automatic swap picks the account that would lose the most quota at its weekly reset (room left
+  per hour to the reset), where it used to pick the one with the most room. The 10-point margin and
+  the 5-minute wait between swaps are unchanged.
+
 ## [0.10.1] — 2026-12-19
 
 Every installation should move to this release. The vault format is unchanged, and so is the
