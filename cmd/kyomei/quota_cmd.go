@@ -26,12 +26,17 @@ type windowView struct {
 // optional in both: an account never read has none, and a surface written for
 // 0.4.0 ignores it.
 type usageView struct {
-	Windows     []windowView `json:"windows"`
-	Extra       *quota.Extra `json:"extra,omitempty"`
-	ReadAt      *time.Time   `json:"readAt,omitempty"`
-	LastError   string       `json:"lastError,omitempty"`
-	LastErrorAt *time.Time   `json:"lastErrorAt,omitempty"`
-	NextReadAt  *time.Time   `json:"nextReadAt,omitempty"`
+	Windows []windowView `json:"windows"`
+	Extra   *quota.Extra `json:"extra,omitempty"`
+	// ExtraUsage is "on", "off" or "unknown"; only "off" is sure not to bill.
+	ExtraUsage string `json:"extraUsage"`
+	// PausedAt is when the account's login was confirmed refused: no folder
+	// is moved to it on its own until a read succeeds.
+	PausedAt    *time.Time `json:"pausedAt,omitempty"`
+	ReadAt      *time.Time `json:"readAt,omitempty"`
+	LastError   string     `json:"lastError,omitempty"`
+	LastErrorAt *time.Time `json:"lastErrorAt,omitempty"`
+	NextReadAt  *time.Time `json:"nextReadAt,omitempty"`
 }
 
 type planView struct {
@@ -69,6 +74,7 @@ func describeUsage(usage quota.AccountUsage, ok bool, now time.Time) *usageView 
 	view := &usageView{
 		Windows: []windowView{}, LastError: usage.LastError,
 		LastErrorAt: timePtr(usage.LastErrorAt), NextReadAt: timePtr(usage.NextReadAt),
+		ExtraUsage: usage.Reading.ExtraUsage().String(), PausedAt: timePtr(usage.RefusedAt),
 	}
 	if r := usage.Reading; r != nil {
 		view.ReadAt, view.Extra = timePtr(r.ReadAt), r.Extra

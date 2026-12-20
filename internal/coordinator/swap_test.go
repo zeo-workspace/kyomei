@@ -57,8 +57,9 @@ func newSwapRig(t *testing.T, policy strategy.Policy) *swapRig {
 func (r *swapRig) usage(t *testing.T, account int, fiveHour float64) {
 	t.Helper()
 	reading := quota.Reading{
-		ReadAt:  testNow,
-		Windows: []quota.Window{{Name: quota.FiveHour, Percent: fiveHour, ResetsAt: testNow.Add(time.Hour)}},
+		ReadAt:     testNow,
+		ExtraState: quota.ExtraOff,
+		Windows:    []quota.Window{{Name: quota.FiveHour, Percent: fiveHour, ResetsAt: testNow.Add(time.Hour)}},
 	}
 	if err := r.keyring.QuotaStore.Update(context.Background(), func(c *quota.Cache) error {
 		c.Record(account, reading, nil, testNow)

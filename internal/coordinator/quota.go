@@ -128,15 +128,26 @@ func (k *Keyring) pollOne(ctx context.Context, number int) QuotaPolled {
 	}
 
 	reading, readErr := k.Quota.Read(ctx, accessToken)
+	refused := false
+	if quota.FailureCode(readErr) == unauthorized {
+		reading, refused, readErr = k.confirmRefusal(ctx, number, accessToken, readErr)
+	}
 	p.Read = true
 	p.Error = quota.FailureCode(readErr)
+	var before, after quota.AccountUsage
 	if err := k.QuotaStore.Update(ctx, func(c *quota.Cache) error {
+		before, _ = c.Of(number)
 		c.Record(number, reading, readErr, k.Renewal.Now())
+		if refused {
+			c.Refuse(number, k.Renewal.Now())
+		}
+		after, _ = c.Of(number)
 
 		return nil
 	}); err != nil {
 		p.Error = fmt.Sprintf("cache: %v", err)
 	}
+	k.noteRefusal(ctx, number, before.Paused(), after.Paused())
 
 	if readErr != nil {
 		k.emit(ctx, observability.EventPollThrottled, number, slog.String("reason", p.Error))

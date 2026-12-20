@@ -27,6 +27,13 @@ type DirPolicy struct {
 	// warning is raised once per episode, not every minute.
 	ExhaustedAt     time.Time `json:"exhaustedAt,omitzero"`
 	ExhaustedWindow string    `json:"exhaustedWindow,omitempty"`
+	// ExhaustedHeld is the last decision's Held while exhausted.
+	ExhaustedHeld string `json:"exhaustedHeld,omitempty"`
+}
+
+// ClearExhausted ends the directory's exhausted episode.
+func (d *DirPolicy) ClearExhausted() {
+	d.ExhaustedAt, d.ExhaustedWindow, d.ExhaustedHeld = time.Time{}, "", ""
 }
 
 // PolicyFile is the policy file: one entry per config directory.

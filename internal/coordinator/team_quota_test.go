@@ -13,7 +13,7 @@ import (
 )
 
 func readingAt(percent float64) quota.Reading {
-	return quota.Reading{Windows: []quota.Window{{Name: "five_hour", Percent: percent, ResetsAt: testNow.Add(2 * time.Hour)}}, ReadAt: testNow}
+	return quota.Reading{Windows: []quota.Window{{Name: "five_hour", Percent: percent, ResetsAt: testNow.Add(2 * time.Hour)}}, ExtraState: quota.ExtraOff, ReadAt: testNow}
 }
 
 // A member learns the usage of the accounts it was assigned, from the

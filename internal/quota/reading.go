@@ -35,9 +35,11 @@ type Extra struct {
 
 // Reading is one answer of the usage endpoint for one account.
 type Reading struct {
-	Windows []Window  `json:"windows"`
-	Extra   *Extra    `json:"extra,omitempty"`
-	ReadAt  time.Time `json:"readAt"`
+	Windows []Window `json:"windows"`
+	Extra   *Extra   `json:"extra,omitempty"`
+	// ExtraState is what the endpoint said of extra usage (ExtraUsage reads it).
+	ExtraState ExtraState `json:"extraUsage,omitempty"`
+	ReadAt     time.Time  `json:"readAt"`
 }
 
 // Window returns the window named name, or nil.
@@ -119,7 +121,7 @@ type rawWindow struct {
 }
 
 type rawExtra struct {
-	IsEnabled    bool     `json:"is_enabled"`
+	IsEnabled    *bool    `json:"is_enabled"`
 	UsedCredits  *float64 `json:"used_credits"`
 	MonthlyLimit *float64 `json:"monthly_limit"`
 	Utilization  *float64 `json:"utilization"`
@@ -175,19 +177,7 @@ func Parse(raw []byte, now time.Time) (Reading, error) {
 		}
 	}
 
-	var extra rawExtra
-	if json.Unmarshal(top["extra_usage"], &extra) == nil && extra.IsEnabled && extra.UsedCredits != nil && extra.Utilization != nil {
-		e := &Extra{Used: *extra.UsedCredits / 100, Percent: *extra.Utilization, Currency: extra.Currency, ResetsAt: parseTime(extra.ResetsAt)}
-		if extra.MonthlyLimit == nil {
-			e.Unlimited = true
-		} else {
-			e.Limit = *extra.MonthlyLimit / 100
-		}
-		if e.Currency == "" {
-			e.Currency = "USD"
-		}
-		reading.Extra = e
-	}
+	reading.ExtraState, reading.Extra = parseExtra(top["extra_usage"])
 
 	return reading, nil
 }

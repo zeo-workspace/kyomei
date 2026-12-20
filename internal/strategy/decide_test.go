@@ -12,7 +12,7 @@ import (
 var now = time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
 
 func reading(fiveHour, weekly float64, extra ...quota.Window) *quota.Reading {
-	r := &quota.Reading{ReadAt: now.Add(-time.Minute)}
+	r := &quota.Reading{ReadAt: now.Add(-time.Minute), ExtraState: quota.ExtraOff}
 	if fiveHour >= 0 {
 		r.Windows = append(r.Windows, quota.Window{Name: quota.FiveHour, Percent: fiveHour, ResetsAt: now.Add(2 * time.Hour)})
 	}
@@ -115,8 +115,8 @@ func TestDecide(t *testing.T) {
 			name: "a-tie-goes-to-the-earliest-five-hour-reset", policy: policy, current: 1,
 			accounts: []Candidate{
 				acct(1, reading(95, 5)),
-				acct(2, &quota.Reading{ReadAt: now, Windows: []quota.Window{{Name: quota.FiveHour, Percent: 20, ResetsAt: now.Add(4 * time.Hour)}}}),
-				acct(3, &quota.Reading{ReadAt: now, Windows: []quota.Window{{Name: quota.FiveHour, Percent: 20, ResetsAt: now.Add(time.Hour)}}}),
+				acct(2, &quota.Reading{ReadAt: now, ExtraState: quota.ExtraOff, Windows: []quota.Window{{Name: quota.FiveHour, Percent: 20, ResetsAt: now.Add(4 * time.Hour)}}}),
+				acct(3, &quota.Reading{ReadAt: now, ExtraState: quota.ExtraOff, Windows: []quota.Window{{Name: quota.FiveHour, Percent: 20, ResetsAt: now.Add(time.Hour)}}}),
 			},
 			want: Decision{Swap: true, To: 3, Reason: ReasonOver, Window: quota.FiveHour, Percent: 95},
 		},

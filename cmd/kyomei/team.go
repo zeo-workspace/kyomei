@@ -93,13 +93,16 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 	for _, inv := range state.Invites {
 		invites = append(invites, inviteListView{Name: inv.Name, Accounts: inv.Accounts, ExpiresAt: inv.ExpiresAt, Confirm: inv.Confirm})
 	}
+	shared := sharedAccounts(state, "", nil, a.now())
 	if *asJSON {
 		return writeJSON(a.stdout, struct {
 			SchemaVersion int              `json:"schemaVersion"`
 			Epoch         uint64           `json:"epoch"`
 			Members       []memberView     `json:"members"`
 			Invites       []inviteListView `json:"invites"`
-		}{schemaVersion, state.Epoch, views, invites})
+			// SharedAccounts (0.11.0) are the accounts several machines take.
+			SharedAccounts []sharedAccount `json:"sharedAccounts"`
+		}{schemaVersion, state.Epoch, views, invites, shared})
 	}
 	if len(views) == 0 && len(invites) == 0 {
 		return errNothingToDo
@@ -113,6 +116,9 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 			seen = a.now().Sub(*v.LastSeenAt).Round(time.Second).String() + " ago"
 		}
 		fmt.Fprintf(a.stdout, "%s\t%s\t%s\taccounts %v\tseen %s\n", v.Name, v.Code, v.Status, v.Accounts, seen)
+	}
+	if !onlyPending {
+		warnShared(a.stderr, shared)
 	}
 
 	return nil
@@ -129,6 +135,7 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 		return usageError{"team approve needs CODE (and --accounts, unless an invite already named them)"}
 	}
 	var approved vault.Member
+	var shared []sharedAccount
 	err := a.store.Update(ctx, func(st *vault.State) error {
 		var numbers []int
 		if *refs != "" {
@@ -142,6 +149,7 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 			return err
 		}
 		approved = *m
+		shared = sharedAccounts(st, m.Name, m.Accounts, a.now())
 
 		return nil
 	})
@@ -150,6 +158,7 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 	}
 	a.keyring.Events.Emit(ctx, observability.EventMemberApproved, slog.String("member", approved.Name), slog.String("accounts", fmt.Sprint(approved.Accounts)))
 	fmt.Fprintf(a.stderr, "kyomei: %s is in, receiving accounts %v\n", approved.Name, approved.Accounts)
+	warnShared(a.stderr, shared)
 	fmt.Fprintln(a.stdout, approved.ID)
 
 	return nil
@@ -166,6 +175,7 @@ func (a *app) teamAssign(ctx context.Context, args []string) error {
 		return usageError{"team assign needs NAME and --accounts"}
 	}
 	var assigned vault.Member
+	var shared []sharedAccount
 	err := a.store.Update(ctx, func(st *vault.State) error {
 		numbers, err := resolveRefs(st, *refs)
 		if err != nil {
@@ -176,6 +186,7 @@ func (a *app) teamAssign(ctx context.Context, args []string) error {
 			return err
 		}
 		assigned = *m
+		shared = sharedAccounts(st, m.Name, m.Accounts, a.now())
 
 		return nil
 	})
@@ -183,6 +194,7 @@ func (a *app) teamAssign(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintf(a.stderr, "kyomei: %s now receives accounts %v\n", assigned.Name, assigned.Accounts)
+	warnShared(a.stderr, shared)
 
 	return nil
 }

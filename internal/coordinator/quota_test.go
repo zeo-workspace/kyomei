@@ -27,7 +27,7 @@ func (f *FakeUsageEndpoint) Read(_ context.Context, accessToken string) (quota.R
 		return quota.Reading{}, f.err
 	}
 
-	return quota.Reading{Windows: []quota.Window{{Name: quota.FiveHour, Percent: f.percent}}, ReadAt: testNow}, nil
+	return quota.Reading{Windows: []quota.Window{{Name: quota.FiveHour, Percent: f.percent}}, ExtraState: quota.ExtraOff, ReadAt: testNow}, nil
 }
 
 func (f *FakeUsageEndpoint) calls() int {

@@ -30,6 +30,8 @@ type AccountUsage struct {
 	// account may be read again.
 	IntervalSeconds int64     `json:"intervalSeconds"`
 	NextReadAt      time.Time `json:"nextReadAt"`
+	// RefusedAt is when the account's login was confirmed refused (Refuse).
+	RefusedAt time.Time `json:"refusedAt,omitzero"`
 }
 
 // Cache is the quota file: one entry per vault account number.
@@ -52,11 +54,33 @@ func (c *Cache) Record(number int, reading Reading, err error, now time.Time) {
 	} else {
 		r := reading
 		usage.Reading, usage.LastError, usage.LastErrorAt = &r, "", time.Time{}
+		usage.RefusedAt = time.Time{}
 	}
 	usage.IntervalSeconds = int64(next / time.Second)
 	usage.NextReadAt = now.Add(next)
 	c.Accounts[key(number)] = usage
 }
+
+// Refuse marks account number's login as refused: it is out of the automatic
+// choices until a read of it succeeds (Record).
+func (c *Cache) Refuse(number int, now time.Time) {
+	usage, ok := c.Accounts[key(number)]
+	if ok && !usage.Paused() {
+		usage.RefusedAt = now
+		c.Accounts[key(number)] = usage
+	}
+}
+
+// Resume ends a pause and makes the account due: it has a new login.
+func (c *Cache) Resume(number int) {
+	if usage, ok := c.Accounts[key(number)]; ok && usage.Paused() {
+		usage.RefusedAt, usage.NextReadAt = time.Time{}, time.Time{}
+		c.Accounts[key(number)] = usage
+	}
+}
+
+// Paused answers whether the account's login was last seen refused.
+func (u AccountUsage) Paused() bool { return !u.RefusedAt.IsZero() }
 
 // Due answers whether account number may be read at now.
 func (c *Cache) Due(number int, now time.Time) bool {

@@ -24,7 +24,7 @@ func (r ForbiddenUsageReader) Read(context.Context, string) (quota.Reading, erro
 }
 
 func usageOf(percent float64) quota.Reading {
-	return quota.Reading{Windows: []quota.Window{{Name: "five_hour", Percent: percent, ResetsAt: time.Now().Add(2 * time.Hour)}}, ReadAt: time.Now()}
+	return quota.Reading{Windows: []quota.Window{{Name: "five_hour", Percent: percent, ResetsAt: time.Now().Add(2 * time.Hour)}}, ExtraState: quota.ExtraOff, ReadAt: time.Now()}
 }
 
 // The swap the proposal describes: the folder's team account crosses the

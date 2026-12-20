@@ -24,7 +24,7 @@ func cachedReading(t *testing.T, readAt time.Time) {
 			{Name: quota.FiveHour, Percent: 42, ResetsAt: readAt.Add(3 * time.Hour)},
 			{Name: "seven_day", Percent: 61, ResetsAt: readAt.Add(5 * 24 * time.Hour)},
 		},
-		ReadAt: readAt,
+		ReadAt: readAt, ExtraState: quota.ExtraOff,
 	}
 	if err := store.Update(context.Background(), func(c *quota.Cache) error {
 		c.Record(1, reading, nil, readAt)

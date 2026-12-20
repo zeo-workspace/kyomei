@@ -33,7 +33,7 @@ func writeQuotaCache(t *testing.T, weekly map[int]float64) {
 		accounts[strconv.Itoa(number)] = map[string]any{
 			"reading": map[string]any{
 				"windows": []map[string]any{{"name": "seven_day", "percent": percent, "resetsAt": now.Add(72 * time.Hour)}},
-				"readAt":  now,
+				"readAt":  now, "extraUsage": "off",
 			},
 			"intervalSeconds": 180,
 			"nextReadAt":      now.Add(time.Hour),

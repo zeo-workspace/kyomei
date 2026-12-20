@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/observability"
@@ -17,22 +16,24 @@ import (
 
 // SwapResult is one policy directory's part of an AutoSwap run.
 type SwapResult struct {
-	ConfigDir string  `json:"configDir"`
-	From      int     `json:"from,omitempty"`
-	To        int     `json:"to,omitempty"`
-	Swapped   bool    `json:"swapped"`
-	Exhausted bool    `json:"exhausted,omitempty"`
-	Reason    string  `json:"reason"`
-	Window    string  `json:"window,omitempty"`
-	Percent   float64 `json:"percent,omitempty"`
-	Error     string  `json:"error,omitempty"`
+	ConfigDir string `json:"configDir"`
+	From      int    `json:"from,omitempty"`
+	To        int    `json:"to,omitempty"`
+	Swapped   bool   `json:"swapped"`
+	Exhausted bool   `json:"exhausted,omitempty"`
+	// Held says what kept the accounts with room out (strategy.HeldExtraUsage).
+	Held    string  `json:"held,omitempty"`
+	Reason  string  `json:"reason"`
+	Window  string  `json:"window,omitempty"`
+	Percent float64 `json:"percent,omitempty"`
+	Error   string  `json:"error,omitempty"`
 	// Notify is set on the run that found a directory exhausted for the
 	// first time in an episode: the one run that should tell a human.
 	Notify bool `json:"notify,omitempty"`
 }
 
 // AutoSwap moves every policy directory whose account is over a threshold to
-// the account with the most headroom, in place: the badge is rewritten under
+// the account strategy.Decide picks, in place: the badge is rewritten under
 // Claude Code's locks, as `deliver` does, and a running session uses it on its
 // next request (inplace-swap-probe, 2026-12-03). Nothing restarts.
 func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
@@ -96,7 +97,7 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 // apply carries out one decision.
 func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy.Decision, entry strategy.DirPolicy) SwapResult {
 	result := SwapResult{
-		ConfigDir: dir, From: current, Reason: d.Reason, Window: d.Window, Percent: d.Percent, Exhausted: d.Exhausted,
+		ConfigDir: dir, From: current, Reason: d.Reason, Window: d.Window, Percent: d.Percent, Exhausted: d.Exhausted, Held: d.Held,
 	}
 	// configDir: the journal has to say which folder moved, with twelve of
 	// them under one policy (2026-12-06).
@@ -115,6 +116,9 @@ func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy
 	case d.Exhausted:
 		if entry.ExhaustedAt.IsZero() {
 			result.Notify = true
+			if d.Held != "" {
+				attrs = append(attrs, slog.String("held", d.Held))
+			}
 			k.emit(ctx, observability.EventQuotaExhausted, current, attrs...)
 		}
 	}
@@ -191,6 +195,8 @@ func candidatesOf(state *vault.State, cache *quota.Cache, disabled map[int]bool)
 		}
 		if usage, ok := cache.Of(a.Number); ok {
 			c.Reading = usage.Reading
+			// Its login is refused: no directory is moved there on its own.
+			c.Eligible = c.Eligible && !usage.Paused()
 		}
 		candidates = append(candidates, c)
 	}
@@ -233,7 +239,7 @@ func (k *Keyring) DeliverChoice(ctx context.Context, ref, configDir string) (Del
 	err = k.Policies.Update(ctx, func(f *strategy.PolicyFile) error {
 		if _, still := f.Dirs[dir]; still {
 			entry.LastSwapAt, entry.LastSwapTo = now, choice.Account
-			entry.ExhaustedAt, entry.ExhaustedWindow = zeroTime, ""
+			entry.ClearExhausted()
 			f.Dirs[dir] = entry
 		}
 
@@ -304,13 +310,14 @@ func (k *Keyring) recordSwaps(ctx context.Context, results []SwapResult) error {
 			switch {
 			case r.Swapped:
 				entry.LastSwapAt, entry.LastSwapTo = now, r.To
-				entry.ExhaustedAt, entry.ExhaustedWindow = zeroTime, ""
+				entry.ClearExhausted()
 			case r.Exhausted:
 				if entry.ExhaustedAt.IsZero() {
 					entry.ExhaustedAt, entry.ExhaustedWindow = now, r.Window
 				}
+				entry.ExhaustedHeld = r.Held
 			case r.Reason == strategy.ReasonUnder:
-				entry.ExhaustedAt, entry.ExhaustedWindow = zeroTime, ""
+				entry.ClearExhausted()
 			}
 			f.Dirs[r.ConfigDir] = entry
 		}
@@ -348,8 +355,6 @@ func (k *Keyring) Tick(ctx context.Context) (TickResult, error) {
 
 	return result, errors.Join(errs...)
 }
-
-var zeroTime time.Time
 
 // SetPolicy gives config dir its swap policy.
 func (k *Keyring) SetPolicy(ctx context.Context, configDir string, p strategy.Policy) error {

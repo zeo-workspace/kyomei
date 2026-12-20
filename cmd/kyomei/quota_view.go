@@ -112,6 +112,13 @@ func (a *app) printWindows(u *usageView, now time.Time) {
 		fmt.Fprintln(a.stdout, line)
 	}
 
+	if u.PausedAt != nil {
+		fmt.Fprintln(a.stdout, "     PAUSED — Claude refuses its login (401), so no folder is moved to it; check the account, or run kyomei add")
+	}
+	if line := extraLine(u); line != "" {
+		fmt.Fprintln(a.stdout, "     "+line)
+	}
+
 	var status []string
 	if u.ReadAt != nil {
 		status = append(status, "read "+countdown(now.Sub(*u.ReadAt))+" ago")
@@ -128,6 +135,23 @@ func (a *app) printWindows(u *usageView, now time.Time) {
 	}
 	if len(status) > 0 {
 		fmt.Fprintln(a.stdout, "     "+strings.Join(status, " · "))
+	}
+}
+
+// extraLine says whether the account may bill past its plan; nothing when it
+// is known not to, or was never read.
+func extraLine(u *usageView) string {
+	switch {
+	case u.ReadAt == nil || u.ExtraUsage == string(quota.ExtraOff):
+		return ""
+	case u.ExtraUsage != string(quota.ExtraOn):
+		return "extra usage: not reported — left out of the automatic swap"
+	case u.Extra == nil:
+		return "extra usage ON — left out of the automatic swap"
+	case u.Extra.Unlimited:
+		return fmt.Sprintf("extra usage ON, %.2f %s used, no limit — left out of the automatic swap", u.Extra.Used, u.Extra.Currency)
+	default:
+		return fmt.Sprintf("extra usage ON, %.2f of %.2f %s — left out of the automatic swap", u.Extra.Used, u.Extra.Limit, u.Extra.Currency)
 	}
 }
 

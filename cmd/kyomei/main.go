@@ -57,7 +57,9 @@ const usage = `usage: kyomei <command> [flags]
                                              each account's usage: plan, 5 h and weekly windows, pace,
                                              login health, and the folders taking it (● running)
   policy --config-dir DIR [--five-hour N] [--weekly N] [--model NAME=N]... [--pool REF,REF|all]
-                                             swap DIR to the account with the most room when a window reaches N %
+         [--allow-extra-usage[=false]]       swap DIR when a window reaches N %, to the account that would lose the
+                                             most quota at its weekly reset; never to one with paid extra usage on,
+                                             or not known to be off, unless --allow-extra-usage
   policy --config-dir DIR --off | --list [--json]
                                              remove DIR's policy; list every policy
   tick [--json]                              the timer's run: redeliver, read the due accounts' usage, swap

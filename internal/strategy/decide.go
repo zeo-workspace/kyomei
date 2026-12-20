@@ -18,6 +18,9 @@ type Policy struct {
 	Weekly   float64            `json:"weekly,omitempty"`
 	Models   map[string]float64 `json:"models,omitempty"`
 	Pool     []int              `json:"pool,omitempty"`
+	// AllowExtraUsage lets the directory move to an account that may bill
+	// past its plan. Off, only one read as having extra usage off is chosen.
+	AllowExtraUsage bool `json:"allowExtraUsage,omitempty"`
 }
 
 // Candidate is one vault account as Decide sees it: its last reading (nil
@@ -55,6 +58,9 @@ type Decision struct {
 	Reason    string
 	Window    string
 	Percent   float64
+	// Held says what kept every account with room out (HeldExtraUsage), ""
+	// when none had the room.
+	Held string
 }
 
 // The decision's constants (hub docs/KYOMEI-QUOTA-SWAP-PROPOSAL.md, Part C).
@@ -70,9 +76,8 @@ const (
 )
 
 // Decide answers whether the directory on account current should move, and
-// where: to the eligible account in the pool with the most headroom -- the
-// lowest use across the watched windows -- none of whose watched windows is at
-// its threshold. A window an account's reading lacks counts as 0 % (the
+// where: to the eligible account in the pool whose weekly quota would be lost
+// soonest (pick), none of whose watched windows is at its threshold. A window an account's reading lacks counts as 0 % (the
 // endpoint omits an idle 5 h window).
 func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time) Decision {
 	var mine *quota.Reading
@@ -100,26 +105,11 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 	}
 
 	ceiling := p.score(mine) - Margin
-	best, bestScore, found := Candidate{}, 0.0, false
-	for _, c := range accounts {
-		if c.Account == current || !c.Eligible || !p.inPool(c.Account) || !fresh(c.Reading, now) {
-			continue
-		}
-		if len(p.Pool) == 0 && plan != "" && c.Plan != "" && c.Plan != plan {
-			continue
-		}
-		if _, _, isOver := p.over(c.Reading); isOver {
-			continue
-		}
-		score := p.score(c.Reading)
-		if score > ceiling {
-			continue
-		}
-		if !found || score < bestScore || (score == bestScore && earlierReset(c.Reading, best.Reading)) {
-			best, bestScore, found = c, score, true
-		}
-	}
+	best, found, held := p.pick(current, plan, ceiling, accounts, now)
 	if !found {
+		if held {
+			decision.Held = HeldExtraUsage
+		}
 		decision.Exhausted, decision.Reason = true, ReasonExhausted
 
 		return decision

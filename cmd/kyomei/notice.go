@@ -58,6 +58,8 @@ func (a *app) noticeFailures(ctx context.Context, err error) {
 }
 
 func (a *app) noticeOne(ctx context.Context, number int) {
+	usage, _ := a.quotaCache().Of(number)
+	paused := usage.Paused()
 	var notice platform.LoginNotice
 	var previous *time.Time
 	now := a.now().UTC()
@@ -69,6 +71,9 @@ func (a *app) noticeOne(ctx context.Context, number int) {
 			return err
 		}
 		reason := a.noticeReason(*account)
+		if reason == "" && paused {
+			reason = platform.ReasonAccessRefused
+		}
 		if reason == "" {
 			return errNoNotice
 		}
@@ -139,6 +144,24 @@ func (a *app) noticeReason(account vault.Account) string {
 	}
 
 	return ""
+}
+
+// noticePausedAccounts tells the desktop about every account kyomei stopped
+// choosing because its login is refused, whichever process found that out.
+func (a *app) noticePausedAccounts(ctx context.Context) {
+	if _, silent := a.notifier.(silentNotifier); silent {
+		return
+	}
+	state, err := a.store.Read()
+	if err != nil {
+		return
+	}
+	cache := a.quotaCache()
+	for _, account := range state.Accounts {
+		if usage, _ := cache.Of(account.Number); usage.Paused() && account.ExportedAt == nil {
+			a.noticeOne(ctx, account.Number)
+		}
+	}
 }
 
 // noticeExpiringSetupTokens tells the desktop about every long-lived account in its last month,

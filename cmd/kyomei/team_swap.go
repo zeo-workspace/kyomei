@@ -105,7 +105,7 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 			}
 		}
 		d := strategy.Decide(policy, current, pool, a.now(), entry.LastSwapAt)
-		result := coordinator.SwapResult{ConfigDir: dir, From: current, Reason: d.Reason, Window: d.Window, Percent: d.Percent, Exhausted: d.Exhausted}
+		result := coordinator.SwapResult{ConfigDir: dir, From: current, Reason: d.Reason, Window: d.Window, Percent: d.Percent, Exhausted: d.Exhausted, Held: d.Held}
 		attrs := []any{slog.String("configDir", dir), slog.Int("from", current), slog.String("window", d.Window), slog.Float64("percent", d.Percent)}
 		switch {
 		case d.Swap:
@@ -119,7 +119,7 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 			result.Swapped = true
 			a.log.InfoContext(ctx, "team folder swapped to another assigned account", append(attrs, slog.Int("to", d.To))...)
 		case d.Exhausted && entry.ExhaustedAt.IsZero():
-			a.log.WarnContext(ctx, "a team folder's account is at its limit and no other assigned account has room", attrs...)
+			a.log.WarnContext(ctx, "a team folder's account is at its limit and no other assigned account has room", append(attrs, slog.String("held", d.Held))...)
 		}
 		results = append(results, result)
 	}

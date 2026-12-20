@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"math"
 	"slices"
@@ -55,6 +56,9 @@ type policyDirView struct {
 	LastSwapTo      int        `json:"lastSwapTo,omitempty"`
 	ExhaustedAt     *time.Time `json:"exhaustedAt,omitempty"`
 	ExhaustedWindow string     `json:"exhaustedWindow,omitempty"`
+	// ExhaustedHeld is "extra-usage" when the accounts with room were left
+	// out because they may bill past their plan.
+	ExhaustedHeld string `json:"exhaustedHeld,omitempty"`
 }
 
 type policyListView struct {
@@ -72,6 +76,7 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	fiveHour := fs.String("five-hour", "", "swap when the 5-hour window reaches this percent")
 	weekly := fs.String("weekly", "", "swap when the weekly window reaches this percent")
 	pool := fs.String("pool", "", "the accounts the directory may move to (REF,REF,...; \"all\" for every one)")
+	allowExtra := fs.Bool("allow-extra-usage", false, "may also move to an account with paid extra usage on, or not known to be off")
 	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
 	models := modelFlags{}
 	fs.Var(models, "model", "swap when a model's weekly window reaches PERCENT (NAME=PERCENT, repeatable)")
@@ -91,14 +96,27 @@ func (a *app) policy(ctx context.Context, args []string) error {
 		return a.keyring.ClearPolicy(ctx, *dir)
 	}
 
+	extraSet := false
+	fs.Visit(func(f *flag.Flag) { extraSet = extraSet || f.Name == "allow-extra-usage" })
 	setting := *fiveHour != "" || *weekly != "" || *pool != "" || len(models) > 0
-	if !setting {
+	if !setting && !extraSet {
 		return a.listPolicies(*asJSON, *dir)
 	}
 	if err := a.refusePolicyOnFollower(*dir); err != nil {
 		return err
 	}
-	p := strategy.Policy{Models: map[string]float64(models)}
+	if !setting {
+		return a.allowExtraUsage(ctx, *dir, *allowExtra)
+	}
+	p := strategy.Policy{Models: map[string]float64(models), AllowExtraUsage: *allowExtra}
+	if !extraSet {
+		// A caller that sets thresholds and does not know the flag (Zeo) must
+		// not take back what the operator allowed.
+		var err error
+		if p.AllowExtraUsage, err = a.extraUsageAllowed(*dir); err != nil {
+			return err
+		}
+	}
 	if len(p.Models) == 0 {
 		p.Models = nil
 	}
@@ -146,6 +164,38 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	return a.keyring.SetPolicy(ctx, *dir, p)
 }
 
+// allowExtraUsage changes that one choice of dir's policy.
+func (a *app) allowExtraUsage(ctx context.Context, dir string, allow bool) error {
+	configDir, err := a.configDir(dir)
+	if err != nil {
+		return err
+	}
+
+	return a.keyring.Policies.Update(ctx, func(f *strategy.PolicyFile) error {
+		entry, ok := f.Dirs[configDir]
+		if !ok {
+			return usageError{"--allow-extra-usage needs a policy: give a threshold too (--five-hour, --weekly or --model)"}
+		}
+		entry.Policy.AllowExtraUsage = allow
+		f.Dirs[configDir] = entry
+
+		return nil
+	})
+}
+
+func (a *app) extraUsageAllowed(dir string) (bool, error) {
+	configDir, err := a.configDir(dir)
+	if err != nil {
+		return false, err
+	}
+	file, err := a.keyring.Policies.Read()
+	if err != nil {
+		return false, err
+	}
+
+	return file.Dirs[configDir].Policy.AllowExtraUsage, nil
+}
+
 // resolvePool turns REF,REF into account numbers; "" and "all" are every
 // account (an empty pool).
 func (a *app) resolvePool(raw string) ([]int, error) {
@@ -188,7 +238,7 @@ func (a *app) listPolicies(asJSON bool, only ...string) error {
 			ConfigDir: dir, Policy: entry.Policy, Account: deliveredTo[dir],
 			Slot: h.slot(dir), Notes: h.notes(dir, entry.Policy),
 			LastSwapAt: timePtr(entry.LastSwapAt), LastSwapTo: entry.LastSwapTo,
-			ExhaustedAt: timePtr(entry.ExhaustedAt), ExhaustedWindow: entry.ExhaustedWindow,
+			ExhaustedAt: timePtr(entry.ExhaustedAt), ExhaustedWindow: entry.ExhaustedWindow, ExhaustedHeld: entry.ExhaustedHeld,
 		})
 	}
 	slices.SortFunc(view.Dirs, func(x, y policyDirView) int { return strings.Compare(x.ConfigDir, y.ConfigDir) })
@@ -227,8 +277,15 @@ func policyLine(d policyDirView) string {
 	if len(d.Policy.Pool) > 0 {
 		parts = append(parts, fmt.Sprintf("pool %v", d.Policy.Pool))
 	}
+	if d.Policy.AllowExtraUsage {
+		parts = append(parts, "extra usage allowed")
+	}
 	if d.ExhaustedAt != nil {
-		parts = append(parts, "EXHAUSTED ("+d.ExhaustedWindow+")")
+		exhausted := "EXHAUSTED (" + d.ExhaustedWindow + ")"
+		if d.ExhaustedHeld == strategy.HeldExtraUsage {
+			exhausted += ": the accounts with room have paid extra usage on, or not known to be off (--allow-extra-usage lets it move there)"
+		}
+		parts = append(parts, exhausted)
 	}
 
 	return strings.Join(parts, " · ")
@@ -244,6 +301,7 @@ func (a *app) tick(ctx context.Context, args []string) error {
 	result, err := a.keyring.Tick(ctx)
 	a.followHostSwap(ctx, result.Swaps)
 	a.noticeExpiringSetupTokens(ctx)
+	a.noticePausedAccounts(ctx)
 	a.backupAfterTick(ctx)
 	if *asJSON {
 		if werr := writeJSON(a.stdout, result); werr != nil {

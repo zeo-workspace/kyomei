@@ -95,6 +95,7 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 	}
 
 	view := inviteView{SchemaVersion: schemaVersion, Name: name, Code: code, Confirm: *confirm}
+	var shared []sharedAccount
 	err = a.store.Update(ctx, func(st *vault.State) error {
 		numbers, err := resolveRefs(st, *refs)
 		if err != nil {
@@ -128,6 +129,7 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 		}
 		st.SetInviteAccess(inv.ID, access)
 		view.Invite, view.Accounts, view.ExpiresAt = sealed, inv.Accounts, inv.ExpiresAt
+		shared = sharedAccounts(st, name, inv.Accounts, a.now())
 
 		return nil
 	})
@@ -143,6 +145,7 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 	// it emits member-approved (or member-join-requested under --confirm).
 	a.log.InfoContext(ctx, "invite recorded", slog.String("member", name), slog.String("accounts", fmt.Sprint(view.Accounts)),
 		slog.Time("expiresAt", view.ExpiresAt), slog.Bool("confirm", *confirm))
+	warnShared(a.stderr, shared)
 	if *asJSON {
 		return writeJSON(a.stdout, view)
 	}

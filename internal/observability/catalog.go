@@ -52,6 +52,11 @@ const (
 	EventQuotaSwap      Event = "quota-swap"
 	EventQuotaExhausted Event = "quota-exhausted"
 
+	// An account whose login is confirmed refused leaves the automatic
+	// choices, and comes back with the first read that succeeds (0.11.0).
+	EventAccountPaused  Event = "account-paused"
+	EventAccountResumed Event = "account-resumed"
+
 	// Added with the one-year token (2026-12-07): a long-lived account bypasses the renewal
 	// that every other account's history is made of, so its arrival must leave a trace.
 	EventSetupTokenAdded Event = "setup-token-added"
@@ -207,6 +212,8 @@ var eventDescriptors = map[Event]Descriptor{
 	EventMemberRevoked:       {slog.LevelInfo, "the operator removed a member; its next request is refused"},
 	EventQuotaSwap:           {slog.LevelInfo, "a config dir moved to another account because its own reached the dir's threshold"},
 	EventQuotaExhausted:      {slog.LevelWarn, "a config dir is over its threshold and no account in its pool has the room"},
+	EventAccountPaused:       {slog.LevelWarn, "an account's login is refused even with a new token; it is out of the automatic choices"},
+	EventAccountResumed:      {slog.LevelInfo, "a paused account was read again; it is back in the automatic choices"},
 	EventSetupTokenAdded:     {slog.LevelInfo, "a long-lived setup token was stored as an account that will never renew"},
 
 	// Business events: the host got an account's full login back and the vault

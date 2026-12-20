@@ -22,6 +22,10 @@ const (
 	// ReasonSetupTokenExpiring: a long-lived setup token (ROADMAP 3.13) is in its last month. It
 	// cannot be renewed, only replaced by a new one.
 	ReasonSetupTokenExpiring = "setup_token_expiring"
+	// ReasonAccessRefused: a freshly renewed access token is refused (401), so
+	// kyomei stopped choosing the account on its own. A tray that does not
+	// know it reads it as refused.
+	ReasonAccessRefused = "access_refused"
 )
 
 // traySocketName is zeo-systray's datagram socket under $XDG_RUNTIME_DIR
@@ -147,6 +151,10 @@ func noticeText(notice LoginNotice) (string, string) {
 	if notice.Reason == ReasonSetupTokenExpiring {
 		return name + " expires soon",
 			"Its one-year setup token ends within 30 days and cannot be renewed. Mint a new one with claude setup-token and add it with: kyomei add --setup-token"
+	}
+	if notice.Reason == ReasonAccessRefused {
+		return name + " is paused",
+			"Claude refuses this account even with a new token, so no folder is moved to it. Check the account at claude.ai, or log in again with: kyomei add"
 	}
 	if notice.Reason == ReasonRenewalFailing {
 		return name + " cannot renew",

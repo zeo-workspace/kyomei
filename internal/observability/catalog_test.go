@@ -74,6 +74,10 @@ var laterEvents = []Event{
 	// "nowhere to go" must leave a trace.
 	"quota-swap",
 	"quota-exhausted",
+	// 2026-12-19: an account leaving the rotation on its own, and its return
+	// (ROADMAP 4.1), explain every later swap that skips it.
+	"account-paused",
+	"account-resumed",
 	// 2026-12-07: the one-year token (ROADMAP 3.13) is an account with no renewal history;
 	// the day it was added is the only record of where its year started.
 	"setup-token-added",
