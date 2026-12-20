@@ -16,6 +16,8 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-20
+
 The vault format, the team protocol and the dependencies are unchanged. **Zeo:** `bind` exits non-zero
 when the folder's badge could not be written (3 when the folder is busy or the account needs a login),
 where it used to exit 0; the binding is recorded either way. `deliver` exits 3 on a folder whose own

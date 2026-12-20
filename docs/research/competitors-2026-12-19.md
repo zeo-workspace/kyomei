@@ -1,6 +1,6 @@
-# Competitors — feature parity table, kyōmei 0.11.0
+# Competitors — feature parity table, kyōmei 0.12.0
 
-> **Date:** 2026-12-19 · **Updates:** the comparison in
+> **Date:** 2026-12-19, rows 13, 15 and 16 updated 2026-12-20 with 0.12.0 · **Updates:** the comparison in
 > [`competitors-2026-12-12.md`](competitors-2026-12-12.md) (kyōmei 0.8.0). That file remains the
 > source for the ban-risk reasoning, the claudectl source review and the projects not listed here.
 >
@@ -16,7 +16,7 @@
 
 | Project | Version · date | ★ | How it works | Ban risk (12-12 axis) |
 |---|---|---|---|---|
-| **kyōmei** | 0.11.0 · 12-19 | — | credential swap + team coordinator | Low alone · **High** as a team |
+| **kyōmei** | 0.12.0 · 12-20 | — | credential swap + team coordinator | Low alone · **High** as a team |
 | [claude-swap](https://github.com/realiti4/claude-swap) | 1.7.0 · 12-14 | 5.5k | credential swap | Low |
 | [clauth](https://github.com/uwuclxdy/clauth) | 0.18.2 · 11-03 | 369 | credential swap + config dirs | Low |
 | [ccdaddy](https://github.com/Kweiza/ccdaddy) | 0.31.0 · 11-12 | 1 | credential swap; proxy for Codex | Low |
