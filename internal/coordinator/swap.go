@@ -9,6 +9,7 @@ import (
 
 	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/observability"
+	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
@@ -69,7 +70,10 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	}
 	slices.Sort(dirs)
 
-	followers := k.followers()
+	// A folder whose locks are held is decided again on the next run; it does
+	// not delay the swap of the folders after it.
+	ctx = platform.WithBriefLocks(ctx)
+	followers, held := k.followers(), k.onHold()
 	results := make([]SwapResult, 0, len(dirs))
 	for _, dir := range dirs {
 		entry := policies.Dirs[dir]
@@ -78,6 +82,11 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 		// on 2026-12-17, swapping the folder away and back within the hour.
 		if followers[dir] {
 			results = append(results, SwapResult{ConfigDir: dir, Reason: "follows-active"})
+
+			continue
+		}
+		if held(dir) {
+			results = append(results, SwapResult{ConfigDir: dir, Reason: "on-hold"})
 
 			continue
 		}
@@ -185,6 +194,24 @@ func (k *Keyring) followers() map[string]bool {
 	return out
 }
 
+// onHold answers whether a folder is on hold now (`kyomei hold`). An unreadable
+// placement file holds none, as it disables none.
+func (k *Keyring) onHold() func(dir string) bool {
+	placement := &strategy.PlacementFile{}
+	if k.Placement != nil {
+		if read, err := k.Placement.Read(); err == nil {
+			placement = read
+		}
+	}
+	now := k.Renewal.Now()
+
+	return func(dir string) bool {
+		_, held := placement.HeldUntil(dir, now)
+
+		return held
+	}
+}
+
 // candidatesOf is every vault account as the strategy sees it.
 func candidatesOf(state *vault.State, cache *quota.Cache, disabled map[int]bool) []strategy.Candidate {
 	candidates := make([]strategy.Candidate, 0, len(state.Accounts))
@@ -282,6 +309,11 @@ func (k *Keyring) choose(ref, dir string) (asked, current int, choice strategy.C
 		}
 	}
 	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache, k.disabled(state)), k.Renewal.Now())
+	if choice.Account != account.Number && choice.Account != current && current != 0 && k.onHold()(dir) {
+		// On hold, a delivery does not pick a third account: the folder
+		// stays on the one it has.
+		choice.Account, choice.Reason = current, strategy.ReasonKept
+	}
 
 	return account.Number, current, choice, entry, true
 }

@@ -1284,14 +1284,14 @@ new decision, recorded there.
 | S2 | `spike-sessionstart-ordering` | — |
 | S3 | `spike-vault-migration-policy` | — · **raised** (review 2026-12-02) |
 | 1.1, 1.2 | `refresh-cas-and-persistence-queue` | ◐ 1.1, 1.2 CAS on the vault · owed: 1.2.2 queue and 1.2.3 cooldown, as written |
-| 1.3, 1.4 | `refresh-idle-and-quarantine` | ◐ 1.4, plus renewal health on each account (`quarantinedAt`, `lastRenewedAt`, `lastRenewError`, `consecutiveFailures`, `notifiedAt`), `needsLogin` in `list --json`, `renew-failed` and a desktop notice at most daily (2026-12-02, `feat/relogin-notify`) · owed: 1.3 idle renewal |
+| 1.3, 1.4 | `refresh-idle-and-quarantine` | ◐ 1.4, plus renewal health on each account (`quarantinedAt`, `lastRenewedAt`, `lastRenewError`, `consecutiveFailures`, `notifiedAt`), `needsLogin` in `list --json`, `renew-failed` and a desktop notice at most daily (2026-12-02, `feat/relogin-notify`) · 1.3 ✅ by the usage poll: `tick` and `kyomeid` read every account, and a read renews a token about to end; proved by a test in 0.12.0 |
 | 1.5 | `active-account-detection` | — |
 | 1.6, 1.7 | `hook-logout-alarm` | ◐ 1.7 as `renew REF` · owed: 1.6, `--idle` |
 | S4 | `spike-switch-latency-budget` | ✗ retired — story 003 ran the switch live |
 | 2.1 | `quota-polling-budget` | ◐ 0.5.0/0.5.1 (`c4c26f7`, `3e41889`): one reader per account per machine, cache in `quota.json`, 5 min / 2 min past 70 % / 3 min for an account in use, 429 → 30 min, `usageAgeSeconds`-style staleness · owed: the story's gate (one hour of polling, zero 429s), 2.1.2 AIMD as written |
 | 2.2, 2.3 | `quota-projection-and-scoping` | ◐ 0.5.0 (`c4c26f7`, `8c0c132`): `pacePoints`, `projectedFullAt`, per-model weekly limits, extra usage, the terminal view · owed: a weak-projection label early in a window (2.2), the story's gate |
 | 2.4 | `strategy-table-exhaustive` | ◐ 2.4.3 headroom selection only, in the automatic swap (`3537e80`, 0.5.0) · owed: the strategy table and its exhaustiveness test (2.4.1/2.4.2), nearest-reset policy (folds into 2.13) |
-| 2.5, 2.6 | `suggest-and-pool-control` | ◐ 2.5 rewritten as automatic swap by policy, shipped 0.5.0 (`3537e80`; team folders and mixed pools `f75458d`, `6090c07`, 0.8.0) — slug kept as recorded · owed: 2.6 `disable`/`enable`, the story's gate |
+| 2.5, 2.6 | `suggest-and-pool-control` | ◐ 2.5 rewritten as automatic swap by policy, shipped 0.5.0 (`3537e80`; team folders and mixed pools `f75458d`, `6090c07`, 0.8.0) — slug kept as recorded · 2.6 `disable`/`enable` (0.9.0) · owed: the story's gate |
 | 2.7 | `event-stream-watch` | — |
 | 2.8, 2.9 | `systemd-unit-and-doctor` | ◐ 2.8: the `kyomei-redeliver` timer runs `tick` every minute (0.5.0) and `kyomeid.service` exists; `kyomeid` warns when linger is off (0.8.0) · owed: adopting both under the story's gate (exit-status checks 2.8.1/2.8.2), 2.9 `doctor` |
 | S5 | `spike-tailscale-mesh` | ✗ replaced by the proposal's P0 probes — one run on 2026-12-02 (`3df9112`: a session crossed a real renewal on a member's badge, new badge 0.5 s after it); Access in front of the coordinator measured (`118512f`) · still owed: long-poll under Cloudflare's 100 s |
@@ -1315,7 +1315,9 @@ new decision, recorded there.
 | 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer; a `deliver` that renews rewrites the account's other directories, and `deliver --json` answers `needs-login` (2026-12-02) · owed: its story — consumed by Zeo `0218`/`0219` |
 | 2.11 | *(no slug)* | ✅ 0.11.0: an account with paid extra usage on, or not known to be off, is never an automatic target; `policy --allow-extra-usage` lifts it per folder |
 | 2.13 | *(no slug)* | ◐ 0.11.0: room ÷ hours to the weekly reset · owed: the weighing by live sessions |
-| 1.8, 2.10, 2.12, 3.15 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
+| 1.8 | *(no slug)* | ✅ 0.12.0: a desktop notice from three days before a login ends, once a day; `loginExpiresAt` in `list --json` · open: whether the endpoint sends `refresh_token_expires_in` (the `renew` event's `loginExpiryGiven` says) |
+| 2.10 | *(no slug)* | ✅ 0.12.0: `hold --config-dir DIR --for 4h`; ends by time alone, so no owner can leave it behind |
+| 2.12, 3.15 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — · 6.1 deferred indefinitely; 6.3, 6.4 fold into 2.1 |
 
 ---

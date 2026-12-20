@@ -115,7 +115,7 @@ func Badge(block json.RawMessage) (json.RawMessage, error) {
 
 	badge := maps.Clone(fields)
 	delete(badge, refreshTokenKey)
-	delete(badge, "refreshTokenExpiresAt")
+	delete(badge, loginExpiryKey)
 
 	return json.Marshal(badge)
 }

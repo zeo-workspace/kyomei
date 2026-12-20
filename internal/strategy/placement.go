@@ -57,12 +57,14 @@ func (r AccountRef) Identifies(uuid, email string) bool {
 	return r.Email != "" && r.Email == email
 }
 
-// PlacementFile is where accounts go: each config directory's binding, and the
-// accounts held out of every automatic choice.
+// PlacementFile is where accounts go: each config directory's binding, the
+// accounts held out of every automatic choice, and the directories on hold.
 type PlacementFile struct {
 	Version  int                `json:"version"`
 	Bindings map[string]Binding `json:"bindings"`
 	Disabled []AccountRef       `json:"disabled,omitempty"`
+	// Holds is when each directory on hold is released (hold.go).
+	Holds map[string]time.Time `json:"holds,omitempty"`
 }
 
 // Bind records dir's binding.

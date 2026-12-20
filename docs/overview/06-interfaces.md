@@ -58,6 +58,9 @@ kyomei restore --host <n>       the host gets <n>'s full login back;   3  (added
                                                                           SPIKE-6.79-6.82.md)
 kyomei move-dir <old> <new>     re-keys a moved folder's records;      3  (added 2026-12-17 for
                                 dry run unless --apply                    Zeo §6.82)
+kyomei hold --for <time>        keeps a folder on its account a while  2  (done 2026-12-20)
+kyomei prune                    drops the records of folders that are  2  (done 2026-12-20)
+                                gone; dry run unless --apply
 kyomeid serve                   daemon: coordinator + local web        3  (web in 5; done
                                                                           2026-12-02 without web)
 kyomei join <url> --name <n>    requests entry; shows the code         3  (done 2026-12-02)

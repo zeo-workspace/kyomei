@@ -14,6 +14,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
@@ -38,6 +39,8 @@ type folderView struct {
 	ConfigDir string `json:"configDir"`
 	Binding   string `json:"binding"`
 	Holds     string `json:"holds"`
+	// HeldUntil (0.12.0) is set while the folder is on hold (`kyomei hold`).
+	HeldUntil *time.Time `json:"heldUntil,omitempty"`
 }
 
 // orphanView is a binding whose account left: was it named, its e-mail, and
@@ -205,7 +208,11 @@ func (a *app) syncView(state *vault.State, view *listView) {
 		}
 	}) {
 		b := placement.Bindings[dir]
-		view.Folders = append(view.Folders, folderView{ConfigDir: dir, Binding: b.Ref, Holds: holds[dir]})
+		folder := folderView{ConfigDir: dir, Binding: b.Ref, Holds: holds[dir]}
+		if until, held := placement.HeldUntil(dir, a.now()); held {
+			folder.HeldUntil = &until
+		}
+		view.Folders = append(view.Folders, folder)
 		if b.Ref == "" || !isAccountBinding(b) {
 			continue
 		}
@@ -240,93 +247,6 @@ func printOrphans(w io.Writer, orphans []orphanView) {
 	}
 }
 
-// bind records which account a folder uses. When the folder already holds a
-// badge, it gets the new choice's at once: a binding that waited for the next
-// agent start would show one account and serve another.
-func (a *app) bind(ctx context.Context, args []string) error {
-	ref, rest := splitRef(args)
-	fs := newFlags("bind")
-	dir := fs.String("config-dir", "", "the Claude Code configuration directory")
-	active := fs.Bool("active", false, "follow the active account")
-	ownLogin := fs.Bool("own-login", false, "keep the folder's own login; kyomei takes its badge out and writes nothing there")
-	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
-	// REF may lead (`bind t4 --config-dir D`) or follow the flags, as the
-	// usage line writes it.
-	if err := fs.Parse(rest); err != nil {
-		return usageError{fmt.Sprintf("bind: %v", err)}
-	}
-	if fs.NArg() > 1 || (ref != "" && fs.NArg() > 0) {
-		return usageError{fmt.Sprintf("bind: unexpected arguments %q", fs.Args())}
-	}
-	if ref == "" {
-		ref = fs.Arg(0)
-	}
-	chosen := 0
-	for _, set := range []bool{ref != "", *active, *ownLogin} {
-		if set {
-			chosen++
-		}
-	}
-	if *dir == "" || chosen != 1 {
-		return usageError{"bind needs --config-dir and exactly one of REF, --active, --own-login"}
-	}
-	if err := refuseZeoProjectRoot(*dir); err != nil {
-		return err
-	}
-	if err := a.refuseHostConfig(*dir); err != nil {
-		return err
-	}
-	configDir, err := a.configDir(*dir)
-	if err != nil {
-		return err
-	}
-	state, err := a.store.Read()
-	if err != nil {
-		return err
-	}
-	binding := strategy.Binding{Ref: strategy.RefActive}
-	switch {
-	case *ownLogin:
-		binding.Ref = strategy.RefOwnLogin
-	case ref != "":
-		placed, err := a.resolvePlaced(state, ref)
-		if err != nil {
-			return err
-		}
-		binding = placed.asRef()
-	}
-	if err := a.placement().Update(ctx, func(f *strategy.PlacementFile) error {
-		f.Bind(configDir, binding)
-
-		return nil
-	}); err != nil {
-		return err
-	}
-	if binding.Ref == strategy.RefActive {
-		if err := a.dropFollowerPolicy(ctx, configDir); err != nil {
-			return err
-		}
-	}
-
-	if binding.Ref == strategy.RefOwnLogin {
-		if err := a.leaveToOwnLogin(ctx, state, configDir); err != nil {
-			return fmt.Errorf("the binding is recorded, but %w", err)
-		}
-	} else if a.folderHolds(state, configDir) {
-		a.applyBinding(ctx, configDir)
-	}
-	if *asJSON {
-		return writeJSON(a.stdout, struct {
-			SchemaVersion int    `json:"schemaVersion"`
-			ConfigDir     string `json:"configDir"`
-			Binding       string `json:"binding"`
-		}{schemaVersion, configDir, binding.Ref})
-	}
-	fmt.Fprintf(a.stdout, "%s\t%s\n", configDir, binding.Ref)
-
-	return nil
-}
-
 // folderHolds answers whether dir holds one of kyomei's badges now.
 func (a *app) folderHolds(state *vault.State, dir string) bool {
 	if delivered(state, dir) {
@@ -339,17 +259,6 @@ func (a *app) folderHolds(state *vault.State, dir string) bool {
 	_, registered := member.Folders[dir]
 
 	return registered
-}
-
-// applyBinding writes dir the badge its binding now names, quietly: the caller
-// prints its own answer. A failure is said on stderr and does not undo the
-// binding -- the next deliver tries again.
-func (a *app) applyBinding(ctx context.Context, dir string) {
-	quiet := *a
-	quiet.stdout = io.Discard
-	if err := quiet.deliverBound(ctx, dir, false); err != nil {
-		fmt.Fprintf(a.stderr, "kyomei: %s keeps its old badge for now: %v\n", dir, err)
-	}
 }
 
 // deliverBound is `deliver --config-dir DIR` with no REF: the folder gets what
@@ -428,35 +337,6 @@ func (a *app) recordExplicit(ctx context.Context, ref, dir string) {
 		return nil
 	}); err != nil {
 		fmt.Fprintln(a.stderr, "kyomei: the folder's binding was not recorded:", err)
-	}
-}
-
-// redeliverFollowers moves every folder following the active account, after a
-// switch, onto the new one. A folder that holds nothing yet waits for its
-// first deliver.
-func (a *app) redeliverFollowers(ctx context.Context) {
-	placement, err := a.placement().Read()
-	if err != nil {
-		fmt.Fprintln(a.stderr, "kyomei: reading the folder bindings:", err)
-
-		return
-	}
-	state, err := a.store.Read()
-	if err != nil {
-		return
-	}
-	for _, dir := range slices.Sorted(func(yield func(string) bool) {
-		for dir, b := range placement.Bindings {
-			if b.Ref == strategy.RefActive && !yield(dir) {
-				return
-			}
-		}
-	}) {
-		if !a.folderHolds(state, dir) {
-			continue
-		}
-		a.applyBinding(ctx, dir)
-		fmt.Fprintf(a.stderr, "kyomei: %s follows the active account; it moved with it\n", dir)
 	}
 }
 

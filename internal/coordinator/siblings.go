@@ -16,8 +16,11 @@ import (
 // directory: a vanished one is forgotten, one holding its own login again is
 // reported and forgotten, a fresh one is left alone. It answers how many it
 // rewrote. It touches no other account, so a delivery never renews or
-// rewrites anything the caller did not ask about beyond its own account.
+// rewrites anything the caller did not ask about beyond its own account. A
+// folder whose locks are held is skipped after a moment; the next Redeliver
+// finds its badge still stale and tries again.
 func (k *Keyring) redeliverAccount(ctx context.Context, account int, except string) (int, error) {
+	ctx = platform.WithBriefLocks(ctx)
 	state, err := k.Store.Read()
 	if err != nil {
 		return 0, err

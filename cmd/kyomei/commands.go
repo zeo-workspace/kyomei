@@ -117,6 +117,9 @@ func (a *app) list(args []string) error {
 		if v.Usage != nil && v.Usage.PausedAt != nil {
 			status += " (paused: login refused)"
 		}
+		if v.LoginExpiresAt != nil && v.LoginExpiresAt.Sub(now) < loginNoticeBelow {
+			status += " (login ends " + v.LoginExpiresAt.Local().Format(holdTimeLayout) + "; kyomei add renews it)"
+		}
 		status += syncMarks(view.ActiveAccount, strconv.Itoa(v.Number), v.Disabled)
 		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), status, len(v.Deliveries))
 	}
@@ -297,6 +300,13 @@ func (a *app) deliverRef(ctx context.Context, ref, dir string, asJSON bool) erro
 	if r := delivered.Redirect; r != nil {
 		fmt.Fprintf(a.stderr, "kyomei: account %d is at %.0f %% of its %s window, this folder's limit: %s account %d\n",
 			delivered.Requested, r.Percent, r.Window, redirectVerb(r.Reason), delivered.Account)
+	}
+	if delivered.KeptLogin {
+		where := "kept in the vault"
+		if delivered.Adopted != nil {
+			where = fmt.Sprintf("account %d in the vault", *delivered.Adopted)
+		}
+		fmt.Fprintf(a.stderr, "kyomei: %s held a login of its own; it is now %s, and the folder holds account %d's badge\n", delivered.ConfigDir, where, delivered.Account)
 	}
 	// Deliver already rewrote the account's other directories if it renewed
 	// it; other accounts are the timer's business, not an agent start's.

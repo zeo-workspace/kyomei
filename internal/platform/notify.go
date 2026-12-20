@@ -26,6 +26,10 @@ const (
 	// kyomei stopped choosing the account on its own. A tray that does not
 	// know it reads it as refused.
 	ReasonAccessRefused = "access_refused"
+	// ReasonLoginExpiring: the login itself -- the refresh token, not the hours
+	// of an access token -- ends within days, and only a new login replaces
+	// it. A tray that does not know it reads it as refused.
+	ReasonLoginExpiring = "login_expiring"
 )
 
 // traySocketName is zeo-systray's datagram socket under $XDG_RUNTIME_DIR
@@ -151,6 +155,10 @@ func noticeText(notice LoginNotice) (string, string) {
 	if notice.Reason == ReasonSetupTokenExpiring {
 		return name + " expires soon",
 			"Its one-year setup token ends within 30 days and cannot be renewed. Mint a new one with claude setup-token and add it with: kyomei add --setup-token"
+	}
+	if notice.Reason == ReasonLoginExpiring {
+		return name + " needs a new login soon",
+			"Its login ends within three days; after that nothing renews it. Log in again before then with: kyomei add"
 	}
 	if notice.Reason == ReasonAccessRefused {
 		return name + " is paused",

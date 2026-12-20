@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/strategy"
@@ -93,10 +94,11 @@ type policyHealth struct {
 	joined    bool
 	followers map[string]bool
 	host      string
+	held      map[string]time.Time
 }
 
 func (a *app) readPolicyHealth() (*policyHealth, error) {
-	h := &policyHealth{policies: &strategy.PolicyFile{}, followers: a.followers(), host: a.hostConfigDir()}
+	h := &policyHealth{policies: &strategy.PolicyFile{}, followers: a.followers(), host: a.hostConfigDir(), held: a.heldFolders()}
 	if a.keyring.Policies != nil {
 		file, err := a.keyring.Policies.Read()
 		if err != nil {
@@ -158,6 +160,9 @@ func (h *policyHealth) notes(dir string, p strategy.Policy) []string {
 	var out []string
 	if h.followers[dir] {
 		out = append(out, "ignored: follows the active account")
+	}
+	if until, held := h.held[dir]; held {
+		out = append(out, "on hold until "+until.Local().Format(holdTimeLayout))
 	}
 	if h.slot(dir) == "-" {
 		out = append(out, "does nothing: no account is delivered here")

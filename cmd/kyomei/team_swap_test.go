@@ -78,7 +78,14 @@ func TestATeamFolderSwapsToAnotherAssignedAccount(t *testing.T) {
 	if !holds(r.jail, cliToken("sk-ant-oat01-", "a")) {
 		t.Fatal("the folder moved while its account was under the threshold")
 	}
+	// Over it, but on hold: the watch leaves the folder where it is.
+	mustRun(t, "hold", "--config-dir", r.jail, "--for", "1h")
 	setUsage(91, 12)
+	time.Sleep(700 * time.Millisecond)
+	if !holds(r.jail, cliToken("sk-ant-oat01-", "a")) {
+		t.Fatal("the watch moved a folder on hold")
+	}
+	mustRun(t, "hold", "--config-dir", r.jail, "--off")
 	waitFor(t, "the folder to move to account 2", func() bool { return holds(r.jail, cliToken("sk-ant-oat01-", "b")) })
 	// The badge is written first and the folder map a moment later.
 	waitFor(t, "the folder map to name account 2", func() bool { return r.folders(t)[r.jail] == 2 })

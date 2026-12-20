@@ -300,7 +300,8 @@ func (a *app) tick(ctx context.Context, args []string) error {
 	}
 	result, err := a.keyring.Tick(ctx)
 	a.followHostSwap(ctx, result.Swaps)
-	a.noticeExpiringSetupTokens(ctx)
+	a.endHolds(ctx)
+	a.noticeExpiringLogins(ctx)
 	a.noticePausedAccounts(ctx)
 	a.backupAfterTick(ctx)
 	if *asJSON {

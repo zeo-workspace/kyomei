@@ -101,6 +101,9 @@ type Grant struct {
 	AccessToken  string
 	RefreshToken string
 	ExpiresAt    time.Time
+	// LoginExpiresAt is when the new refresh token stops working, zero when
+	// the answer does not say.
+	LoginExpiresAt time.Time
 }
 
 // Renewer renews a refresh token. The HTTP client implements it; tests pass a
@@ -136,7 +139,10 @@ type tokenResponse struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int64  `json:"expires_in"`
-	Error        string `json:"error"`
+	// RefreshExpiresIn is optional. The name is the one Claude Code 2.1.353
+	// carries; the renewal event says whether the endpoint sent it.
+	RefreshExpiresIn int64  `json:"refresh_token_expires_in"`
+	Error            string `json:"error"`
 }
 
 // terminalErrors are the error codes that mean the token family is gone for
@@ -193,9 +199,14 @@ func (r *HTTPRenewer) Renew(ctx context.Context, refreshToken string) (Grant, er
 		return Grant{}, fmt.Errorf("%w (%d bytes)", ErrMalformedResponse, len(raw))
 	}
 
-	return Grant{
+	grant := Grant{
 		AccessToken:  parsed.AccessToken,
 		RefreshToken: parsed.RefreshToken,
 		ExpiresAt:    r.Now().Add(time.Duration(parsed.ExpiresIn) * time.Second),
-	}, nil
+	}
+	if parsed.RefreshExpiresIn > 0 {
+		grant.LoginExpiresAt = r.Now().Add(time.Duration(parsed.RefreshExpiresIn) * time.Second)
+	}
+
+	return grant, nil
 }

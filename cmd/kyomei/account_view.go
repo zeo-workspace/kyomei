@@ -14,6 +14,9 @@ type accountView struct {
 	PoolStatus string     `json:"poolStatus"`
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 	Deliveries []string   `json:"deliveries"`
+	// LoginExpiresAt (0.12.0) is when the login itself ends, absent when the
+	// credential does not say. ExpiresAt is the access token's, hours away.
+	LoginExpiresAt *time.Time `json:"loginExpiresAt,omitempty"`
 
 	// Renewal health (2026-12-02). NeedsLogin is the one a surface acts on:
 	// true when only a fresh `kyomei add` of the account brings it back.
@@ -60,6 +63,10 @@ func (a *app) describe(state *vault.State, acct vault.Account) accountView {
 	}
 	if acct.ExportedAt != nil {
 		view.PoolStatus = "exported"
+	}
+	if until, known := loginExpiry(acct); known {
+		until = until.UTC().Truncate(time.Second)
+		view.LoginExpiresAt = &until
 	}
 	left, err := a.keyring.Renewal.Remaining(acct.OAuth)
 	switch {

@@ -371,6 +371,7 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 		}
 		// Once per wait -- at most every 90 s, and on every renewal.
 		a.markWatchAlive()
+		a.endHolds(ctx)
 		a.teamSwapPass(ctx, client, state)
 		w, err := client.Wait(ctx, version)
 		switch {
@@ -406,7 +407,15 @@ func (a *app) pullPass(ctx context.Context, client *mesh.Client, state *memberSt
 		return "", 0, err
 	}
 	wrote := 0
-	for _, target := range targets {
+	// A folder whose locks are held goes to the end of the line: the others
+	// get their badge without waiting for it, and it gets the usual patience
+	// then. once is the first time around.
+	total, once := len(targets), platform.WithBriefLocks(ctx)
+	for i := 0; i < len(targets); i++ {
+		target, passCtx := targets[i], once
+		if i >= total {
+			passCtx = ctx
+		}
 		if own := state.Mixed[target.ConfigDir]; own != 0 && only == nil {
 			// A mixed folder on one of the member's own accounts: theirs to
 			// keep fresh until the swap pass moves it back.
@@ -418,7 +427,12 @@ func (a *app) pullPass(ctx context.Context, client *mesh.Client, state *memberSt
 		if only != nil {
 			folderRef = ref
 		}
-		view, err := a.writeFolder(ctx, state, fetched, target, folderRef, importOwn)
+		view, err := a.writeFolder(passCtx, state, fetched, target, folderRef, importOwn)
+		if i < total && errors.Is(err, platform.ErrLockTimeout) {
+			targets = append(targets, target)
+
+			continue
+		}
 		if err != nil {
 			a.log.WarnContext(ctx, "a folder was not written", slog.String("configDir", target.ConfigDir), slog.String("error", err.Error()))
 

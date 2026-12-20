@@ -83,6 +83,13 @@ const usage = `usage: kyomei <command> [flags]
   alias REF NAME                             name REF (an empty NAME clears it)
   bind --config-dir DIR REF|--active|--own-login [--json]
                                              which account DIR uses; a DIR holding a badge gets it now
+                                             (not exit 0: the choice is recorded, the badge was not written)
+  hold --config-dir DIR --for DURATION | --off; hold --list [--json]
+                                             keep DIR on its account for a while (4h, 90m): no automatic swap moves
+                                             it; a command naming DIR still does (--off: release it now)
+  prune [--under DIR] [--apply] [--json]     drop the bindings, policies and holds of folders that no longer
+                                             exist. A dry run unless --apply: a folder on a disk that is not
+                                             mounted looks gone too (exit 2: none)
   disable REF | enable REF                   hold REF out of the automatic swap and picks, or put it back
                                              (it keeps its login and stays an explicit choice; exit 2: already)
   switch REF [--json]                        log the host's Claude Code in as REF, the active account (a
@@ -351,6 +358,10 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.alias(ctx, rest)
 	case "bind":
 		return a.bind(ctx, rest)
+	case "hold":
+		return a.hold(ctx, rest)
+	case "prune":
+		return a.prune(ctx, rest)
 	case "disable":
 		return a.setDisabled(ctx, rest, true)
 	case "enable":

@@ -70,6 +70,8 @@ kyomei bind --config-dir DIR work       # DIR uses work (--active: follows the a
 kyomei deliver --config-dir DIR         # DIR gets what it is bound to; unbound, the active account
 kyomei disable work                     # out of the automatic swap and picks; still renewed, still
 kyomei enable work                      # an explicit choice
+kyomei hold --config-dir DIR --for 4h   # no automatic swap moves DIR until then (--off: now; --list)
+kyomei prune                            # records of folders that no longer exist; --apply drops them
 kyomei export work --out F              # move work to an encrypted file; it stops renewing here
 kyomei export --access-only --out F     # copy every account's badge; nothing changes here
 kyomei restore F                        # merge an export into this vault (exit 2: nothing newer)
@@ -114,6 +116,10 @@ those at least 10 points under the current one, never within 5 min of the last s
 account the folder stays and the policy is marked exhausted (`policy --list`, event
 `quota-exhausted`).
 
+**A long task** is protected with `hold --config-dir DIR --for 4h`: until then no automatic swap moves
+the folder, and one that follows the active account stays when that changes, then catches up. A
+command that names the folder (`deliver REF`, `bind`) still moves it. The hold ends by time alone.
+
 **What the swap never picks on its own** (0.11.0; an account you name by hand is always taken):
 
 - An account with **paid extra usage** on, or not known to be off. `policy --config-dir DIR
@@ -139,6 +145,13 @@ your back; `list` names it, `list --json` carries it in `orphanedBindings` with 
 same e-mail as `candidates`, and `deliver` refuses it with the `bind` that fixes it. `list --json`
 also answers `activeAccount` (`"2"`, or `"t4"` for a team account), `disabled` per account,
 `folders` (binding and what each holds) and `watchPaths`, the files a frontend watches to re-read.
+
+A folder with a login of its own keeps it: `deliver` stores that login in the vault before it writes the
+badge, and says which account it became. With a Claude Code running on it, `deliver` refuses (exit 3).
+`bind` fails when the folder's badge could not be written; the binding itself is recorded.
+
+A login lasts about 30 days. From three days before its end kyomei says so once a day, and `list --json`
+has it as `loginExpiresAt`. An account no folder uses is renewed too: the timer reads its usage.
 
 When a renewal fails, the account says so: `kyomei list --json` carries `needsLogin` and the
 failure's code, `kyomei deliver --json` prints `{"error":{"code":"needs-login","account":N}}`

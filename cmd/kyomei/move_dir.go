@@ -22,6 +22,7 @@ import (
 const (
 	storeDeliveries  = "deliveries"   // vault: what the timer redelivers
 	storeBindings    = "bindings"     // placement.json: which account a folder uses
+	storeHolds       = "holds"        // placement.json: folders kept on their account
 	storePolicies    = "policies"     // policy.json: the swap policy per folder
 	storeTeamFolders = "team-folders" // member.json: folders a watch keeps current
 	storeTeamMixed   = "team-mixed"   // member.json: team folders that may take an own account
@@ -208,6 +209,7 @@ func (a *app) planMove(oldDir, newDir string) ([]moveChange, error) {
 	}{
 		{storeDeliveries, deliveryDirs(state)},
 		{storeBindings, slices.Collect(maps.Keys(placement.Bindings))},
+		{storeHolds, slices.Collect(maps.Keys(placement.Holds))},
 		{storePolicies, slices.Collect(maps.Keys(policy.Dirs))},
 	}
 	if joined {
@@ -278,7 +280,15 @@ func (a *app) applyMove(ctx context.Context, oldDir, newDir string) ([]moveChang
 			f.Bindings[c.To] = f.Bindings[c.From]
 			delete(f.Bindings, c.From)
 		}
-		done = append(done, changes...)
+		holds, err := moveKeys(storeHolds, slices.Collect(maps.Keys(f.Holds)), oldDir, newDir)
+		if err != nil {
+			return err
+		}
+		for _, c := range holds {
+			f.Holds[c.To] = f.Holds[c.From]
+			delete(f.Holds, c.From)
+		}
+		done = append(append(done, changes...), holds...)
 
 		return nil
 	}); err != nil {

@@ -184,7 +184,10 @@ func ClaudeLocks(configDir string) []DirLock {
 // lock 2 is held by someone else, lock 1 is released before waiting and the
 // pair retried (briefing 13 §5.1). Holding lock 1 while waiting on lock 2
 // deadlocks against a session that holds 2 and waits on 1.
+//
+// Under WithBriefLocks each wait is cut short.
 func AcquireAll(ctx context.Context, locks []DirLock) (func() error, error) {
+	locks = briefly(ctx, locks)
 	held := make([]*Held, 0, len(locks))
 	release := func() error {
 		var errs []error

@@ -46,11 +46,11 @@
 | 10 | Burn rate can trigger the swap early | ❌ | ❌ | ✅ | ✅ | ? | ? | ? | ? | ? |
 | 11 | Guard against paid extra usage | ✅ | ? | ✅ | ✅ | ? | ✅ | ✅ | ✅ | ? |
 | 12 | Take one account out of rotation | ✅ | ✅ | ✅ | ✅ | ? | ? | ✅ | ⚠️ | ? |
-| 13 | Freeze one session or folder (`hold`) | ⚠️ | ? | ? | ⚠️ | ? | ✅ | ⚠️ | ? | ? |
+| 13 | Freeze one session or folder (`hold`) | ✅ | ? | ? | ⚠️ | ? | ✅ | ⚠️ | ? | ? |
 | 14 | Banked limit resets | ❌ | ? | ⚠️ | ? | ⚠️ | ✅ | ✅ | ? | ? |
 | | **Login health** | | | | | | | | | |
-| 15 | Renews idle accounts | ⚠️ | ✅ | ✅ | ? | ✅ | ⚠️ | ✅ | ? | ? |
-| 16 | Login expiry date, before it fails | ⚠️ | ✅ | ? | ? | ⚠️ | ? | ⚠️ | ? | ? |
+| 15 | Renews idle accounts | ✅ | ✅ | ✅ | ? | ✅ | ⚠️ | ✅ | ? | ? |
+| 16 | Login expiry date, before it fails | ✅ | ✅ | ? | ? | ⚠️ | ? | ⚠️ | ? | ? |
 | 17 | Setup-token accounts | ✅ | ✅ | ✅ | ✅ | ✅ | ? | ✅ | ? | ? |
 | | **Protection** | | | | | | | | | |
 | 18 | Credentials encrypted at rest on Linux | ✅ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ | ❌ | ? |
@@ -86,15 +86,17 @@
 - **11** kyōmei: the automatic swap skips an account with it on, or not known to be off. It guards the
   target only: a folder already on such an account stays there.
 - **12** dario documents `pause` for ChatGPT seats only.
-- **13** kyōmei: `policy --off`, with no expiry. ccdaddy: the `manual` strategy, global. teamclaude:
+- **13** kyōmei: per folder, with an expiry (0.12.0). ccdaddy: the `manual` strategy, global. teamclaude:
   conversation pins.
 - **14** claudectl and teamclaude redeem them; caam and clauth only show them. The 12-12 survey knew
   only claudectl's.
-- **15** kyōmei renews accounts that some folder or member receives; an account nobody uses is not
-  renewed (ROADMAP 1.3). caam now renews through the official client (`caam keepalive`), which
+- **15** kyōmei renews every account in the vault: reading its usage, which the timer does, renews a
+  token about to end. The first version of this table said an unused account was not renewed; that was
+  wrong, and a test now proves it. caam now renews through the official client (`caam keepalive`), which
   **replaces the "caam cannot renew Claude" of the earlier surveys**. claudectl: the server renews
   only when a token has expired or was rejected.
-- **16** kyōmei and teamclaude warn only for setup tokens; claude-swap exposes `loginExpiresAt`. caam
+- **16** kyōmei: a desktop notice from three days before, and `loginExpiresAt` (0.12.0). teamclaude
+  warns only for setup tokens; claude-swap exposes `loginExpiresAt`. caam
   warns only for sessions without renewal credentials.
 - **18** claudectl: the server vault is encrypted, local profiles are files. teamclaude: opt-in
   (`encryption.enabled`, AES-256-GCM, off unless set). The others use files
@@ -120,10 +122,8 @@ encrypted store on Linux.
 |---|---|---|---|
 | 1 | The rest of ban detection | 0.11.0 pauses a refused account and warns when machines share one. It does not read `StopFailure` nor count live sessions. No row: competitor coverage was not checked | 4.1.1, 4.2 |
 | 2 | Dialog that pauses the session (3) | Cancels part of the in-place swap's benefit on the host | proposal §7 |
-| 3 | Idle renewal and login expiry (15, 16) | Avoids finding a dead login when it is needed | 1.3, 1.8 |
-| 4 | `hold` with an expiry (13) | Protects a long task | 2.10 |
-| 5 | Machines grouped by person (24) | Already possible when each machine joined under its own name; the missing part is grouping machines by person | 3.15 |
-| 6 | Signed releases (20) | Three competitors have it | 3.12 |
+| 3 | Machines grouped by person (24) | Already possible when each machine joined under its own name; the missing part is grouping machines by person | 3.15 |
+| 4 | Signed releases (20) | Three competitors have it | 3.12 |
 
 **Needs a decision, not just work**
 
@@ -139,6 +139,7 @@ encrypted store on Linux.
   `disable`/`enable`, `status` that fails when a badge expired, `restore --host`, `move-dir`.
 - **kyōmei 0.11.0:** guard against paid extra usage, reset-first selection, pause of a refused
   account, warning on shared accounts.
+- **kyōmei 0.12.0:** `hold`, the login-expiry notice, `prune`.
 - **claude-swap 1.7.0:** a security release; long macOS logins no longer pass on the command line.
 - **claudectl:** 33 commits. Failover now also leaves an account that lost its login.
 - **teamclaude** is being renamed TeamRouter.

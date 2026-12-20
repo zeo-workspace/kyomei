@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/refresh"
 	"github.com/lucascouts/kyomei/internal/vault"
@@ -118,11 +119,11 @@ func (a *app) noticeOne(ctx context.Context, number int) {
 	}
 }
 
-// noticeReason says why account needs the operator, or "" when it does not.
 // setupTokenNoticeBelow is when a long-lived account's expiry becomes the operator's business: a
 // month leaves time to mint and add a new token without a day's gap.
 const setupTokenNoticeBelow = 30 * 24 * time.Hour
 
+// noticeReason says why account needs the operator, or "" when it does not.
 func (a *app) noticeReason(account vault.Account) string {
 	if account.Quarantined {
 		return platform.ReasonRefused
@@ -135,15 +136,37 @@ func (a *app) noticeReason(account vault.Account) string {
 
 		return ""
 	}
-	if account.ConsecutiveFailures == 0 {
-		return ""
+	if account.ConsecutiveFailures > 0 {
+		left, err := a.keyring.Renewal.Remaining(account.OAuth)
+		if err != nil || left < notifyBelow {
+			return platform.ReasonRenewalFailing
+		}
 	}
-	left, err := a.keyring.Renewal.Remaining(account.OAuth)
-	if err != nil || left < notifyBelow {
-		return platform.ReasonRenewalFailing
+	if until, known := loginExpiry(account); known && account.ExportedAt == nil && until.Sub(a.now()) < loginNoticeBelow {
+		return platform.ReasonLoginExpiring
 	}
 
 	return ""
+}
+
+// loginNoticeBelow is Claude Code's own threshold for the same warning, which
+// it gives only for the account a session is using (briefing 08 §2).
+const loginNoticeBelow = 3 * 24 * time.Hour
+
+// loginExpiry is when account's login ends, and whether that is known: the
+// credential has to say it, and a renewal that worked after that date proves
+// the date wrong.
+func loginExpiry(account vault.Account) (time.Time, bool) {
+	millis := credential.LoginExpiryMillis(account.OAuth)
+	if millis == 0 || !account.HasRefreshToken() || account.Quarantined {
+		return time.Time{}, false
+	}
+	until := time.UnixMilli(millis)
+	if account.LastRenewedAt != nil && account.LastRenewedAt.After(until) {
+		return time.Time{}, false
+	}
+
+	return until, true
 }
 
 // noticePausedAccounts tells the desktop about every account kyomei stopped
@@ -164,9 +187,10 @@ func (a *app) noticePausedAccounts(ctx context.Context) {
 	}
 }
 
-// noticeExpiringSetupTokens tells the desktop about every long-lived account in its last month,
-// once a day each (noticeOne keeps the count). The timer calls it: nothing else would.
-func (a *app) noticeExpiringSetupTokens(ctx context.Context) {
+// noticeExpiringLogins tells the desktop about every long-lived account in its last month and
+// every login in its last three days, once a day each (noticeOne keeps the count). The timer
+// calls it: nothing else would, for an account no folder uses.
+func (a *app) noticeExpiringLogins(ctx context.Context) {
 	if _, silent := a.notifier.(silentNotifier); silent {
 		return
 	}
@@ -175,7 +199,8 @@ func (a *app) noticeExpiringSetupTokens(ctx context.Context) {
 		return
 	}
 	for _, account := range state.Accounts {
-		if account.LongLived {
+		switch a.noticeReason(account) {
+		case platform.ReasonSetupTokenExpiring, platform.ReasonLoginExpiring:
 			a.noticeOne(ctx, account.Number)
 		}
 	}

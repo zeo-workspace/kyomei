@@ -145,13 +145,18 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 		if err != nil {
 			return err
 		}
+		if !grant.LoginExpiresAt.IsZero() {
+			if renewed, err = credential.WithLoginExpiry(renewed, grant.LoginExpiresAt.UnixMilli()); err != nil {
+				return err
+			}
+		}
 		now := r.Now().UTC()
 		current.OAuth = renewed
 		current.LastRenewedAt = &now
 		current.LastRenewError = ""
 		current.ConsecutiveFailures = 0
 		result = *current
-		r.emit(ctx, observability.EventRenew, number, slog.String("outcome", "rotated"))
+		r.emit(ctx, observability.EventRenew, number, slog.String("outcome", "rotated"), slog.Bool("loginExpiryGiven", !grant.LoginExpiresAt.IsZero()))
 
 		return nil
 	})

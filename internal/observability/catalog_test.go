@@ -86,6 +86,9 @@ var laterEvents = []Event{
 	// docs/SPIKE-6.79-6.82.md); both change what kyomei serves.
 	"host-restored",
 	"dir-moved",
+	// 2026-12-20: `prune` drops choices the operator made, for folders that
+	// are gone; the line is what says when they went.
+	"records-pruned",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

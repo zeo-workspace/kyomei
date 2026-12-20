@@ -98,6 +98,12 @@ type Delivered struct {
 	Redelivered int   `json:"redelivered,omitempty"`
 	Siblings    error `json:"-"`
 
+	// KeptLogin is set when the directory held a login of its own, which went
+	// into the vault before the badge replaced it; Adopted is the slot it got
+	// when the vault did not know that account.
+	KeptLogin bool `json:"keptLogin,omitempty"`
+	Adopted   *int `json:"adopted,omitempty"`
+
 	// Requested and Redirect are set by DeliverChoice when the directory's
 	// policy wrote another account than the one asked for: Account is the one
 	// in the directory, Requested the one asked.
@@ -120,7 +126,9 @@ type Redirect struct {
 // for redelivery. The file is merged key by key (I-1), written atomically
 // (I-5) under Claude Code's three locks (I-3), and carries no refresh token
 // (I-2): a jail that reads it can use the account and cannot renew, leak or
-// destroy it.
+// destroy it. A login of the directory's own -- someone typed /login there --
+// is stored in the vault first, as a switch does with the host's
+// (keepOwnLogin); with a running session on it, nothing is written.
 //
 // A renewal revokes the account's previous access token (live probe
 // 2026-11-28), so when this delivery renewed, the account's other recorded
@@ -168,9 +176,12 @@ func (k *Keyring) writeDelivery(ctx context.Context, account vault.Account, left
 	if err != nil {
 		return Delivered{}, err
 	}
-	writeErr := writeBadge(target, account)
+	kept, adopted, account, writeErr := k.replaceLogin(ctx, target, account)
 	if err := errors.Join(writeErr, release()); err != nil {
 		return Delivered{}, err
+	}
+	if current, err := k.Renewal.Remaining(account.OAuth); err == nil {
+		left = current
 	}
 
 	if err := k.Store.Update(ctx, func(st *vault.State) error {
@@ -187,6 +198,8 @@ func (k *Keyring) writeDelivery(ctx context.Context, account vault.Account, left
 		Email:     account.Email,
 		ConfigDir: dir,
 		ExpiresAt: k.Renewal.Now().Add(left),
+		KeptLogin: kept,
+		Adopted:   adopted,
 	}, nil
 }
 
@@ -313,8 +326,11 @@ func (k *Keyring) adoptLocked(ctx context.Context, target platform.ClaudeTarget,
 // Redeliver rewrites every recorded directory whose badge is stale: under an
 // hour left, or an access token the vault has since replaced. It answers how
 // many it rewrote. A directory that vanished is forgotten; one that holds a
-// login of its own again is reported and forgotten, never overwritten.
+// login of its own again is reported and forgotten, never overwritten; one whose
+// locks are held is reported and left to the next run, a minute later on the
+// timer, so it does not hold up the directories after it.
 func (k *Keyring) Redeliver(ctx context.Context) (int, error) {
+	ctx = platform.WithBriefLocks(ctx)
 	state, err := k.Store.Read()
 	if err != nil {
 		return 0, err

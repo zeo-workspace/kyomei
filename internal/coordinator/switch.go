@@ -28,7 +28,7 @@ var ErrDeliveryNotRecorded = errors.New("coordinator: switched, but the host del
 // 3159d82); adopted, the vault would hold the same one, and whichever renews
 // second loses the account. Nothing is written; closing those sessions, or
 // waiting for them to end, is what unblocks it.
-var ErrHostLoginInUse = errors.New("coordinator: a running Claude Code holds the host's login")
+var ErrHostLoginInUse = errors.New("coordinator: a running Claude Code holds the folder's own login")
 
 // Switched describes one switch.
 type Switched struct {

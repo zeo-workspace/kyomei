@@ -16,6 +16,31 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+The vault format, the team protocol and the dependencies are unchanged. **Zeo:** `bind` exits non-zero
+when the folder's badge could not be written (3 when the folder is busy or the account needs a login),
+where it used to exit 0; the binding is recorded either way. `deliver` exits 3 on a folder whose own
+login a running Claude Code is using, where it used to overwrite it; `delivered` gains `keptLogin` and
+`adopted`. `list --json` gains `loginExpiresAt` per account and `heldUntil` per folder. Notices carry
+the new reason `login_expiring`, which a tray that does not know it shows as a refused login.
+
+### Added
+
+- `hold --config-dir DIR --for 4h` keeps a folder on its account until then: no automatic swap moves
+  it, and a folder that follows the active account stays, then catches up. `--off` ends it, `--list`
+  shows them. A command that names the folder still moves it. `move-dir` takes the hold along.
+- `prune [--under DIR] [--apply]` drops the bindings, policies and holds of folders that no longer
+  exist. A dry run unless `--apply`. Event `records-pruned`.
+- A desktop notice from three days before an account's login ends, once a day. The date is the one the
+  credential carries, and follows the token endpoint when its answer gives one.
+
+### Fixed
+
+- `deliver` over a folder with a login of its own stores that login in the vault first. It used to write
+  the badge over it, and the login was lost.
+- `bind` no longer reports success when the folder kept its old badge, and `switch` no longer says a
+  folder moved when it did not.
+- Redelivery, the automatic swap and a member's watch no longer wait long for a busy folder.
+
 ### Changed
 
 - The release's linux-amd64 binaries are built for x86-64-v1, every 64-bit x86 CPU, by

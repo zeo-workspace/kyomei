@@ -12,6 +12,7 @@ import (
 
 	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/mesh"
+	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/strategy"
 )
@@ -36,10 +37,10 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 	}
 	// A folder following the active account moves with it (followHostSwap),
 	// never on a policy of its own.
-	followers := a.followers()
+	followers, held := a.followers(), a.heldFolders()
 	var dirs []string
 	for dir := range state.Folders {
-		if _, ok := policies.Dirs[dir]; ok && !followers[dir] {
+		if _, ok := policies.Dirs[dir]; ok && !followers[dir] && held[dir].IsZero() {
 			dirs = append(dirs, dir)
 		}
 	}
@@ -55,13 +56,13 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 	}
 	// A team account this member disabled is no target here; the coordinator
 	// and the other members are not told (docs/ACCOUNTS-SYNC-PROPOSAL.md).
-	held := map[int]bool{}
+	disabled := map[int]bool{}
 	if placement, err := a.placement().Read(); err == nil {
-		held = teamDisabled(placement, state.Team)
+		disabled = teamDisabled(placement, state.Team)
 	}
 	candidates := make([]strategy.Candidate, 0, len(usage.Accounts))
 	for _, account := range usage.Accounts {
-		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible && !held[account.Account], Plan: account.Plan}
+		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible && !disabled[account.Account], Plan: account.Plan}
 		if len(account.Reading) > 0 {
 			var reading quota.Reading
 			if err := json.Unmarshal(account.Reading, &reading); err == nil {
@@ -110,7 +111,7 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 		switch {
 		case d.Swap:
 			result.To = d.To
-			if err := a.moveFolder(ctx, client, state, &fetched, dir, current, d.To); err != nil {
+			if err := a.moveFolder(platform.WithBriefLocks(ctx), client, state, &fetched, dir, current, d.To); err != nil {
 				result.Error = err.Error()
 				a.log.WarnContext(ctx, "team folder not swapped", append(attrs, slog.Int("to", d.To), slog.String("error", err.Error()))...)
 

@@ -66,6 +66,10 @@ const (
 	// purpose, and a folder's records re-keyed to a new path.
 	EventHostRestored Event = "host-restored"
 	EventDirMoved     Event = "dir-moved"
+
+	// Added with `prune` (0.12.0): choices of the operator were dropped, for
+	// folders that no longer exist.
+	EventRecordsPruned Event = "records-pruned"
 )
 
 // ---------------------------------------------------------------------------
@@ -220,6 +224,8 @@ var eventDescriptors = map[Event]Descriptor{
 	// stopped renewing it; a folder's records followed it to a new path.
 	EventHostRestored: {slog.LevelInfo, "the host's Claude Code got an account's full login back; the vault stopped renewing it"},
 	EventDirMoved:     {slog.LevelInfo, "a folder's records were moved to its new path"},
+
+	EventRecordsPruned: {slog.LevelInfo, "the records of folders that no longer exist were dropped"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at
