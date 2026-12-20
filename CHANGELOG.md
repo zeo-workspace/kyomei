@@ -16,6 +16,12 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Changed
+
+- The release's linux-amd64 binaries are built for x86-64-v3 (Haswell, Zen 1 and newer) by
+  `scripts/build-release.sh`, which refuses one that does not start on an emulated Haswell. 0.10.1
+  went out for v4 and needs AVX-512; 0.11.0 runs on any x86-64.
+
 ## [0.11.0] — 2026-12-19
 
 **Update the machine that runs `kyomeid` first.** Members take their accounts' usage from it, and an
