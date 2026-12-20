@@ -16,6 +16,27 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.10.1] — 2026-12-19
+
+Every installation should move to this release. The vault format is unchanged, and so is the
+protocol; `golang.org/x/sys`, already in the module set, is now a direct dependency, so the deps
+archive is 0.10.0's. **Zeo:** `bind --own-login` and `remove` now take the badge out of the folder,
+and exit non-zero when they could not (3 when the folder's locks stayed held).
+
+### Changed
+
+- `kyomei bind --config-dir DIR --own-login` takes kyomei's badge, and the identity that came with
+  it, out of DIR; everything else in both files stays, and a login of DIR's own is not touched. It
+  used to leave the badge to expire.
+- `kyomei remove REF` does the same in every folder REF was delivered to. The host's own Claude
+  Code keeps its badge, and the command says so.
+- Both say that a setup token stays valid until it is revoked in the Claude account's settings.
+
+### Fixed
+
+- Reading and writing the files of a configuration directory, and its locks, is stricter about
+  what counts as a regular file, and a file over 64 MiB is refused.
+
 ## [0.10.0] — 2026-12-18
 
 Two commands Zeo needs (hub `docs/SPIKE-6.79-6.82.md`): a way back out of `switch` for the host's
