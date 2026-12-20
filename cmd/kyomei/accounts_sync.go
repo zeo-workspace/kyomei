@@ -248,7 +248,7 @@ func (a *app) bind(ctx context.Context, args []string) error {
 	fs := newFlags("bind")
 	dir := fs.String("config-dir", "", "the Claude Code configuration directory")
 	active := fs.Bool("active", false, "follow the active account")
-	ownLogin := fs.Bool("own-login", false, "keep the folder's own login; kyomei writes nothing there")
+	ownLogin := fs.Bool("own-login", false, "keep the folder's own login; kyomei takes its badge out and writes nothing there")
 	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
 	// REF may lead (`bind t4 --config-dir D`) or follow the flags, as the
 	// usage line writes it.
@@ -308,8 +308,12 @@ func (a *app) bind(ctx context.Context, args []string) error {
 		}
 	}
 
-	if a.folderHolds(state, configDir) {
-		a.applyBinding(ctx, configDir, binding)
+	if binding.Ref == strategy.RefOwnLogin {
+		if err := a.leaveToOwnLogin(ctx, state, configDir); err != nil {
+			return fmt.Errorf("the binding is recorded, but %w", err)
+		}
+	} else if a.folderHolds(state, configDir) {
+		a.applyBinding(ctx, configDir)
 	}
 	if *asJSON {
 		return writeJSON(a.stdout, struct {
@@ -325,7 +329,7 @@ func (a *app) bind(ctx context.Context, args []string) error {
 
 // folderHolds answers whether dir holds one of kyomei's badges now.
 func (a *app) folderHolds(state *vault.State, dir string) bool {
-	if slices.ContainsFunc(state.Deliveries, func(d vault.Delivery) bool { return d.ConfigDir == dir }) {
+	if delivered(state, dir) {
 		return true
 	}
 	member, ok, err := a.readMemberFile()
@@ -337,22 +341,13 @@ func (a *app) folderHolds(state *vault.State, dir string) bool {
 	return registered
 }
 
-// applyBinding writes dir the badge its binding names, quietly: the caller
+// applyBinding writes dir the badge its binding now names, quietly: the caller
 // prints its own answer. A failure is said on stderr and does not undo the
 // binding -- the next deliver tries again.
-func (a *app) applyBinding(ctx context.Context, dir string, b strategy.Binding) {
+func (a *app) applyBinding(ctx context.Context, dir string) {
 	quiet := *a
 	quiet.stdout = io.Discard
-	var err error
-	switch b.Ref {
-	case strategy.RefOwnLogin:
-		_, _, err = a.keyring.Forget(ctx, dir)
-		a.releaseFromTeam(ctx, dir, "")
-		fmt.Fprintf(a.stderr, "kyomei: %s keeps its own login from now on; the badge it holds expires on its own\n", dir)
-	default:
-		err = quiet.deliverBound(ctx, dir, false)
-	}
-	if err != nil {
+	if err := quiet.deliverBound(ctx, dir, false); err != nil {
 		fmt.Fprintf(a.stderr, "kyomei: %s keeps its old badge for now: %v\n", dir, err)
 	}
 }
@@ -460,7 +455,7 @@ func (a *app) redeliverFollowers(ctx context.Context) {
 		if !a.folderHolds(state, dir) {
 			continue
 		}
-		a.applyBinding(ctx, dir, strategy.Binding{Ref: strategy.RefActive})
+		a.applyBinding(ctx, dir)
 		fmt.Fprintf(a.stderr, "kyomei: %s follows the active account; it moved with it\n", dir)
 	}
 }

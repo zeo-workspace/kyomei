@@ -135,6 +135,17 @@ func WithIdentity(live Document, identity json.RawMessage) (Document, error) {
 	return withKey(live, IdentityKey, identity)
 }
 
+// WithoutAccount returns a copy of live with no claudeAiOauth block, every
+// other key untouched.
+func WithoutAccount(live Document) Document {
+	return withoutKey(live, accountKey)
+}
+
+// WithoutIdentity is WithoutAccount for .claude.json's oauthAccount.
+func WithoutIdentity(live Document) Document {
+	return withoutKey(live, IdentityKey)
+}
+
 // IdentityKey is the .claude.json key that names the logged-in account.
 const IdentityKey = "oauthAccount"
 
@@ -175,6 +186,13 @@ func withKey(live Document, key string, value json.RawMessage) (Document, error)
 	merged[key] = value
 
 	return merged, nil
+}
+
+func withoutKey(live Document, key string) Document {
+	kept := maps.Clone(live)
+	delete(kept, key)
+
+	return kept
 }
 
 func objectFields(block json.RawMessage) (map[string]json.RawMessage, error) {

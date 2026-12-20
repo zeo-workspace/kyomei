@@ -65,7 +65,8 @@ kyomei forget --config-dir DIR          # stop serving DIR, e.g. a scratch dir y
 kyomei switch work                      # the host's own Claude Code now uses work -- the active
                                         # account (exit 2: already); tN takes a team account
 kyomei bind --config-dir DIR work       # DIR uses work (--active: follows the active account,
-                                        # --own-login: kyomei writes nothing there)
+                                        # --own-login: kyomei takes its badge out
+                                        # and writes nothing there)
 kyomei deliver --config-dir DIR         # DIR gets what it is bound to; unbound, the active account
 kyomei disable work                     # out of the automatic swap and picks; still renewed, still
 kyomei enable work                      # an explicit choice

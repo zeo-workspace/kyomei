@@ -465,35 +465,6 @@ func (a *app) renew(ctx context.Context, args []string) error {
 	return err
 }
 
-func (a *app) remove(ctx context.Context, args []string) error {
-	ref, rest := splitRef(args)
-	if err := parse(newFlags("remove"), rest, 0); err != nil {
-		return err
-	}
-	if ref == "" {
-		return usageError{"remove needs REF"}
-	}
-
-	var removed int
-	err := a.store.Update(ctx, func(st *vault.State) error {
-		account, err := st.Resolve(ref)
-		if err != nil {
-			return err
-		}
-		removed = account.Number
-		st.Remove(account.Number)
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	a.dropDisabled(ctx, strconv.Itoa(removed))
-	fmt.Fprintf(a.stderr, "kyomei: removed account %d; directories it was delivered to keep their badge until it expires\n", removed)
-
-	return nil
-}
-
 // alias names a slot (ROADMAP 0.13). Directories already delivered keep working: a delivery is
 // recorded by slot number, never by the alias it was asked for.
 func (a *app) alias(ctx context.Context, args []string) error {

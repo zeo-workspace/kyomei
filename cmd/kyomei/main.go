@@ -76,7 +76,8 @@ const usage = `usage: kyomei <command> [flags]
   forget --config-dir DIR                    drop DIR from the redelivery list, and from the team's folders
                                              (no renewal; exit 2: not listed)
   renew REF                                  renew REF's access token now
-  remove REF                                 drop REF from the vault (no logout)
+  remove REF                                 drop REF from the vault (no logout) and its
+                                             badge from the folders that hold it
   alias REF NAME                             name REF (an empty NAME clears it)
   bind --config-dir DIR REF|--active|--own-login [--json]
                                              which account DIR uses; a DIR holding a badge gets it now
