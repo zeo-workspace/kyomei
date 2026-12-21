@@ -51,6 +51,10 @@ type ArbiterBaton struct {
 	Store *vault.Store
 	// Floor overrides Store as the source of the floor.
 	Floor func() (uint64, error)
+	// Origin is this machine's own tunnel, e.g. https://r-a1.example.dev:
+	// while it holds the baton, the arbiter forwards members there. Empty,
+	// the arbiter has nowhere to route and answers members no-holder.
+	Origin string
 
 	mu     sync.Mutex
 	lastTS int64
@@ -71,7 +75,11 @@ func (b *ArbiterBaton) Take(ctx context.Context, holder string, ttl time.Duratio
 	if err != nil {
 		return Lease{}, err
 	}
-	reply, status, err := b.call(ctx, "take", map[string]int64{"ttlMs": ttl.Milliseconds(), "floor": int64(floor)})
+	fields := map[string]any{"ttlMs": ttl.Milliseconds(), "floor": int64(floor)}
+	if b.Origin != "" {
+		fields["origin"] = b.Origin
+	}
+	reply, status, err := b.call(ctx, "take", fields)
 	if err != nil {
 		return Lease{}, err
 	}
@@ -88,7 +96,7 @@ func (b *ArbiterBaton) Take(ctx context.Context, holder string, ttl time.Duratio
 
 // Refresh implements Baton.
 func (b *ArbiterBaton) Refresh(ctx context.Context, lease Lease, ttl time.Duration, now time.Time) (Lease, error) {
-	reply, status, err := b.call(ctx, "refresh", map[string]int64{"ttlMs": ttl.Milliseconds(), "epoch": int64(lease.Epoch)})
+	reply, status, err := b.call(ctx, "refresh", map[string]any{"ttlMs": ttl.Milliseconds(), "epoch": int64(lease.Epoch)})
 	if err != nil {
 		return Lease{}, err
 	}
@@ -104,7 +112,7 @@ func (b *ArbiterBaton) Refresh(ctx context.Context, lease Lease, ttl time.Durati
 
 // Release implements Baton.
 func (b *ArbiterBaton) Release(ctx context.Context, lease Lease) error {
-	reply, status, err := b.call(ctx, "release", map[string]int64{"epoch": int64(lease.Epoch)})
+	reply, status, err := b.call(ctx, "release", map[string]any{"epoch": int64(lease.Epoch)})
 	if err != nil {
 		return err
 	}
@@ -160,15 +168,29 @@ func (b *ArbiterBaton) timestamp() int64 {
 
 func (b *ArbiterBaton) marshal(v any) ([]byte, error) { return json.Marshal(v) }
 
-func (b *ArbiterBaton) call(ctx context.Context, op string, fields map[string]int64) (arbiterReply, int, error) {
-	fields["ts"] = b.timestamp()
-	body, err := b.marshal(fields)
+func (b *ArbiterBaton) call(ctx context.Context, op string, fields map[string]any) (arbiterReply, int, error) {
+	raw, status, err := b.send(ctx, op, "/v1/baton/"+op, fields)
 	if err != nil {
 		return arbiterReply{}, 0, err
 	}
-	req, err := signedRequest(ctx, b.URL, "/v1/baton/"+op, b.Key, body)
+	var reply arbiterReply
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		return arbiterReply{}, 0, fmt.Errorf("coordinator: the arbiter at %s answered %s with %d and no JSON", b.URL, op, status)
+	}
+
+	return reply, status, nil
+}
+
+// send signs fields, stamped with a fresh request time, and posts them to path.
+func (b *ArbiterBaton) send(ctx context.Context, op, path string, fields map[string]any) ([]byte, int, error) {
+	fields["ts"] = b.timestamp()
+	body, err := b.marshal(fields)
 	if err != nil {
-		return arbiterReply{}, 0, fmt.Errorf("coordinator: building the arbiter %s request for %s: %w", op, b.URL, err)
+		return nil, 0, err
+	}
+	req, err := signedRequest(ctx, b.URL, path, b.Key, body)
+	if err != nil {
+		return nil, 0, fmt.Errorf("coordinator: building the arbiter %s request for %s: %w", op, b.URL, err)
 	}
 	client := b.Client
 	if client == nil {
@@ -176,19 +198,77 @@ func (b *ArbiterBaton) call(ctx context.Context, op string, fields map[string]in
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return arbiterReply{}, 0, fmt.Errorf("coordinator: asking the arbiter at %s to %s the baton: %w", b.URL, op, err)
+		return nil, 0, fmt.Errorf("coordinator: asking the arbiter at %s to %s: %w", b.URL, describe(op), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxArbiterAnswer))
 	if err != nil {
-		return arbiterReply{}, 0, fmt.Errorf("coordinator: reading the arbiter's %s answer from %s: %w", op, b.URL, err)
-	}
-	var reply arbiterReply
-	if err := json.Unmarshal(raw, &reply); err != nil {
-		return arbiterReply{}, 0, fmt.Errorf("coordinator: the arbiter at %s answered %s with %d and no JSON", b.URL, op, resp.StatusCode)
+		return nil, 0, fmt.Errorf("coordinator: reading the arbiter's %s answer from %s: %w", op, b.URL, err)
 	}
 
-	return reply, resp.StatusCode, nil
+	return raw, resp.StatusCode, nil
+}
+
+// maxArbiterAnswer bounds an answer: a roster of the arbiter's 1,000 members
+// at most is well under it.
+const maxArbiterAnswer = 256 << 10
+
+func describe(op string) string {
+	if op == "roster" {
+		return "list who is online"
+	}
+
+	return op + " the baton"
+}
+
+// Roster is who the arbiter has seen: the baton's holder, each coordinator
+// key with its last request, and each member the holder answered through the
+// route. Times are Unix milliseconds.
+type Roster struct {
+	Now          int64               `json:"now"`
+	Holder       *RosterHolder       `json:"holder"`
+	Coordinators []RosterCoordinator `json:"coordinators"`
+	Members      []RosterMember      `json:"members"`
+}
+
+// RosterHolder is the baton's holder while its lease runs.
+type RosterHolder struct {
+	Key       string `json:"key"`
+	Epoch     uint64 `json:"epoch"`
+	ExpiresAt int64  `json:"expiresAt"`
+	Origin    string `json:"origin"`
+}
+
+// RosterCoordinator is a listed key and the time of its last request.
+type RosterCoordinator struct {
+	Key      string `json:"key"`
+	LastSeen int64  `json:"lastSeen"`
+}
+
+// RosterMember is a member the holder answered through the route.
+type RosterMember struct {
+	ID       string `json:"id"`
+	LastSeen int64  `json:"lastSeen"`
+}
+
+// Roster asks the arbiter who is online; only a key it lists may ask.
+func (b *ArbiterBaton) Roster(ctx context.Context) (Roster, error) {
+	raw, status, err := b.send(ctx, "roster", "/v1/roster", map[string]any{})
+	if err != nil {
+		return Roster{}, err
+	}
+	if status != http.StatusOK {
+		var reply arbiterReply
+		_ = json.Unmarshal(raw, &reply)
+
+		return Roster{}, b.refused("roster", status, reply)
+	}
+	var roster Roster
+	if err := json.Unmarshal(raw, &roster); err != nil {
+		return Roster{}, fmt.Errorf("coordinator: the arbiter at %s answered roster with no roster: %w", b.URL, err)
+	}
+
+	return roster, nil
 }
 
 // signedMessage is what the signature covers: the domain, the path, the body.

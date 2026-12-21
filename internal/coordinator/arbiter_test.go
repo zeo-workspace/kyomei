@@ -24,6 +24,17 @@ import (
 // gate, it does not skip it.
 func startArbiter(t *testing.T, stateFile string, keys ...ed25519.PublicKey) (string, func()) {
 	t.Helper()
+	var extra []string
+	if stateFile != "" {
+		extra = []string{"--state", stateFile}
+	}
+
+	return startArbiterWith(t, extra, keys...)
+}
+
+// startArbiterWith is startArbiter passing extra to dev.mjs.
+func startArbiterWith(t *testing.T, extra []string, keys ...ed25519.PublicKey) (string, func()) {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Fatalf("the arbiter tests run arbiter/worker.js under node, which is not on PATH: %v", err)
@@ -34,10 +45,7 @@ func startArbiter(t *testing.T, stateFile string, keys ...ed25519.PublicKey) (st
 	for i, k := range keys {
 		encoded[i] = base64.RawURLEncoding.EncodeToString(k)
 	}
-	args := []string{script, "--keys", strings.Join(encoded, ",")}
-	if stateFile != "" {
-		args = append(args, "--state", stateFile)
-	}
+	args := append([]string{script, "--keys", strings.Join(encoded, ",")}, extra...)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	cmd := exec.CommandContext(ctx, node, args...)
 	stdin, err := cmd.StdinPipe()

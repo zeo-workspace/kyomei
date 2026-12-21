@@ -6,12 +6,15 @@
 // their badges -- sealed to each member's key -- on a loopback address that a
 // tunnel, a tailnet or a LAN publishes (docs/TEAM-COORDINATOR-PROPOSAL.md).
 //
-//	kyomeid serve [--listen 127.0.0.1:7650] [--public-url URL] [--arbiter URL] [--check-every 1m] [--inhibit-sleep=false]
+//	kyomeid serve [--listen 127.0.0.1:7650] [--public-url URL] [--arbiter URL [--tunnel-url URL]] [--check-every 1m] [--inhibit-sleep=false]
 //	kyomeid arbiter-key     prints the public key to list in the arbiter's HOLDER_KEYS
+//	kyomeid roster --arbiter URL   prints who the arbiter has seen: the baton's holder, coordinators, members
 //	kyomeid                 prints the version, like every kyomei binary
 //
 // With --arbiter the renewal baton lives in the arbiter Worker (arbiter/)
-// instead of this machine's vault, so several coordinators can race for it.
+// instead of this machine's vault, so several coordinators can race for it;
+// with --tunnel-url too, the arbiter forwards members to this machine's own
+// tunnel while it holds the baton, so members use the arbiter's URL.
 //
 // Exit codes follow the CLI's: 0 on a clean stop, 1 on an error, 3 when the
 // startup guard finds another coordinator already answering at --public-url,
@@ -32,6 +35,7 @@ import (
 	"os"
 	"os/signal"
 	"os/user"
+	"strings"
 	"syscall"
 	"time"
 
@@ -63,8 +67,14 @@ func main() {
 	if os.Args[1] == "arbiter-key" {
 		os.Exit(printArbiterKey(os.Stdout, os.Stderr))
 	}
+	if os.Args[1] == "roster" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		code := roster(ctx, os.Args[2:], os.Stdout, os.Stderr)
+		cancel()
+		os.Exit(code)
+	}
 	if os.Args[1] != "serve" {
-		fmt.Fprintf(os.Stderr, "kyomeid: unknown command %q\nusage: kyomeid serve [--listen ADDR] [--public-url URL] [--arbiter URL] [--check-every DUR] [--inhibit-sleep=false]\n       kyomeid arbiter-key\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "kyomeid: unknown command %q\nusage: kyomeid serve [--listen ADDR] [--public-url URL] [--arbiter URL [--tunnel-url URL]] [--check-every DUR] [--inhibit-sleep=false]\n       kyomeid arbiter-key\n       kyomeid roster --arbiter URL\n", os.Args[1])
 		os.Exit(exitError)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -80,6 +90,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	publicURL := flags.String("public-url", "", "the address members use; checked at start so a second coordinator refuses to run")
 	checkEvery := flags.Duration("check-every", time.Minute, "how often to renew the members' accounts and the local deliveries")
 	arbiter := flags.String("arbiter", "", "the arbiter Worker's URL: keep the renewal baton there instead of in this vault (list `kyomeid arbiter-key` in its HOLDER_KEYS)")
+	tunnelURL := flags.String("tunnel-url", "", "this machine's own tunnel (https, host and port): while it holds the baton the arbiter forwards members there; needs --arbiter")
 	inhibitSleep := flags.Bool("inhibit-sleep", true, "keep this machine from suspending while members hold badges (a systemd-logind lock)")
 	if err := flags.Parse(args); err != nil {
 		return exitError
@@ -90,7 +101,18 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 		level = slog.LevelDebug
 	}
 	log := slog.New(observability.NewRedactHandler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level})))
-	server, err := build(stderr, level, log, *arbiter)
+	if *tunnelURL != "" {
+		err := checkTunnelURL(*tunnelURL)
+		if err == nil && *arbiter == "" {
+			err = errors.New("--tunnel-url needs --arbiter: only the arbiter forwards to it")
+		}
+		if err != nil {
+			log.Error("starting", slog.String("error", err.Error()))
+
+			return exitError
+		}
+	}
+	server, err := build(stderr, level, log, *arbiter, *tunnelURL)
 	if err != nil {
 		log.Error("starting", slog.String("error", err.Error()))
 
@@ -218,7 +240,7 @@ func warnWithoutLinger(log *slog.Logger) {
 }
 
 // build wires the same vault, renewal and keyring the CLI uses.
-func build(stderr io.Writer, level slog.Level, log *slog.Logger, arbiter string) (*coordinator.Server, error) {
+func build(stderr io.Writer, level slog.Level, log *slog.Logger, arbiter, tunnelURL string) (*coordinator.Server, error) {
 	home, _ := os.UserHomeDir()
 	paths, err := platform.DefaultPaths(os.Getenv, home)
 	if err != nil {
@@ -243,7 +265,7 @@ func build(stderr io.Writer, level slog.Level, log *slog.Logger, arbiter string)
 		if err != nil {
 			return nil, err
 		}
-		baton = &coordinator.ArbiterBaton{URL: arbiter, Key: key, Store: store, Client: &http.Client{Timeout: 10 * time.Second}}
+		baton = &coordinator.ArbiterBaton{URL: arbiter, Key: key, Store: store, Origin: strings.TrimRight(tunnelURL, "/"), Client: &http.Client{Timeout: 10 * time.Second}}
 	}
 
 	return &coordinator.Server{

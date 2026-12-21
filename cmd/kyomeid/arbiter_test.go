@@ -216,3 +216,81 @@ func TestC12AnUnreachableArbiterExits1NamingIt(t *testing.T) {
 		t.Fatalf("exit %d, stderr %s; want 1 naming %s", code, errOut, gone)
 	}
 }
+
+func TestC18ABadTunnelURLExits1NamingTheFlagBeforeTheArbiter(t *testing.T) {
+	// No arbiter at all: a refusal that named the arbiter would mean it was asked.
+	gone := "http://" + freeAddr(t)
+	_, errOut, code := runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--arbiter", gone, "--tunnel-url", "http://example.com", "--inhibit-sleep=false")
+	if code != exitError || !strings.Contains(errOut, "--tunnel-url") || strings.Contains(errOut, gone) {
+		t.Fatalf("exit %d, stderr %s; want 1 naming --tunnel-url and not the arbiter", code, errOut)
+	}
+	_, errOut, code = runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--tunnel-url", "https://r.example.dev", "--inhibit-sleep=false")
+	if code != exitError || !strings.Contains(errOut, "--tunnel-url needs --arbiter") {
+		t.Fatalf("without --arbiter: exit %d, stderr %s", code, errOut)
+	}
+}
+
+// servingAt is serving with the holder's tunnel named: here, its own listen.
+func servingAt(t *testing.T, env []string, arbiter string) string {
+	t.Helper()
+	addr := freeAddr(t)
+	cmd := exec.Command(kyomeidBinary(t), "serve", "--listen", addr, "--arbiter", arbiter, "--tunnel-url", "http://"+addr, "--inhibit-sleep=false", "--check-every", "1h")
+	cmd.Env = env
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	client := &http.Client{Timeout: time.Second}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if resp, err := client.Get("http://" + addr + "/readyz"); err == nil {
+			_ = resp.Body.Close()
+
+			return addr
+		}
+	}
+	t.Fatal("kyomeid did not come up")
+
+	return ""
+}
+
+func TestC13AMemberReachesTheServingKyomeidThroughTheArbiter(t *testing.T) {
+	a := machine(t)
+	arbiter := startArbiter(t, arbiterKeyOf(t, a))
+	servingAt(t, a, arbiter)
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(arbiter + "/readyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"epoch":1`) {
+		t.Fatalf("readyz through the arbiter: %d %s, want the holder's epoch 1", resp.StatusCode, body)
+	}
+}
+
+func TestC23RosterPrintsTheHolderCoordinatorsAndMembers(t *testing.T) {
+	a, b := machine(t), machine(t)
+	keyA, keyB := arbiterKeyOf(t, a), arbiterKeyOf(t, b)
+	arbiter := startArbiter(t, keyA, keyB)
+	servingAt(t, a, arbiter)
+
+	out, errOut, code := runKyomeid(t, b, "roster", "--arbiter", arbiter)
+	if code != 0 {
+		t.Fatalf("roster exit %d: %s", code, errOut)
+	}
+	for _, want := range []string{"baton held by " + keyA, "epoch 1", "coordinator " + keyA + " online", "coordinator " + keyB + " online (this machine)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("roster output lacks %q:\n%s", want, out)
+		}
+	}
+
+	gone := "http://" + freeAddr(t)
+	_, errOut, code = runKyomeid(t, b, "roster", "--arbiter", gone)
+	if code != exitError || !strings.Contains(errOut, gone) {
+		t.Fatalf("unreachable: exit %d, stderr %s; want 1 naming %s", code, errOut, gone)
+	}
+	_, errOut, code = runKyomeid(t, b, "roster")
+	if code != exitError || !strings.Contains(errOut, "--arbiter") {
+		t.Fatalf("no --arbiter: exit %d, stderr %s", code, errOut)
+	}
+}

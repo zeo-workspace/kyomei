@@ -1,10 +1,12 @@
 // A local stand-in for workerd, for the tests: serves worker.js over HTTP on
 // loopback with an in-memory Durable Object namespace. Not a deployment path.
 //
-//   node arbiter/dev.mjs --keys K1,K2 [--state FILE]
+//   node arbiter/dev.mjs --keys K1,K2 [--state FILE] [--roster FILE]
 //
 // Prints "listening http://127.0.0.1:PORT" on stdout once it serves. --state
-// seeds the stored state from a JSON file (to test a foreign format).
+// and --roster seed the stored baton and roster from JSON files (to test a
+// foreign format). Holders may name a plain-http loopback tunnel here, which a
+// deployed arbiter refuses.
 
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -18,6 +20,7 @@ const opt = (name) => {
 
 const data = new Map();
 if (opt("--state")) data.set("state", JSON.parse(readFileSync(opt("--state"), "utf8")));
+if (opt("--roster")) data.set("roster", JSON.parse(readFileSync(opt("--roster"), "utf8")));
 const storage = {
   async get(k) {
     return data.has(k) ? structuredClone(data.get(k)) : undefined;
@@ -27,9 +30,11 @@ const storage = {
   },
 };
 
-const env = { HOLDER_KEYS: opt("--keys") ?? "" };
+const env = { HOLDER_KEYS: opt("--keys") ?? "", ALLOW_LOOPBACK_ORIGIN: "1" };
 const instance = new Arbiter({ storage }, env);
-env.ARBITER = { idFromName: (n) => n, get: () => instance };
+// A stub, as workerd gives one: fetch(input, init) arrives as a Request.
+const stub = { fetch: (input, init) => instance.fetch(new Request(input, init)) };
+env.ARBITER = { idFromName: (n) => n, get: () => stub };
 
 const server = createServer(async (req, res) => {
   const chunks = [];
@@ -39,9 +44,20 @@ const server = createServer(async (req, res) => {
     headers: req.headers,
     body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
   });
-  const response = await worker.fetch(request, env);
+  // workerd lets waitUntil work finish after the answer; here it finishes
+  // first, so a test that reads the roster next sees it.
+  const pending = [];
+  let response;
+  try {
+    response = await worker.fetch(request, env, { waitUntil: (p) => pending.push(p) });
+  } catch (err) {
+    console.error(err);
+    response = new Response(JSON.stringify({ error: "internal" }), { status: 500 });
+  }
+  const body = Buffer.from(await response.arrayBuffer());
+  await Promise.all(pending);
   res.writeHead(response.status, Object.fromEntries(response.headers));
-  res.end(Buffer.from(await response.arrayBuffer()));
+  res.end(body);
 });
 server.listen(0, "127.0.0.1", () => {
   console.log(`listening http://127.0.0.1:${server.address().port}`);

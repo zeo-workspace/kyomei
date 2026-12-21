@@ -8,9 +8,17 @@
 // admitted. The holder IS the key: a coordinator restarted with the same key
 // takes its own baton back at once.
 //
-//   POST /v1/baton/take     {"ts","ttlMs","floor"}  -> {"epoch","ttlMs"}
-//   POST /v1/baton/refresh  {"ts","ttlMs","epoch"}  -> {"epoch","ttlMs"}
-//   POST /v1/baton/release  {"ts","epoch"}          -> {}
+//   POST /v1/baton/take     {"ts","ttlMs","floor","origin"}  -> {"epoch","ttlMs"}
+//   POST /v1/baton/refresh  {"ts","ttlMs","epoch"}           -> {"epoch","ttlMs"}
+//   POST /v1/baton/release  {"ts","epoch"}                   -> {}
+//   POST /v1/roster         {"ts"}  -> {"now","holder","coordinators","members"}
+//
+// The route: every other request on a member path (MEMBER_ROUTES) is forwarded
+// unchanged to the holder's "origin" -- its own tunnel, named in its take --
+// and the answer comes back unchanged. Members sign their requests for the
+// coordinator, not for the arbiter; their Cloudflare Access headers are relayed
+// as they came (the holder's Access checks them), and nothing is stored. A
+// member the holder answered 200 is noted in the roster, at most once a minute.
 //
 // Headers: Kyomei-Key (base64url public key), Kyomei-Signature (base64url
 // Ed25519 signature over "kyomei-arbiter-v1\n" + path + "\n" + body).
@@ -24,7 +32,32 @@ export const CLOCK_SKEW_MS = 60 * 1000;
 const MAX_BODY = 4096;
 const BODY_WAIT_MS = 10 * 1000;
 const DOMAIN = "kyomei-arbiter-v1\n";
-const OPS = new Set(["take", "refresh", "release"]);
+const OPS = new Map([
+  ["/v1/baton/take", "take"],
+  ["/v1/baton/refresh", "refresh"],
+  ["/v1/baton/release", "release"],
+  ["/v1/roster", "roster"],
+]);
+const MAX_ORIGIN = 512;
+export const ROSTER_FORMAT = 1;
+export const SEEN_EVERY_MS = 60 * 1000;
+export const FORGET_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_MEMBERS = 1000;
+
+// The member wire (internal/mesh/wire.go): path -> the one method it takes.
+const MEMBER_ROUTES = new Map([
+  ["/v1/join", "POST"],
+  ["/v1/badges", "GET"],
+  ["/v1/wait", "GET"],
+  ["/v1/quota", "GET"],
+  ["/healthz", "GET"],
+  ["/readyz", "GET"],
+]);
+// The paths a member signs: a 200 there means the holder knows the member.
+const SIGNED_ROUTES = new Set(["/v1/badges", "/v1/wait", "/v1/quota"]);
+// Hop-by-hop headers (RFC 9110 §7.6.1) belong to one connection, not the request.
+const HOP = ["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "host", "content-length"];
+const MEMBER_ID = /^kyomei ([A-Za-z0-9_-]{1,64}):/;
 
 function json(status, body) {
   return new Response(JSON.stringify(body), {
@@ -70,6 +103,30 @@ function field(body, name, { min = 0, optional = false } = {}) {
 }
 
 class BadRequest extends Error {}
+
+// originField checks a holder's tunnel: https, scheme host and port only. Plain
+// http is taken only to loopback, and only where env.ALLOW_LOOPBACK_ORIGIN is
+// set (dev.mjs): a deployed arbiter never forwards to itself.
+function originField(body, env) {
+  const v = body.origin;
+  if (v === undefined || v === null) return null;
+  const bad = (why) => new BadRequest(`field "origin" ${why}`);
+  if (typeof v !== "string" || v.length > MAX_ORIGIN) throw bad(`must be a URL of at most ${MAX_ORIGIN} characters`);
+  let u;
+  try {
+    u = new URL(v);
+  } catch {
+    throw bad("must be a URL");
+  }
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
+  if (!(u.protocol === "https:" || (u.protocol === "http:" && loopback && env.ALLOW_LOOPBACK_ORIGIN))) {
+    throw bad("must be https");
+  }
+  if (u.username || u.password || u.search || u.hash || u.pathname !== "/" || /[?#]/.test(v)) {
+    throw bad("must be a scheme, a host and a port, nothing more");
+  }
+  return u.origin;
+}
 
 // readBounded reads a request body as text, stopping -- and cancelling the
 // stream -- past limit bytes (413) or after waitMs (408).
@@ -119,17 +176,57 @@ export class Arbiter {
   // write are serialised, so a sender that never finishes its body holds up
   // nobody but itself.
   async fetch(request) {
+    const path = new URL(request.url).pathname;
+    // Reached only from this file's Worker, never from outside: the Worker
+    // hands the object nothing but OPS paths and these two.
+    if (path === "/internal/route") return this.route();
+    if (path === "/internal/seen") {
+      const { member } = await request.json();
+      return this.serial(() => this.seen(member));
+    }
     const checked = await this.admit(request);
     if (checked instanceof Response) return checked;
-    const run = this.queue.then(() => this.decide(checked));
+    return this.serial(() => this.decide(checked));
+  }
+
+  serial(work) {
+    const run = this.queue.then(work);
     this.queue = run.catch(() => {});
     return run;
   }
 
+  // route answers the holder's tunnel while its lease runs, or {}.
+  async route() {
+    const st = await this.storage.get("state");
+    if (!st || st.format !== FORMAT || !st.holder || !st.origin || Date.now() >= st.expiresAt) return json(200, {});
+    return json(200, { origin: st.origin });
+  }
+
+  // seen notes that the holder answered member 200. The stored time moves at
+  // most once per SEEN_EVERY_MS; a member unseen for FORGET_AFTER_MS is dropped.
+  async seen(member) {
+    if (typeof member !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(member)) return json(400, { error: "bad-request" });
+    const roster = await this.storage.get("roster");
+    if (roster !== undefined && roster.format !== ROSTER_FORMAT) {
+      return json(500, { error: "unknown-format", detail: `stored roster has format ${roster.format}, this arbiter reads ${ROSTER_FORMAT}` });
+    }
+    const r = roster ?? { format: ROSTER_FORMAT, members: {} };
+    const now = Date.now();
+    if (now - (r.members[member] ?? 0) < SEEN_EVERY_MS) return json(200, {});
+    r.members[member] = now;
+    const kept = Object.entries(r.members)
+      .filter(([, at]) => now - at < FORGET_AFTER_MS)
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, MAX_MEMBERS);
+    r.members = Object.fromEntries(kept);
+    await this.storage.put("roster", r);
+    return json(200, {});
+  }
+
   async admit(request) {
     const path = new URL(request.url).pathname;
-    const op = path.startsWith("/v1/baton/") ? path.slice("/v1/baton/".length) : "";
-    if (request.method !== "POST" || !OPS.has(op)) {
+    const op = OPS.get(path);
+    if (request.method !== "POST" || !op) {
       return json(404, { error: "not-found", detail: `no ${request.method} ${path}` });
     }
     // The key is a header: refuse a stranger before reading any of its body.
@@ -155,7 +252,8 @@ export class Arbiter {
         throw new BadRequest("the body must be a JSON object");
       }
       body.ts = field(body, "ts", { min: 1 });
-      if (op !== "release") body.ttlMs = field(body, "ttlMs", { min: 1 });
+      if (op === "take") body.origin = originField(body, this.env);
+      if (op !== "release" && op !== "roster") body.ttlMs = field(body, "ttlMs", { min: 1 });
       if (op === "take") {
         body.floor = field(body, "floor", { optional: true }) ?? 0;
         // The next epoch is floor + 1; past 2^53 - 1 it would stop rising.
@@ -163,7 +261,7 @@ export class Arbiter {
           throw new BadRequest(`field "floor" must be below ${Number.MAX_SAFE_INTEGER}`);
         }
       }
-      else body.epoch = field(body, "epoch", { min: 1 });
+      else if (op !== "roster") body.epoch = field(body, "epoch", { min: 1 });
     } catch (err) {
       return json(400, { error: "bad-request", detail: err instanceof BadRequest ? err.message : "the body is not JSON" });
     }
@@ -187,13 +285,27 @@ export class Arbiter {
     let status = 200;
     let reply = {};
     const ttlMs = Math.min(body.ttlMs ?? 0, MAX_LEASE_MS);
-    if (op === "take") {
+    if (op === "roster") {
+      const roster = await this.storage.get("roster");
+      if (roster !== undefined && roster.format !== ROSTER_FORMAT) {
+        return json(500, { error: "unknown-format", detail: `stored roster has format ${roster.format}, this arbiter reads ${ROSTER_FORMAT}` });
+      }
+      const holding = st.holder && now < st.expiresAt;
+      reply = {
+        now,
+        holder: holding ? { key: st.holder, epoch: st.epoch, expiresAt: st.expiresAt, origin: st.origin ?? null } : null,
+        // A coordinator's last request time is its own clock's, within CLOCK_SKEW_MS.
+        coordinators: Object.entries(st.lastTs).map(([k, at]) => ({ key: k, lastSeen: at })),
+        members: Object.entries(roster?.members ?? {}).map(([id, at]) => ({ id, lastSeen: at })),
+      };
+    } else if (op === "take") {
       if (st.holder && st.holder !== key && now < st.expiresAt) {
         status = 409;
         reply = { error: "held", holder: st.holder, expiresAt: st.expiresAt };
       } else {
         st.epoch = Math.max(st.epoch, body.floor) + 1;
         st.holder = key;
+        st.origin = body.origin;
         st.expiresAt = now + ttlMs;
         reply = { epoch: st.epoch, ttlMs };
       }
@@ -207,6 +319,7 @@ export class Arbiter {
       }
     } else if (st.holder === key && st.epoch === body.epoch) {
       st.holder = null;
+      st.origin = null;
       st.expiresAt = 0;
     }
     await this.storage.put("state", st);
@@ -214,9 +327,63 @@ export class Arbiter {
   }
 }
 
+// noted is this isolate's memory of members already reported, so a member's
+// every request does not cost the object a request of its own.
+const noted = new Map();
+
+function memberOf(request) {
+  const m = MEMBER_ID.exec(request.headers.get("authorization") || "");
+  return m ? m[1] : null;
+}
+
+function noteSeen(stub, member, ctx) {
+  const now = Date.now();
+  if (now - (noted.get(member) ?? 0) < SEEN_EVERY_MS) return;
+  if (noted.size >= MAX_MEMBERS) noted.clear();
+  noted.set(member, now);
+  const sent = stub
+    .fetch("https://arbiter/internal/seen", { method: "POST", body: JSON.stringify({ member }) })
+    .then((r) => r.body?.cancel())
+    .catch(() => {});
+  ctx?.waitUntil?.(sent);
+}
+
+async function forward(request, env, ctx, url, stub) {
+  const { origin } = await (await stub.fetch("https://arbiter/internal/route")).json();
+  if (!origin) {
+    await request.body?.cancel().catch(() => {});
+    return json(503, { error: "no-holder", detail: "no coordinator holds the renewal baton right now" });
+  }
+  const headers = new Headers(request.headers);
+  for (const h of HOP) headers.delete(h);
+  let upstream;
+  try {
+    upstream = await fetch(origin + url.pathname + url.search, {
+      method: request.method,
+      headers,
+      body: request.method === "GET" ? undefined : request.body,
+      duplex: "half",
+      redirect: "manual",
+    });
+  } catch {
+    // The tunnel's name is the holder's, not the caller's to learn.
+    return json(502, { error: "holder-unreachable", detail: "the coordinator holding the renewal baton did not answer" });
+  }
+  const member = memberOf(request);
+  if (upstream.status === 200 && SIGNED_ROUTES.has(url.pathname) && member) noteSeen(stub, member, ctx);
+  const out = new Headers(upstream.headers);
+  for (const h of HOP) out.delete(h);
+  out.delete("content-encoding");
+  return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
     const stub = env.ARBITER.get(env.ARBITER.idFromName("baton"));
-    return stub.fetch(request);
+    if (OPS.has(url.pathname)) return stub.fetch(request);
+    if (MEMBER_ROUTES.get(url.pathname) === request.method) return forward(request, env, ctx, url, stub);
+    await request.body?.cancel().catch(() => {});
+    return json(404, { error: "not-found", detail: `no ${request.method} ${url.pathname}` });
   },
 };
