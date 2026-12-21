@@ -349,3 +349,21 @@ func TestC4AnEpochPastTheLargestExactIntegerIsRefused(t *testing.T) {
 		t.Fatalf("floor 2^53-1: %d %s, want 400 naming floor", code, out)
 	}
 }
+
+// TestArbiterWorkerUnderNode runs arbiter/worker.test.mjs: the Durable Object
+// driven directly, with bodies that never end or never stop growing -- which
+// dev.mjs, buffering each body, cannot send.
+func TestArbiterWorkerUnderNode(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatalf("arbiter/worker.test.mjs runs under node, which is not on PATH: %v", err)
+	}
+	_, here, _, _ := runtime.Caller(0)
+	script := filepath.Join(filepath.Dir(here), "..", "..", "arbiter", "worker.test.mjs")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, node, "--test", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node --test %s: %v\n%s", script, err, out)
+	}
+}

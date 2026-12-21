@@ -22,6 +22,7 @@ export const FORMAT = 1;
 export const MAX_LEASE_MS = 10 * 60 * 1000;
 export const CLOCK_SKEW_MS = 60 * 1000;
 const MAX_BODY = 4096;
+const BODY_WAIT_MS = 10 * 1000;
 const DOMAIN = "kyomei-arbiter-v1\n";
 const OPS = new Set(["take", "refresh", "release"]);
 
@@ -70,6 +71,39 @@ function field(body, name, { min = 0, optional = false } = {}) {
 
 class BadRequest extends Error {}
 
+// readBounded reads a request body as text, stopping -- and cancelling the
+// stream -- past limit bytes (413) or after waitMs (408).
+async function readBounded(request, limit, waitMs) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve("late"), waitMs);
+  });
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), late]);
+      if (next === "late") return json(408, { error: "too-slow", detail: `the body did not arrive within ${waitMs / 1000} s` });
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > limit) return json(413, { error: "too-large", detail: `the body is over ${limit} bytes` });
+      chunks.push(next.value);
+    }
+  } finally {
+    clearTimeout(timer);
+    reader.cancel().catch(() => {});
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 // Arbiter is the Durable Object. One instance ("baton") holds the state; its
 // operations are serialised by a promise chain, so a read and the write that
 // follows are never interleaved with another request's.
@@ -80,30 +114,40 @@ export class Arbiter {
     this.queue = Promise.resolve();
   }
 
+  // Everything a request can make wait -- its body arriving, the signature
+  // check -- happens before it joins the queue. Only the state's read and
+  // write are serialised, so a sender that never finishes its body holds up
+  // nobody but itself.
   async fetch(request) {
-    const run = this.queue.then(() => this.handle(request));
+    const checked = await this.admit(request);
+    if (checked instanceof Response) return checked;
+    const run = this.queue.then(() => this.decide(checked));
     this.queue = run.catch(() => {});
     return run;
   }
 
-  async handle(request) {
+  async admit(request) {
     const path = new URL(request.url).pathname;
     const op = path.startsWith("/v1/baton/") ? path.slice("/v1/baton/".length) : "";
     if (request.method !== "POST" || !OPS.has(op)) {
       return json(404, { error: "not-found", detail: `no ${request.method} ${path}` });
     }
-    const text = await request.text();
-    if (text.length > MAX_BODY) return json(413, { error: "too-large" });
-
+    // The key is a header: refuse a stranger before reading any of its body.
     const key = request.headers.get("kyomei-key") || "";
     const signature = request.headers.get("kyomei-signature") || "";
     if (!allowedKeys(this.env).has(key)) {
+      await request.body?.cancel().catch(() => {});
       return json(403, { error: "key-not-allowed", detail: "this coordinator's key is not in HOLDER_KEYS" });
     }
+    const text = await readBounded(request, MAX_BODY, BODY_WAIT_MS);
+    if (text instanceof Response) return text;
     if (!(await verify(key, signature, DOMAIN + path + "\n" + text))) {
       return json(401, { error: "bad-signature" });
     }
+    return { op, key, text };
+  }
 
+  async decide({ op, key, text }) {
     let body;
     try {
       body = JSON.parse(text);
