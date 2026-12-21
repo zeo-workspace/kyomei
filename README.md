@@ -295,6 +295,27 @@ stores no secret. Leave Access off the arbiter's own hostname: the holder's Acce
 A member the holder answered is noted in the roster, at most once a minute; `kyomeid roster` shows it
 online when seen within 3 minutes, named from this machine's vault.
 
+`arbiter/wrangler.toml` turns on `global_fetch_strictly_public`: without it a Worker's `fetch()` to
+a host in its own zone goes straight to the origin, past WAF and Access, and the arbiter and the
+tunnels share a zone -- the holder's Access would never check the member's token. A `--tunnel-url`
+on the arbiter's own host is refused (the Worker would call itself). The flag does nothing under node
+or a local workerd: only a deployed run proves Access still refuses a member without a valid token.
+
+**The arbiter's address is open, and its quota is shared.** With no Access on it, anyone on the
+internet can send it requests, and on the free plan every one of them counts against the account's
+100,000 Worker requests a day (reset at 00:00 UTC). Once they are spent Cloudflare answers error 1027
+until the reset, and both the route and the baton's renewal stop: members get no badges, and the
+holder stops renewing when its lease runs out. To narrow this:
+
+- Serve the Worker on a custom domain of the zone (a Custom Domain or a route), never on workers.dev.
+  `wrangler.toml` sets `workers_dev = false` and `preview_urls = false`: the zone's rules do not
+  cover the `*.workers.dev` address or preview URLs, where requests would go unthrottled.
+- Add one rate-limiting rule on the zone (Security > WAF > Rate limiting rules) for the arbiter's
+  hostname, counting by IP. The free plan allows one rule, a 10 s period and a 10 s block: set the
+  request count a little above what one coordinator or member sends in 10 s. It reduces what one
+  address can spend; it does not stop many addresses, so the quota can still run out.
+- Watch the Worker's daily request count in the dashboard; the paid plan has no daily cap.
+
 The Worker has been run only under node by the tests, never in workerd or on Cloudflare: that Access
 admits a member's token on the Worker's forwarded request, and that a 90 s `/v1/wait` passes through
 it, are unproved.

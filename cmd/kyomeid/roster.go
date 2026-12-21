@@ -52,6 +52,33 @@ func checkTunnelURL(raw string) error {
 	return nil
 }
 
+// sameHost reports whether a and b reach the same place: one hostname, which
+// on Cloudflare is one Worker whatever the port; on loopback, one port too.
+func sameHost(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	if errA != nil || errB != nil || !strings.EqualFold(ua.Hostname(), ub.Hostname()) {
+		return false
+	}
+	host := strings.ToLower(ua.Hostname())
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		return effectivePort(ua) == effectivePort(ub)
+	}
+
+	return true
+}
+
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == "http" {
+		return "80"
+	}
+
+	return "443"
+}
+
 // roster prints who the arbiter has seen. Exit 1 when it cannot be asked.
 func roster(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("kyomeid roster", flag.ContinueOnError)

@@ -392,3 +392,16 @@ func TestC21TheRosterShowsNoMemberUnseenFor30DaysNorAKeyNoLongerListed(t *testin
 		t.Errorf("coordinators %+v, want none: gone-key is not listed, and a's roster read is not presence", r.Coordinators)
 	}
 }
+
+func TestC25AnOriginOnTheArbitersOwnHostIsRefused(t *testing.T) {
+	a := newKey(t)
+	url, _ := startArbiter(t, "", pub(a))
+	b := arbiterFor(url, a)
+	for _, origin := range []string{url, url + "/"} {
+		b.Origin = origin
+		_, err := b.Take(context.Background(), "h", time.Minute, time.Now())
+		if err == nil || !strings.Contains(err.Error(), "400") || !strings.Contains(err.Error(), "origin") {
+			t.Errorf("origin %s, the arbiter itself: %v, want 400 naming origin", origin, err)
+		}
+	}
+}

@@ -305,3 +305,16 @@ func TestC23RosterPrintsTheHolderCoordinatorsAndMembers(t *testing.T) {
 		t.Fatalf("no --arbiter: exit %d, stderr %s", code, errOut)
 	}
 }
+
+func TestC25ATunnelURLOnTheArbitersHostExits1BeforeCallingIt(t *testing.T) {
+	for _, c := range [][2]string{
+		{"https://arbiter.example.dev", "https://arbiter.example.dev"},
+		{"https://arbiter.example.dev/", "https://ARBITER.example.dev:8443"},
+		{"http://127.0.0.1:7650", "http://127.0.0.1:7650/"},
+	} {
+		_, errOut, code := runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--arbiter", c[0], "--tunnel-url", c[1], "--inhibit-sleep=false")
+		if code != exitError || !strings.Contains(errOut, "--tunnel-url") || !strings.Contains(errOut, "arbiter itself") {
+			t.Errorf("--arbiter %s --tunnel-url %s: exit %d, stderr %s; want 1 naming --tunnel-url", c[0], c[1], code, errOut)
+		}
+	}
+}

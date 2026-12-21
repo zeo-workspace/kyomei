@@ -106,6 +106,9 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 		if err == nil && *arbiter == "" {
 			err = errors.New("--tunnel-url needs --arbiter: only the arbiter forwards to it")
 		}
+		if err == nil && sameHost(*tunnelURL, *arbiter) {
+			err = fmt.Errorf("--tunnel-url %s is the arbiter itself: name this machine's own tunnel, or the arbiter would forward to itself", *tunnelURL)
+		}
 		if err != nil {
 			log.Error("starting", slog.String("error", err.Error()))
 

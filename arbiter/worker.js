@@ -107,7 +107,11 @@ class BadRequest extends Error {}
 // originField checks a holder's tunnel: https, scheme host and port only. Plain
 // http is taken only to loopback, and only where env.ALLOW_LOOPBACK_ORIGIN is
 // set (dev.mjs): a deployed arbiter never forwards to itself.
-function originField(body, env) {
+//
+// An origin on the arbiter's own host is refused: with
+// global_fetch_strictly_public the Worker's fetch goes through the front door,
+// and there that host is the Worker itself. Loopback (tests) differs by port.
+function originField(body, env, self) {
   const v = body.origin;
   if (v === undefined || v === null) return null;
   const bad = (why) => new BadRequest(`field "origin" ${why}`);
@@ -124,6 +128,9 @@ function originField(body, env) {
   }
   if (u.username || u.password || u.search || u.hash || u.pathname !== "/" || /[?#]/.test(v)) {
     throw bad("must be a scheme, a host and a port, nothing more");
+  }
+  if (u.hostname === self.hostname && (!loopback || u.port === self.port)) {
+    throw bad("must not be the arbiter itself: name the holder's own tunnel");
   }
   return u.origin;
 }
@@ -241,10 +248,10 @@ export class Arbiter {
     if (!(await verify(key, signature, DOMAIN + path + "\n" + text))) {
       return json(401, { error: "bad-signature" });
     }
-    return { op, key, text };
+    return { op, key, text, self: new URL(request.url) };
   }
 
-  async decide({ op, key, text }) {
+  async decide({ op, key, text, self }) {
     let body;
     try {
       body = JSON.parse(text);
@@ -252,7 +259,7 @@ export class Arbiter {
         throw new BadRequest("the body must be a JSON object");
       }
       body.ts = field(body, "ts", { min: 1 });
-      if (op === "take") body.origin = originField(body, this.env);
+      if (op === "take") body.origin = originField(body, this.env, self);
       if (op !== "release" && op !== "roster") body.ttlMs = field(body, "ttlMs", { min: 1 });
       if (op === "take") {
         body.floor = field(body, "floor", { optional: true }) ?? 0;
