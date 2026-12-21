@@ -281,6 +281,9 @@ export class Arbiter {
       return json(401, { error: "replayed", detail: "the request time is not after this key's last request" });
     }
     st.lastTs[key] = body.ts;
+    // Presence is a baton request: reading the roster is not being online.
+    st.seenAt ??= {};
+    if (op !== "roster") st.seenAt[key] = now;
 
     let status = 200;
     let reply = {};
@@ -294,9 +297,14 @@ export class Arbiter {
       reply = {
         now,
         holder: holding ? { key: st.holder, epoch: st.epoch, expiresAt: st.expiresAt, origin: st.origin ?? null } : null,
-        // A coordinator's last request time is its own clock's, within CLOCK_SKEW_MS.
-        coordinators: Object.entries(st.lastTs).map(([k, at]) => ({ key: k, lastSeen: at })),
-        members: Object.entries(roster?.members ?? {}).map(([id, at]) => ({ id, lastSeen: at })),
+        // Only keys still listed, and only members seen within FORGET_AFTER_MS:
+        // the stored maps are pruned on write, which may not have come yet.
+        coordinators: Object.entries(st.seenAt)
+          .filter(([k]) => allowedKeys(this.env).has(k))
+          .map(([k, at]) => ({ key: k, lastSeen: at })),
+        members: Object.entries(roster?.members ?? {})
+          .filter(([, at]) => now - at < FORGET_AFTER_MS)
+          .map(([id, at]) => ({ id, lastSeen: at })),
       };
     } else if (op === "take") {
       if (st.holder && st.holder !== key && now < st.expiresAt) {
@@ -369,11 +377,22 @@ async function forward(request, env, ctx, url, stub) {
     // The tunnel's name is the holder's, not the caller's to learn.
     return json(502, { error: "holder-unreachable", detail: "the coordinator holding the renewal baton did not answer" });
   }
+  // Every coordinator answer states its protocol. One that does not is the
+  // holder's edge -- an Access login redirect, a tunnel-down page -- and names
+  // the tunnel: the caller gets the arbiter's own answer instead.
+  if (!upstream.headers.has("kyomei-protocol")) {
+    await upstream.body?.cancel().catch(() => {});
+    if ([301, 302, 303, 307, 308, 401, 403].includes(upstream.status)) {
+      return json(403, { error: "refused-at-holder", detail: "the holder's Cloudflare Access refused this request: check the member's service token" });
+    }
+    return json(502, { error: "holder-unreachable", detail: "the coordinator holding the renewal baton did not answer" });
+  }
   const member = memberOf(request);
   if (upstream.status === 200 && SIGNED_ROUTES.has(url.pathname) && member) noteSeen(stub, member, ctx);
   const out = new Headers(upstream.headers);
   for (const h of HOP) out.delete(h);
   out.delete("content-encoding");
+  out.delete("set-cookie"); // a cookie's Domain would name the tunnel
   return new Response(upstream.body, { status: upstream.status, headers: out });
 }
 

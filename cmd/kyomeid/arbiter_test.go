@@ -220,11 +220,13 @@ func TestC12AnUnreachableArbiterExits1NamingIt(t *testing.T) {
 func TestC18ABadTunnelURLExits1NamingTheFlagBeforeTheArbiter(t *testing.T) {
 	// No arbiter at all: a refusal that named the arbiter would mean it was asked.
 	gone := "http://" + freeAddr(t)
-	_, errOut, code := runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--arbiter", gone, "--tunnel-url", "http://example.com", "--inhibit-sleep=false")
-	if code != exitError || !strings.Contains(errOut, "--tunnel-url") || strings.Contains(errOut, gone) {
-		t.Fatalf("exit %d, stderr %s; want 1 naming --tunnel-url and not the arbiter", code, errOut)
+	for _, bad := range []string{"http://example.com", "https://h.example.dev#", "https://h.example.dev?", "https://h.example.dev:99999", "https://h.example.dev:0", "https://h.example.dev/p"} {
+		_, errOut, code := runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--arbiter", gone, "--tunnel-url", bad, "--inhibit-sleep=false")
+		if code != exitError || !strings.Contains(errOut, "--tunnel-url") || strings.Contains(errOut, gone) {
+			t.Errorf("%s: exit %d, stderr %s; want 1 naming --tunnel-url and not the arbiter", bad, code, errOut)
+		}
 	}
-	_, errOut, code = runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--tunnel-url", "https://r.example.dev", "--inhibit-sleep=false")
+	_, errOut, code := runKyomeid(t, machine(t), "serve", "--listen", freeAddr(t), "--tunnel-url", "https://r.example.dev", "--inhibit-sleep=false")
 	if code != exitError || !strings.Contains(errOut, "--tunnel-url needs --arbiter") {
 		t.Fatalf("without --arbiter: exit %d, stderr %s", code, errOut)
 	}
@@ -274,14 +276,23 @@ func TestC23RosterPrintsTheHolderCoordinatorsAndMembers(t *testing.T) {
 	arbiter := startArbiter(t, keyA, keyB)
 	servingAt(t, a, arbiter)
 
-	out, errOut, code := runKyomeid(t, b, "roster", "--arbiter", arbiter)
+	// b only asks: reading the roster does not make it online.
+	for range 2 {
+		if _, errOut, code := runKyomeid(t, b, "roster", "--arbiter", arbiter); code != 0 {
+			t.Fatalf("roster exit %d: %s", code, errOut)
+		}
+	}
+	out, errOut, code := runKyomeid(t, a, "roster", "--arbiter", arbiter)
 	if code != 0 {
 		t.Fatalf("roster exit %d: %s", code, errOut)
 	}
-	for _, want := range []string{"baton held by " + keyA, "epoch 1", "coordinator " + keyA + " online", "coordinator " + keyB + " online (this machine)"} {
+	for _, want := range []string{"baton held by " + keyA, "epoch 1", "coordinator " + keyA + " online (this machine)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("roster output lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, keyB) {
+		t.Errorf("b, which never served, is in the roster:\n%s", out)
 	}
 
 	gone := "http://" + freeAddr(t)

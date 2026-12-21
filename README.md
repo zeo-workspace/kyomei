@@ -287,7 +287,9 @@ kyomeid roster --arbiter https://arbiter.example.dev   # the holder, each coordi
 With `--tunnel-url` -- this machine's own tunnel -- members use the arbiter's address instead: it
 forwards each member request (`/v1/join`, `/v1/badges`, `/v1/wait`, `/v1/quota`, `/healthz`,
 `/readyz`, nothing else) unchanged to the tunnel of whichever coordinator holds the baton, and answers
-503 `no-holder` when none does. The member's Cloudflare Access headers are relayed as they came, so
+503 `no-holder` when none does. An answer from the holder's edge rather than its kyomeid -- an Access
+refusal, a tunnel down -- becomes 403 `refused-at-holder` or 502 `holder-unreachable`, so the tunnel's
+name never reaches the caller. The member's Cloudflare Access headers are relayed as they came, so
 each holder's tunnel keeps its Access application admitting the members' service tokens; the Worker
 stores no secret. Leave Access off the arbiter's own hostname: the holder's Access does the checking.
 A member the holder answered is noted in the roster, at most once a minute; `kyomeid roster` shows it

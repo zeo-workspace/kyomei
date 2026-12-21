@@ -82,6 +82,7 @@ func echo(t *testing.T) (*httptest.Server, *[]*http.Request) {
 		mu.Lock()
 		seen = append(seen, r)
 		mu.Unlock()
+		w.Header().Set("Kyomei-Protocol", "1")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"method": r.Method, "uri": r.URL.RequestURI(), "body": string(body),
 			"auth": r.Header.Get("Authorization"), "accessId": r.Header.Get("Cf-Access-Client-Id"),
@@ -203,20 +204,22 @@ func TestC17AfterTheHolderChangesRequestsReachTheNewOne(t *testing.T) {
 func TestC18ABadOriginIsRefusedNamingTheField(t *testing.T) {
 	a := newKey(t)
 	url, _ := startArbiter(t, "", pub(a))
+	bad := arbiterFor(url, a)
 	for _, origin := range []string{
 		"http://example.com", "https://example.com/path", "https://example.com/?q=1",
 		"https://user:pw@example.com", "ftp://example.com", "not a url",
 		"https://" + strings.Repeat("a", 520) + ".dev",
 	} {
-		b := arbiterFor(url, a)
+		b := bad
 		b.Origin = origin
 		_, err := b.Take(context.Background(), "h", time.Minute, time.Now())
 		if err == nil || !strings.Contains(err.Error(), "400") || !strings.Contains(err.Error(), "origin") {
 			t.Errorf("origin %.40q: %v, want 400 naming origin", origin, err)
 		}
 	}
+	ok := arbiterFor(url, a) // one sender: its request times keep rising
 	for _, origin := range []string{"https://r-a1.example.dev", "https://r.example.dev:8443/", "http://127.0.0.1:7650"} {
-		b := arbiterFor(url, a)
+		b := ok
 		b.Origin = origin
 		lease, err := b.Take(context.Background(), "h", time.Minute, time.Now())
 		if err != nil {
@@ -326,5 +329,66 @@ func TestC22AnUnknownRosterFormatIsRefusedAndTheRouteStillWorks(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "unknown-format") {
 			t.Fatalf("roster: %v, want unknown-format (and again: never overwritten)", err)
 		}
+	}
+}
+
+func TestC15TheHoldersEdgeAnswersNeverNameItsTunnel(t *testing.T) {
+	a := newKey(t)
+	url, _ := startArbiter(t, "", pub(a))
+	const host = "secret-tunnel.example.dev"
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// What Cloudflare answers for the holder: no Kyomei-Protocol header.
+		w.Header().Set("Set-Cookie", "CF_AppSession=x; Domain="+host)
+		if r.URL.Path == "/v1/badges" {
+			w.Header().Set("Location", "https://team.cloudflareaccess.com/login/"+host)
+			w.WriteHeader(http.StatusFound)
+
+			return
+		}
+		w.WriteHeader(530)
+		_, _ = io.WriteString(w, "Error 1033 Cloudflare Tunnel error: "+host)
+	}))
+	t.Cleanup(edge.Close)
+	holderAt(t, url, a, edge.URL, time.Minute)
+	for path, want := range map[string]int{"/v1/badges": 403, "/readyz": 502} {
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, url+path, nil)
+		client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		var headers strings.Builder
+		_ = resp.Header.Write(&headers)
+		if resp.StatusCode != want || strings.Contains(string(body), host) || strings.Contains(headers.String(), host) {
+			t.Errorf("GET %s: %d %s %s; want %d naming no tunnel", path, resp.StatusCode, headers.String(), body, want)
+		}
+	}
+}
+
+func TestC21TheRosterShowsNoMemberUnseenFor30DaysNorAKeyNoLongerListed(t *testing.T) {
+	a := newKey(t)
+	dir := t.TempDir()
+	old := time.Now().Add(-31 * 24 * time.Hour).UnixMilli()
+	recent := time.Now().Add(-time.Hour).UnixMilli()
+	roster := filepath.Join(dir, "roster.json")
+	state := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(roster, []byte(`{"format":1,"members":{"m-old":`+strconv.FormatInt(old, 10)+`,"m-recent":`+strconv.FormatInt(recent, 10)+`}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state, []byte(`{"format":1,"epoch":3,"holder":null,"expiresAt":0,"lastTs":{"gone-key":`+strconv.FormatInt(recent, 10)+`},"seenAt":{"gone-key":`+strconv.FormatInt(recent, 10)+`}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	url, _ := startArbiterWith(t, []string{"--roster", roster, "--state", state}, pub(a))
+	r, err := arbiterFor(url, a).Roster(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Members) != 1 || r.Members[0].ID != "m-recent" {
+		t.Errorf("members %+v, want only m-recent", r.Members)
+	}
+	if len(r.Coordinators) != 0 {
+		t.Errorf("coordinators %+v, want none: gone-key is not listed, and a's roster read is not presence", r.Coordinators)
 	}
 }
