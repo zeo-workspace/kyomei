@@ -48,6 +48,22 @@ print their version.
 [`docs/overview/ROADMAP.md`](docs/overview/ROADMAP.md) carries the full sequence, its dependencies,
 and the gate that closes each stage.
 
+## Install
+
+Each [release](https://github.com/zeo-workspace/kyomei/releases) carries a `.deb`, an `.rpm` and a
+`.tar.gz` for x86-64 Linux, all three with the same static binaries. On Gentoo it is
+`app-crypt/kyomei` in the bentoo overlay.
+
+```bash
+sudo apt install ./kyomei_X.Y.Z-1_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./kyomei-X.Y.Z-1.x86_64.rpm       # Fedora
+systemctl --user enable --now kyomei-redeliver.timer
+```
+
+The packages install the systemd user units and enable none: the last line turns on the minute run
+that keeps badges fresh. They are not signed and there is no repository, so check the `.sha256` beside
+each file, and install the next version the same way. `kyomei add` needs Claude Code on `PATH`.
+
 ## Using it (local keyring)
 
 ```sh
@@ -307,6 +323,8 @@ cmd/          the three binaries: kyomei (CLI), kyomeid (daemon), kyomei-hook
 internal/     ten packages, one responsibility each — see docs/overview/04-structure.md
 testdata/     synthetic credential templates; never a real token, not even an expired one
 scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v1)
+              build-packages.sh, the .deb and .rpm made from that archive
+packaging/    nfpm.yaml, what the .deb and .rpm contain
 .githooks/    pre-push, which runs it
 ```
 

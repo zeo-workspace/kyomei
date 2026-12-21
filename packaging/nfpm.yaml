@@ -1,0 +1,56 @@
+# kyomei's .deb and .rpm. scripts/build-packages.sh expands KYOMEI_STAGE and
+# KYOMEI_VERSION before nfpm reads this: nfpm itself expands the environment in a
+# few fields only, and not in a content's src.
+#
+# No `depends`: the binaries are static. Claude Code, which `kyomei add` runs, is
+# not a distribution package, so the README names it instead.
+name: kyomei
+arch: amd64
+platform: linux
+version: ${KYOMEI_VERSION}
+version_schema: none
+release: 1
+section: utils
+priority: optional
+maintainer: Lucas C.S. <lucascs@proton.me>
+vendor: zeo-workspace
+homepage: https://github.com/zeo-workspace/kyomei
+license: Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause
+description: |-
+  Credential keyring for Claude Code
+  One machine holds the single-use refresh tokens and hands out short-lived
+  access tokens, so several sessions or people can share a subscription.
+  Runs on every 64-bit x86 CPU. Not affiliated with Anthropic.
+
+contents:
+  - src: ${KYOMEI_STAGE}/bin/
+    dst: /usr/bin/
+    type: tree
+  # User units, installed and not enabled: which one a machine runs depends on
+  # whether it is alone, a coordinator or a member.
+  - src: ${KYOMEI_STAGE}/units/
+    dst: /usr/lib/systemd/user/
+    type: tree
+  # Plain files, not `type: doc`: nfpm 2.47 leaves those out of the .deb.
+  - src: ${KYOMEI_STAGE}/doc/
+    dst: /usr/share/doc/kyomei/
+    type: tree
+
+overrides:
+  deb:
+    suggests:
+      - rclone
+      - libnotify-bin
+  rpm:
+    suggests:
+      - rclone
+      - libnotify
+
+deb:
+  fields:
+    Bugs: https://github.com/zeo-workspace/kyomei/issues
+rpm:
+  group: Applications/System
+  # Fixed, or the .rpm would differ on every build: nfpm records the host's name.
+  buildhost: localhost
+  summary: Credential keyring for Claude Code

@@ -16,6 +16,12 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Added
+
+- A `.deb` and an `.rpm` for x86-64 beside the release archive, with the same binaries, the systemd user
+  units and the licences of what is compiled in. `scripts/build-packages.sh` makes them from the archive.
+  The 0.12.0 release carries them too, added on 2026-12-21.
+
 ## [0.12.0] — 2026-12-20
 
 The vault format, the team protocol and the dependencies are unchanged. **Zeo:** `bind` exits non-zero
