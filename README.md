@@ -280,11 +280,22 @@ admits only the public keys listed in its `HOLDER_KEYS`:
 ```sh
 kyomeid arbiter-key                               # on each coordinator: the key to list
 # arbiter/wrangler.toml: HOLDER_KEYS = "KEY1,KEY2"; then deploy it yourself (wrangler deploy)
-kyomeid serve --arbiter https://arbiter.example.dev
+kyomeid serve --arbiter https://arbiter.example.dev --tunnel-url https://r-a1.example.dev
+kyomeid roster --arbiter https://arbiter.example.dev   # the holder, each coordinator and member, online or not
 ```
 
-Routing members to whichever machine holds the baton, and the roster, are not built yet; the Worker
-has been run only under node by the tests, never in workerd or on Cloudflare.
+With `--tunnel-url` -- this machine's own tunnel -- members use the arbiter's address instead: it
+forwards each member request (`/v1/join`, `/v1/badges`, `/v1/wait`, `/v1/quota`, `/healthz`,
+`/readyz`, nothing else) unchanged to the tunnel of whichever coordinator holds the baton, and answers
+503 `no-holder` when none does. The member's Cloudflare Access headers are relayed as they came, so
+each holder's tunnel keeps its Access application admitting the members' service tokens; the Worker
+stores no secret. Leave Access off the arbiter's own hostname: the holder's Access does the checking.
+A member the holder answered is noted in the roster, at most once a minute; `kyomeid roster` shows it
+online when seen within 3 minutes, named from this machine's vault.
+
+The Worker has been run only under node by the tests, never in workerd or on Cloudflare: that Access
+admits a member's token on the Worker's forwarded request, and that a 90 s `/v1/wait` passes through
+it, are unproved.
 
 The vault is `$XDG_DATA_HOME/kyomei/vault.json` (AES-256-GCM); its key is
 `$XDG_CONFIG_HOME/kyomei/vault.key` (0600), in another directory so a copy of the data alone carries

@@ -460,6 +460,10 @@ a writer that does not know a field drops it).
     a service token, which is a credential. Either the Worker holds one (it opens no badge, but
     it is a secret), or the holders' hostnames are admitted another way. A2 has to decide this
     before it is built.
+  - **Decided 2026-12-21: pass-through.** The Worker relays the member's own
+    `CF-Access-Client-Id`/`-Secret` on the forwarded request; each holder's Access admits the
+    members' service tokens, and the arbiter's own hostname has no Access. The Worker stores no
+    secret. Unproved until a live run: that Access accepts the token on a Worker subrequest.
 - **S-B** — can a Worker call Anthropic's token endpoint, and from which egress?
 - **S-C** — per provider: does a renewal rotate the refresh token?
 - **S-D** — with a throwaway account: what does Anthropic do when a rotated-out refresh token is

@@ -22,6 +22,10 @@ a change to that contract names Zeo here.
   so several coordinators race for it and one renews; `kyomeid arbiter-key` prints the key to list in
   its `HOLDER_KEYS`. Without the flag nothing changes. The Worker is not deployed and has run only
   under node; the tests now need `node` on `PATH`.
+- The arbiter routes: with `kyomeid serve --tunnel-url URL` too, members use the arbiter's address and
+  are forwarded to the baton holder's own tunnel, their Access headers relayed (the Worker stores no
+  secret). `kyomeid roster --arbiter URL` lists the holder, the coordinators and the members the holder
+  answered, each online (seen within 3 min) or offline. Unproved on Cloudflare.
 
 ## [0.12.0] — 2026-12-20
 
