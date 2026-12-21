@@ -16,6 +16,13 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+### Added
+
+- `kyomeid serve --arbiter URL` keeps the renewal baton in an arbiter Worker (`arbiter/`, phase A2)
+  so several coordinators race for it and one renews; `kyomeid arbiter-key` prints the key to list in
+  its `HOLDER_KEYS`. Without the flag nothing changes. The Worker is not deployed and has run only
+  under node; the tests now need `node` on `PATH`.
+
 ## [0.12.0] — 2026-12-20
 
 The vault format, the team protocol and the dependencies are unchanged. **Zeo:** `bind` exits non-zero

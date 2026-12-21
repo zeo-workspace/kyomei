@@ -42,6 +42,11 @@ type Paths struct {
 	// (InstanceID). State, not data: it must not be copied with the vault.
 	InstanceFile string
 
+	// ArbiterKeyFile holds the Ed25519 key this machine signs its requests to
+	// the arbiter with (ArbiterKey). State, for InstanceFile's reason: a vault
+	// restored elsewhere is another holder.
+	ArbiterKeyFile string
+
 	// AccessFile names the Cloudflare Access application in front of this
 	// coordinator (`kyomei team access`): ids only, the API token is in the
 	// keyring.
@@ -77,16 +82,17 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 
 	paths := Paths{
-		VaultFile:     filepath.Join(dataHome, "kyomei", "vault.json"),
-		KeyFile:       filepath.Join(configHome, "kyomei", "vault.key"),
-		MemberFile:    filepath.Join(configHome, "kyomei", "member.json"),
-		QuotaFile:     filepath.Join(stateHome, "kyomei", "quota.json"),
-		PolicyFile:    filepath.Join(dataHome, "kyomei", "policy.json"),
-		PlacementFile: filepath.Join(dataHome, "kyomei", "placement.json"),
-		BackupFile:    filepath.Join(dataHome, "kyomei", "backup.json"),
-		InstanceFile:  filepath.Join(stateHome, "kyomei", "instance"),
-		AccessFile:    filepath.Join(dataHome, "kyomei", "access.json"),
-		HostBackupDir: filepath.Join(stateHome, "kyomei", "host-backups"),
+		VaultFile:      filepath.Join(dataHome, "kyomei", "vault.json"),
+		KeyFile:        filepath.Join(configHome, "kyomei", "vault.key"),
+		MemberFile:     filepath.Join(configHome, "kyomei", "member.json"),
+		QuotaFile:      filepath.Join(stateHome, "kyomei", "quota.json"),
+		PolicyFile:     filepath.Join(dataHome, "kyomei", "policy.json"),
+		PlacementFile:  filepath.Join(dataHome, "kyomei", "placement.json"),
+		BackupFile:     filepath.Join(dataHome, "kyomei", "backup.json"),
+		InstanceFile:   filepath.Join(stateHome, "kyomei", "instance"),
+		AccessFile:     filepath.Join(dataHome, "kyomei", "access.json"),
+		ArbiterKeyFile: filepath.Join(stateHome, "kyomei", "arbiter.key"),
+		HostBackupDir:  filepath.Join(stateHome, "kyomei", "host-backups"),
 	}
 	if v := getenv("KYOMEI_VAULT"); v != "" {
 		paths.VaultFile = v

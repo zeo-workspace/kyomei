@@ -269,6 +269,23 @@ to `http://127.0.0.1:7650`, and put a Cloudflare Access application in front of 
 *Service Auth* policy -- one service token per member, handed to them with the address. Access is
 a second lock at the edge; kyomei's own signatures are the first, and work without it.
 
+**Several coordinators, one renewer (A2, not deployed).** `kyomeid serve --arbiter URL` keeps the
+renewal baton in the arbiter -- a Cloudflare Worker with one Durable Object, in [`arbiter/`](arbiter/)
+-- instead of in this machine's vault, so coordinators on different machines race for it and exactly
+one renews; the others exit 3 until its lease ends or it stops cleanly. The arbiter holds no account
+credential, only who has the baton, until when, and under which epoch. Each coordinator signs its
+requests with an Ed25519 key of its own (`$XDG_STATE_HOME/kyomei/arbiter.key`, 0600); the arbiter
+admits only the public keys listed in its `HOLDER_KEYS`:
+
+```sh
+kyomeid arbiter-key                               # on each coordinator: the key to list
+# arbiter/wrangler.toml: HOLDER_KEYS = "KEY1,KEY2"; then deploy it yourself (wrangler deploy)
+kyomeid serve --arbiter https://arbiter.example.dev
+```
+
+Routing members to whichever machine holds the baton, and the roster, are not built yet; the Worker
+has been run only under node by the tests, never in workerd or on Cloudflare.
+
 The vault is `$XDG_DATA_HOME/kyomei/vault.json` (AES-256-GCM); its key is
 `$XDG_CONFIG_HOME/kyomei/vault.key` (0600), in another directory so a copy of the data alone carries
 no key. `KYOMEI_VAULT` and `KYOMEI_KEY` override both.
@@ -297,13 +314,15 @@ receives the hook and silently does not run it.
 
 `go test -race` needs cgo, which is why the gate sets `CGO_ENABLED` per stage rather than globally.
 
-**`staticcheck`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the gate by name
+**`staticcheck`, `gitleaks`, `opengrep` and `node` must be on `PATH`** (`node` runs the arbiter
+Worker, `arbiter/worker.js`, for the tests). A missing one fails the gate by name
 with its installation command, rather than skipping quietly.
 
 ## Layout
 
 ```
 cmd/          the three binaries: kyomei (CLI), kyomeid (daemon), kyomei-hook
+arbiter/      the arbiter Worker (plain JS, no dependency) and dev.mjs, its local stand-in for tests
 internal/     ten packages, one responsibility each — see docs/overview/04-structure.md
 testdata/     synthetic credential templates; never a real token, not even an expired one
 scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v1)

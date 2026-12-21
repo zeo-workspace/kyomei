@@ -1,0 +1,213 @@
+package coordinator
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lucascouts/kyomei/internal/vault"
+)
+
+// The arbiter baton (docs/TEAM-MEMBER-PROPOSAL.md §10.2, phase A2): the lease
+// lives in a Cloudflare Worker's Durable Object (arbiter/worker.js) that
+// several coordinators reach, instead of in one machine's vault. The arbiter
+// holds no account credential. Each request is signed with this machine's
+// Ed25519 key, which the arbiter must list; the key, not Holder, is who holds
+// the baton there.
+//
+// Clocks: the arbiter decides with its own clock, but the lease this side
+// keeps ends at the time the request was SENT plus the lease granted. The
+// arbiter's lease began later than that, so whatever the skew, this side
+// stops renewing no later than the arbiter frees the baton.
+
+// ErrArbiterRefused reports a request the arbiter would not take: a key it
+// does not list, a bad signature, a stale or replayed request, a malformed
+// body, or stored state it cannot read.
+var ErrArbiterRefused = errors.New("coordinator: the arbiter refused the request")
+
+// arbiterDomain separates these signatures from any other use of the key.
+const arbiterDomain = "kyomei-arbiter-v1\n"
+
+// ArbiterBaton keeps the baton in the arbiter Worker.
+type ArbiterBaton struct {
+	// URL is the arbiter's base, e.g. https://arbiter.example.dev.
+	URL string
+	// Key signs every request; its public half is in the arbiter's HOLDER_KEYS.
+	Key ed25519.PrivateKey
+	// Client carries the requests; it must have a timeout.
+	Client *http.Client
+	// Store, when set, gives the floor for a new epoch: the vault's own, so a
+	// coordinator moving onto an arbiter never serves below what its members
+	// already saw.
+	Store *vault.Store
+	// Floor overrides Store as the source of the floor.
+	Floor func() (uint64, error)
+
+	mu     sync.Mutex
+	lastTS int64
+}
+
+type arbiterReply struct {
+	Epoch     uint64 `json:"epoch"`
+	TTLMs     int64  `json:"ttlMs"`
+	Error     string `json:"error"`
+	Detail    string `json:"detail"`
+	Holder    string `json:"holder"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
+
+// Take implements Baton.
+func (b *ArbiterBaton) Take(ctx context.Context, holder string, ttl time.Duration, now time.Time) (Lease, error) {
+	floor, err := b.floor()
+	if err != nil {
+		return Lease{}, err
+	}
+	reply, status, err := b.call(ctx, "take", map[string]int64{"ttlMs": ttl.Milliseconds(), "floor": int64(floor)})
+	if err != nil {
+		return Lease{}, err
+	}
+	if status == http.StatusConflict && reply.Error == "held" {
+		return Lease{}, fmt.Errorf("%w (key %s at %s, until %s)", ErrBatonHeld, reply.Holder, b.URL,
+			time.UnixMilli(reply.ExpiresAt).UTC().Format(time.RFC3339))
+	}
+	if err := b.refused("take", status, reply); err != nil {
+		return Lease{}, err
+	}
+
+	return b.lease(holder, reply, ttl, now), nil
+}
+
+// Refresh implements Baton.
+func (b *ArbiterBaton) Refresh(ctx context.Context, lease Lease, ttl time.Duration, now time.Time) (Lease, error) {
+	reply, status, err := b.call(ctx, "refresh", map[string]int64{"ttlMs": ttl.Milliseconds(), "epoch": int64(lease.Epoch)})
+	if err != nil {
+		return Lease{}, err
+	}
+	if status == http.StatusConflict && reply.Error == "lost" {
+		return Lease{}, ErrBatonLost
+	}
+	if err := b.refused("refresh", status, reply); err != nil {
+		return Lease{}, err
+	}
+
+	return b.lease(lease.Holder, reply, ttl, now), nil
+}
+
+// Release implements Baton.
+func (b *ArbiterBaton) Release(ctx context.Context, lease Lease) error {
+	reply, status, err := b.call(ctx, "release", map[string]int64{"epoch": int64(lease.Epoch)})
+	if err != nil {
+		return err
+	}
+
+	return b.refused("release", status, reply)
+}
+
+func (b *ArbiterBaton) floor() (uint64, error) {
+	switch {
+	case b.Floor != nil:
+		return b.Floor()
+	case b.Store != nil:
+		state, err := b.Store.Read()
+		if err != nil {
+			return 0, fmt.Errorf("coordinator: reading the vault's epoch before taking the arbiter's baton: %w", err)
+		}
+
+		return state.Epoch, nil
+	}
+
+	return 0, nil
+}
+
+// lease is the lease this side keeps: from the send time, for the shorter of
+// what was asked and what was granted.
+func (b *ArbiterBaton) lease(holder string, reply arbiterReply, asked time.Duration, sent time.Time) Lease {
+	granted := time.Duration(reply.TTLMs) * time.Millisecond
+
+	return Lease{Holder: holder, Epoch: reply.Epoch, ExpiresAt: sent.Add(min(asked, granted)).UTC()}
+}
+
+func (b *ArbiterBaton) refused(op string, status int, reply arbiterReply) error {
+	if status == http.StatusOK {
+		return nil
+	}
+	detail := reply.Error
+	if reply.Detail != "" {
+		detail += ": " + reply.Detail
+	}
+
+	return fmt.Errorf("%w: %s at %s answered %d %s", ErrArbiterRefused, op, b.URL, status, detail)
+}
+
+// timestamp is the request time in ms, strictly after the last one this
+// process sent: the arbiter refuses any other as a replay.
+func (b *ArbiterBaton) timestamp() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.lastTS = max(time.Now().UnixMilli(), b.lastTS+1)
+
+	return b.lastTS
+}
+
+func (b *ArbiterBaton) marshal(v any) ([]byte, error) { return json.Marshal(v) }
+
+func (b *ArbiterBaton) call(ctx context.Context, op string, fields map[string]int64) (arbiterReply, int, error) {
+	fields["ts"] = b.timestamp()
+	body, err := b.marshal(fields)
+	if err != nil {
+		return arbiterReply{}, 0, err
+	}
+	req, err := signedRequest(ctx, b.URL, "/v1/baton/"+op, b.Key, body)
+	if err != nil {
+		return arbiterReply{}, 0, fmt.Errorf("coordinator: building the arbiter %s request for %s: %w", op, b.URL, err)
+	}
+	client := b.Client
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return arbiterReply{}, 0, fmt.Errorf("coordinator: asking the arbiter at %s to %s the baton: %w", b.URL, op, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	if err != nil {
+		return arbiterReply{}, 0, fmt.Errorf("coordinator: reading the arbiter's %s answer from %s: %w", op, b.URL, err)
+	}
+	var reply arbiterReply
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		return arbiterReply{}, 0, fmt.Errorf("coordinator: the arbiter at %s answered %s with %d and no JSON", b.URL, op, resp.StatusCode)
+	}
+
+	return reply, resp.StatusCode, nil
+}
+
+// signedMessage is what the signature covers: the domain, the path, the body.
+// Binding the path keeps a signed take from being replayed as a release.
+func signedMessage(path string, body []byte) []byte {
+	return append([]byte(arbiterDomain+path+"\n"), body...)
+}
+
+func signedRequest(ctx context.Context, base, path string, key ed25519.PrivateKey, body []byte) (*http.Request, error) {
+	if len(key) != ed25519.PrivateKeySize {
+		return nil, errors.New("no arbiter key")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Kyomei-Key", base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)))
+	req.Header.Set("Kyomei-Signature", base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, signedMessage(path, body))))
+
+	return req, nil
+}

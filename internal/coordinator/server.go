@@ -100,6 +100,11 @@ func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 		if s.PublicURL != "" {
 			st.PublicURL = s.PublicURL
 		}
+		// A baton kept elsewhere (the arbiter) advances an epoch of its own;
+		// the vault follows it, so it is the floor next time.
+		if lease.Epoch > st.Epoch {
+			st.Epoch = lease.Epoch
+		}
 		var err error
 		key, err = st.EnsureCoordinatorKey()
 
