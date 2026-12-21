@@ -112,7 +112,13 @@ export class Arbiter {
       }
       body.ts = field(body, "ts", { min: 1 });
       if (op !== "release") body.ttlMs = field(body, "ttlMs", { min: 1 });
-      if (op === "take") body.floor = field(body, "floor", { optional: true }) ?? 0;
+      if (op === "take") {
+        body.floor = field(body, "floor", { optional: true }) ?? 0;
+        // The next epoch is floor + 1; past 2^53 - 1 it would stop rising.
+        if (body.floor >= Number.MAX_SAFE_INTEGER) {
+          throw new BadRequest(`field "floor" must be below ${Number.MAX_SAFE_INTEGER}`);
+        }
+      }
       else body.epoch = field(body, "epoch", { min: 1 });
     } catch (err) {
       return json(400, { error: "bad-request", detail: err instanceof BadRequest ? err.message : "the body is not JSON" });

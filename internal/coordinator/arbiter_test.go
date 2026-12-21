@@ -340,3 +340,12 @@ func TestC4TheCoordinatorRecordsTheArbitersEpochInItsVault(t *testing.T) {
 		t.Fatalf("vault epoch %d -> %d, role epoch %d; want the role one above and recorded", before.Epoch, after.Epoch, epoch)
 	}
 }
+
+func TestC4AnEpochPastTheLargestExactIntegerIsRefused(t *testing.T) {
+	a := newKey(t)
+	url, _ := startArbiter(t, "", pub(a))
+	body := `{"ts":` + strconv.FormatInt(time.Now().UnixMilli(), 10) + `,"ttlMs":1000,"floor":9007199254740991}`
+	if code, out := rawPost(t, url, "/v1/baton/take", a, nil, body); code != 400 || !strings.Contains(out, "floor") {
+		t.Fatalf("floor 2^53-1: %d %s, want 400 naming floor", code, out)
+	}
+}

@@ -312,10 +312,11 @@ stage reports its own failure by name. `make hooks` exists because git versions 
 the file is committed, the `core.hooksPath` setting that makes git run it is not, so a fresh clone
 receives the hook and silently does not run it.
 
+The arbiter tests run `arbiter/worker.js` under `node`; without `node` on `PATH` they fail, naming it.
+
 `go test -race` needs cgo, which is why the gate sets `CGO_ENABLED` per stage rather than globally.
 
-**`staticcheck`, `gitleaks`, `opengrep` and `node` must be on `PATH`** (`node` runs the arbiter
-Worker, `arbiter/worker.js`, for the tests). A missing one fails the gate by name
+**`staticcheck`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the gate by name
 with its installation command, rather than skipping quietly.
 
 ## Layout
