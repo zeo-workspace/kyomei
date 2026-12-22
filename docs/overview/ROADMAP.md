@@ -1290,7 +1290,7 @@ new decision, recorded there.
 | S4 | `spike-switch-latency-budget` | ✗ retired — story 003 ran the switch live |
 | 2.1 | `quota-polling-budget` | ◐ 0.5.0/0.5.1 (`c4c26f7`, `3e41889`): one reader per account per machine, cache in `quota.json`, 5 min / 2 min past 70 % / 3 min for an account in use, 429 → 30 min, `usageAgeSeconds`-style staleness · owed: the story's gate (one hour of polling, zero 429s), 2.1.2 AIMD as written |
 | 2.2, 2.3 | `quota-projection-and-scoping` | ◐ 0.5.0 (`c4c26f7`, `8c0c132`): `pacePoints`, `projectedFullAt`, per-model weekly limits, extra usage, the terminal view · owed: a weak-projection label early in a window (2.2), the story's gate |
-| 2.4 | `strategy-table-exhaustive` | ◐ 2.4.3 headroom selection only, in the automatic swap (`3537e80`, 0.5.0) · owed: the strategy table and its exhaustiveness test (2.4.1/2.4.2), nearest-reset policy (folds into 2.13) |
+| 2.4 | `strategy-table-exhaustive` | ◐ 2.4.3 in the automatic swap: headroom (`3537e80`, 0.5.0), replaced by room ÷ hours to the weekly reset (`0c1fbcd`, 0.11.0, see 2.13) -- one rule, no choice between them · owed: the strategy table and its exhaustiveness test (2.4.1/2.4.2) |
 | 2.5, 2.6 | `suggest-and-pool-control` | ◐ 2.5 rewritten as automatic swap by policy, shipped 0.5.0 (`3537e80`; team folders and mixed pools `f75458d`, `6090c07`, 0.8.0) — slug kept as recorded · 2.6 `disable`/`enable` (0.9.0) · owed: the story's gate |
 | 2.7 | `event-stream-watch` | — |
 | 2.8, 2.9 | `systemd-unit-and-doctor` | ◐ 2.8: the `kyomei-redeliver` timer runs `tick` every minute (0.5.0) and `kyomeid.service` exists; `kyomeid` warns when linger is off (0.8.0) · owed: adopting both under the story's gate (exit-status checks 2.8.1/2.8.2), 2.9 `doctor` |

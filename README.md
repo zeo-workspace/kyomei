@@ -30,10 +30,11 @@ The full reasoning is in [`docs/overview/`](docs/overview/), backed by fifteen m
 
 ## Status
 
-**Pre-alpha.** The `kyomei` CLI is a working *local* keyring -- one machine, no mesh: accounts in an
-encrypted vault, renewal under a compare-and-swap, and badges (access tokens without their refresh
-token) delivered into Claude Code configuration directories. `kyomeid` and `kyomei-hook` still only
-print their version.
+**Pre-alpha, in daily use at 0.12.0.** The `kyomei` CLI is a working keyring: accounts in an encrypted
+vault, renewal under a compare-and-swap, badges (access tokens without their refresh token) delivered
+into Claude Code configuration directories, usage per account and an automatic swap. `kyomeid` is the
+team coordinator: it renews the accounts and serves sealed badges to the members. `kyomei-hook` still
+only prints its version. The [CHANGELOG](CHANGELOG.md) says what each release added.
 
 | Stage | What it delivered | State |
 |---|---|---|
@@ -41,9 +42,11 @@ print their version.
 | 0.1 | The credential invariance comparator and the hundred-switch harness — the instrument every later Stage 0 delivery is judged by | ✅ Done |
 | Local slice (2026-11-28) | Atomic write (0.2.1–0.2.2), key-wise merge (0.3.1), Claude Code's three locks (0.4.1–0.4.2), re-read under lock (0.5), identity-only `.claude.json` (0.6), the encrypted versioned vault (0.7), `list`/`add`/`import`/`remove` (0.9, 0.12), exit codes and `--json` (0.11), renewal with CAS and quarantine (1.1, 1.2, 1.4, 1.7), and from Stage 3 only badge issuance without a refresh token (3.5) -- local, with no coordinator, epoch or mesh | ✅ Done; proved live 2026-11-28 on CLI 2.1.332 (badge used, file untouched; renewal rotates and persists; a renewal revokes the previous access token; a running session re-reads the rewritten badge) |
 | `alias` (0.13) | Rename an account: `kyomei alias REF NAME` | ✅ Done (b179e58) |
-| Renewal health and login notices (2026-12-02) | Each account records its last renewal, last failure code, failures in a row and when it was quarantined; `list --json` exposes them with `needsLogin`; `deliver --json` answers `needs-login` on stdout; a `renew-failed` event; the desktop is told (zeo-systray's socket, else `notify-send`) at most once a day per account; a delivery that renews rewrites the account's other directories | ✅ Done on `feat/relogin-notify`; not released, not live-probed (tests use a fake token endpoint) |
-| Quota and automatic swap (2026-12-03) | `quota` (one reader per account, AIMD cadence, cache outside the vault), `policy` per config dir, `tick` swapping in place at a threshold to the account with the most room | ✅ Done on `feat/quota-swap`; the in-place swap probed live, the reader read the real endpoint |
-| The rest of Stage 0–2 | `switch` of the host's own login, `which`, the property tests, `suggest` | — |
+| Renewal health and login notices (2026-12-02) | Each account records its last renewal, last failure code, failures in a row and when it was quarantined; `list --json` exposes them with `needsLogin`; `deliver --json` answers `needs-login` on stdout; a `renew-failed` event; the desktop is told (zeo-systray's socket, else `notify-send`) at most once a day per account; a delivery that renews rewrites the account's other directories | ✅ Released in 0.3.0 |
+| Quota and automatic swap (2026-12-03) | `quota` (one reader per account, AIMD cadence, cache outside the vault), `policy` per config dir, `tick` swapping in place at a threshold; since 0.11.0 to the account that would lose the most quota at its weekly reset, never to one with paid extra usage on or unknown | ✅ Released in 0.5.0; the in-place swap probed live, the reader read the real endpoint |
+| Team (2026-12-02 to 2026-12-09) | `kyomeid serve`, `join`, `pull --watch`, `team ...`, one-line invites, member secrets in the desktop keyring, encrypted backup with a restore drill, the renewal baton | ✅ Released in 0.4.0 and 0.8.0 · owed: a second coordinator (A2–A4), a restore rehearsed on a clean machine |
+| Placement (2026-12-16 to 2026-12-20) | `switch`, `bind`, an active account folders follow, `disable`/`enable`, `restore --host`, `move-dir`, `hold`, `prune`, the login-expiry notice | ✅ Released in 0.6.0 to 0.12.0 |
+| The rest of Stage 0–2 | `which`, the property tests, the strategy table, `watch`, `doctor`, native Windows | — |
 
 [`docs/overview/ROADMAP.md`](docs/overview/ROADMAP.md) carries the full sequence, its dependencies,
 and the gate that closes each stage.
