@@ -9,6 +9,7 @@ Two directories, with different roles — and the difference matters.
 
 Outside the two, at the root of `docs/`: [`TEAM-COORDINATOR-PROPOSAL.md`](TEAM-COORDINATOR-PROPOSAL.md) —
 a team coordinator over a tunnel (2026-12-02, accepted and implemented), which replaces §5 of the architecture.
+[`RELEASING.md`](RELEASING.md) — how a release is signed, and the key replaced.
 
 ## The rule between the two
 

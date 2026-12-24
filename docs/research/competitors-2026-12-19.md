@@ -1,5 +1,8 @@
 # Competitors — feature parity table, kyōmei 0.12.0
 
+> **Superseded on 2026-12-24 by [`competitors-2026-12-24.md`](competitors-2026-12-24.md)**, read in the
+> source code of all eight projects. Kept as the dated record.
+>
 > **Date:** 2026-12-19, rows 13, 15 and 16 updated 2026-12-20 with 0.12.0 · **Updates:** the comparison in
 > [`competitors-2026-12-12.md`](competitors-2026-12-12.md) (kyōmei 0.8.0). That file remains the
 > source for the ban-risk reasoning, the claudectl source review and the projects not listed here.

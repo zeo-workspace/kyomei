@@ -171,6 +171,12 @@ What we **consume** from the platform ([Architecture §7](02-architecture.md)).
 }
 ```
 
+**Built so far (2026-12-24): `stop-failure` alone.** `kyomei claude-settings --report-failures=on` adds it, with the
+matcher `rate_limit|authentication_failed|oauth_org_not_allowed|account_on_hold|billing_error`: `overloaded` is no longer one
+of the documented errors, and `account_on_hold` is new. The hook leaves the failure's name and time in
+`kyomei-failure.json` inside the configuration directory, because a jailed session cannot write kyomei's state;
+`tick` takes it as untrusted input.
+
 Three documented limits, which shape the design of `kyomei-hook`:
 
 | Limit | Consequence |

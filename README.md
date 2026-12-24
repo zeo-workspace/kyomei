@@ -33,8 +33,9 @@ The full reasoning is in [`docs/overview/`](docs/overview/), backed by fifteen m
 **Pre-alpha, in daily use at 0.12.0.** The `kyomei` CLI is a working keyring: accounts in an encrypted
 vault, renewal under a compare-and-swap, badges (access tokens without their refresh token) delivered
 into Claude Code configuration directories, usage per account and an automatic swap. `kyomeid` is the
-team coordinator: it renews the accounts and serves sealed badges to the members. `kyomei-hook` still
-only prints its version. The [CHANGELOG](CHANGELOG.md) says what each release added.
+team coordinator: it renews the accounts and serves sealed badges to the members. `kyomei-hook` is what
+Claude Code runs to report a turn that its account ended. The [CHANGELOG](CHANGELOG.md) says what each
+release added.
 
 | Stage | What it delivered | State |
 |---|---|---|
@@ -79,6 +80,9 @@ kyomei quota --refresh                  # each account's plan, 5 h / weekly / pe
                                         # bars, login health, folders taking it (● running)
 kyomei policy --config-dir DIR --five-hour 90 --weekly 90
                                         # DIR moves to the account with the most room at 90 %
+                                        # (--early: also before, when a window is about to be full)
+kyomei resets                           # banked usage-limit resets; 'resets use REF' spends one, after asking
+kyomei claude-settings                  # two choices in Claude Code's settings; both off by default
 kyomei tick                             # the timer's run: redeliver, read due usage, swap
 kyomei forget --config-dir DIR          # stop serving DIR, e.g. a scratch dir you deleted (exit 2: not listed)
 kyomei switch work                      # the host's own Claude Code now uses work -- the active
@@ -134,6 +138,32 @@ quota at its weekly reset -- the room left in the watched windows, per hour to t
 those at least 10 points under the current one, never within 5 min of the last swap; with no such
 account the folder stays and the policy is marked exhausted (`policy --list`, event
 `quota-exhausted`).
+
+With `policy --early` a folder also moves before its threshold, when a watched window would be full
+within ten minutes at the speed it is filling. The speed comes from two readings of the account; the
+folder does not move to an account that is itself about to fill. The room of an account is divided by
+the sessions already on it, so several folders leaving a full account spread over the others.
+
+**Banked limit resets.** `resets` lists the ones an account holds and `resets use REF` spends one: it names
+the windows it empties, warns when the account is not at a limit, and asks. No timer, policy or daemon
+spends one. When the answer is lost, kyomei keeps the request and sends the same one again, so that a
+second reset is not spent. The endpoint is not documented, and is reported to answer only Claude Code
+itself. kyomei does not pose as it, so an empty list proves nothing: `/limit-reset` in Claude Code does.
+
+**Two choices in Claude Code's own settings**, off until you ask (`kyomei claude-settings` shows them):
+
+- `--account-dialog=skip`. Claude Code can stop a conversation begun on one account to ask whether to
+  continue it on another, and it waits for an answer nobody may be there to give. This turns the question
+  off for sessions started afterwards. The conversation then continues on the new account, whose
+  organization receives its history. An organization with restricted retention is asked regardless.
+  The variable behind it is not documented by Anthropic: a version that drops it asks again.
+- `--report-failures=on`. Claude Code runs `kyomei-hook` when a turn ends for its account's limit or
+  login, and the next `tick` reads that account's usage without waiting its turn. An account on hold,
+  unpaid or barred by its organization is told to the desktop. Only the failure's name and time are
+  kept. Folders a member gets from its team are not covered.
+
+A Zeo project's `settings.json` is a link to the host's: the command says so and changes nothing. Run it
+without `--config-dir` to change the host's, for every project that shares it.
 
 **A long task** is protected with `hold --config-dir DIR --for 4h`: until then no automatic swap moves
 the folder, and one that follows the active account stays when that changes, then catches up. A
@@ -256,6 +286,16 @@ to one of the member's own accounts, `pull --config-dir DIR` hands a local folde
 and both say so; nothing automatic moves one. `kyomei list` shows the team's accounts as `t1`,
 `t2`…, which `deliver` also takes.
 
+**People and machines.** A member is one machine. `kyomei team person ana-laptop ana` says whose it is (`me` for
+your own), and so does `--person` on `team invite` and `team approve`. `team list` then groups them, `team
+revoke --person ana` ends them all at once, and the shared-account warning counts people, not machines.
+A lost laptop is `team revoke ana-laptop`: the person's other machines go on.
+
+**What a member reports.** Its watch says how many Claude Code sessions run on each team account, so that
+the swap does not pile them on one. After `kyomei report-usage on`, typed on that machine, it also sends daily
+token totals per account and model, and `kyomei team usage` shows them by person. Only numbers leave the
+machine, never a text or a path, and never the member's own accounts. It is a report, not a bill.
+
 A team folder can have a policy like any other: `kyomei policy --config-dir DIR --five-hour 90`
 makes the watch move it to another of the member's team accounts when the 5-hour window reaches
 90 %. The numbers come from the coordinator (`/v1/quota`), which reads usage for the accounts its
@@ -316,8 +356,8 @@ receives the hook and silently does not run it.
 
 `go test -race` needs cgo, which is why the gate sets `CGO_ENABLED` per stage rather than globally.
 
-**`staticcheck`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the gate by name
-with its installation command, rather than skipping quietly.
+**`staticcheck`, `openssl`, `cosign`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the
+gate by name with its installation command, rather than skipping quietly.
 
 ## Layout
 
@@ -327,6 +367,8 @@ internal/     ten packages, one responsibility each — see docs/overview/04-str
 testdata/     synthetic credential templates; never a real token, not even an expired one
 scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v1)
               build-packages.sh, the .deb and .rpm made from that archive
+              sign-release.sh, the signed list of a release's files; verify-release.sh, which checks
+              a download against it (docs/RELEASING.md)
 packaging/    nfpm.yaml, what the .deb and .rpm contain
 .githooks/    pre-push, which runs it
 ```

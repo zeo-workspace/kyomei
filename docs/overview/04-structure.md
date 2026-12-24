@@ -21,7 +21,7 @@ kyomei/
 │   ├── strategy/            account choice — single table, exhaustiveness test
 │   ├── coordinator/         epoch, fencing, startup guard, badge
 │   ├── mesh/                transport between nodes (Tailscale)
-│   ├── sensor/              reads ~/.claude/sessions, ide, received hooks
+│   ├── sensor/              reads what Claude Code leaves on disk: transcript token counts; failed turns
 │   ├── platform/            what differs between Linux and Windows
 │   └── observability/       slog, otel, redaction
 │

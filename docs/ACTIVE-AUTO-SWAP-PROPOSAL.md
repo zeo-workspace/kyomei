@@ -146,4 +146,4 @@ release together. The minimum protocol version enforces that.
 | Thresholds | **Coordinator for team accounts, member for own accounts** |
 | A switch turned off | Team-bound folders **go back to following** the active account; own-bound folders stay as they are |
 | Zeo | a client of kyomei, for users who run Zeo; no account logic of its own |
-| Set Claude Code's `disableAccountDialog` on a switch? | **Yes, as an option**, off unless asked for. The operator adds context before this part is designed |
+| Set Claude Code's `disableAccountDialog` on a switch? | **Yes, as an option**, off unless asked for. Built on 2026-12-24 as `kyomei claude-settings --account-dialog=skip`: a choice of the user's settings, not something a switch does |

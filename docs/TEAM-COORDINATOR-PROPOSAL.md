@@ -85,6 +85,7 @@ operator:  kyomei team revoke ana [--rotate]                # her next request i
 |---|---|---|
 | `POST /v1/join` | anyone past Access | stores a pending member `{name, signPub, encPub}`, answers the code |
 | `GET /v1/badges` | an approved member, signed | for each account assigned to her: `EnsureFresh`, then the badge sealed to her `encPub` |
+| `POST /v1/report` | an approved member, signed | session counts, and token totals if that machine turned them on (§8.3) |
 | `GET /v1/wait?version=N` | an approved member, signed | long-poll, ≤ 90 s: returns when the badge version moves past `N` |
 | `GET /healthz`, `/readyz` | the tunnel, local checks | never 5xx on an empty pool (I-13) |
 
@@ -228,6 +229,32 @@ own `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/`XDG_STATE_HOME`; cloudflared 2026.11.0.
 Two things the drill taught: the health endpoints are `/healthz` and `/readyz`, not under `/v1/`;
 and an API token for Access with a *Client IP Address Filtering* rule that does not match the
 caller answers `10000 Authentication error`, exactly like a token with no permission at all.
+
+## 8.3 People, and what their machines report (2026-12-24)
+
+A member is one machine: one key pair. A **person** may have several, and it is people that
+matter to an account, so a member may carry a person (`team person`, `--person` on `invite` and
+`approve`; none means the member is its own). `me` is the operator, whose machine is this one.
+
+`POST /v1/report` is how a member's `pull --watch` says what its machine does, once a minute at
+most. It was added without raising the protocol: an older coordinator answers 404, and the member
+asks again when that coordinator restarts, or after six hours.
+
+| Part | Sent | What it is |
+|---|---|---|
+| `sessions` | always | live Claude Code sessions per team account; a count stands for 10 minutes |
+| `usage` | only after `kyomei report-usage on` **on that machine** | whole days (UTC), per account and model: input, output, cache-read and cache-write tokens |
+
+- **Numbers only.** The counter reads four things of a transcript line: message id, model, time and
+  usage numbers. What it keeps on the member's disk names files and messages by hash.
+- **Totals, not increments.** A report replaces the days it names, so one lost or sent twice
+  changes nothing.
+- **The account comes from kyomei's own history** of what each folder held, kept from the moment
+  the choice is made; a change nothing recorded is counted as account 0, unknown.
+- **A member can only write its own numbers.** Who is reporting is the signature's; accounts not
+  assigned to it are left out, and every size and number is bounded before anything is kept.
+- The coordinator keeps reports in `team-reports.json` beside its usage cache, 90 days, never in
+  the vault. Nothing in them is a price or a limit.
 
 ## 9. Operator answers (2026-12-02)
 

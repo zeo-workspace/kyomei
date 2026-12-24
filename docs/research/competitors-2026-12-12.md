@@ -1,6 +1,6 @@
 # Competitors — revised survey, kyōmei 0.8.0
 
-> **The feature comparison is updated by [`competitors-2026-12-19.md`](competitors-2026-12-19.md)**
+> **The feature comparison is updated by [`competitors-2026-12-24.md`](competitors-2026-12-24.md)**
 > (kyōmei 0.12.0, 32 features against eight projects). This file remains the source for the ban-risk
 > axis (§1), the claudectl source review (§4) and the projects not listed there. The kyōmei column
 > (§3) and the import list (§7) are those of 0.8.0.

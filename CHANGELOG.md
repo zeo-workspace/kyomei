@@ -16,11 +16,61 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+Members and the coordinator can be updated in any order: the protocol is unchanged, and a coordinator that
+does not know the new report is asked again when it restarts, or after six hours. The dependencies are
+unchanged.
+**Zeo:** `policy` gains `--early`, and keeps the folder's value when a caller omits it, as it does for
+`--allow-extra-usage`; `policy --list --json` gains `early`; a swap's `reason` can be `early`;
+`tick --json` gains `failures`; `status --json` gains `reportUsage`; `team list --json` gains `person`
+and `sharedAccounts[].people`, where one entry means one person's machines. Notices carry the new reason
+`account_blocked`, which a tray that does not know it shows as a refused login.
+
 ### Added
 
+- `policy --early` also swaps a folder before its threshold, when a watched window would be full within
+  ten minutes at the speed it is filling. Off unless asked for. With nowhere to go the folder stays, and
+  is not reported as exhausted.
+- `claude-settings [--config-dir DIR] [--account-dialog=ask|skip] [--report-failures=on|off]` shows or
+  changes two choices in Claude Code's own settings, both off unless asked for. Every other key and the
+  order of the file are kept. A `settings.json` that is a link is not written: the error names the file.
+  - `--account-dialog=skip` stops Claude Code asking whether to continue a conversation on the account a
+    folder was moved to. The conversation then continues there, and that account's organization receives
+    its history. It sets `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG`, which Anthropic does not document.
+  - `--report-failures=on` adds a `StopFailure` hook, so a turn that ends for its account's limit or
+    login makes that account's usage due on the next `tick`. The read still decides: the hook moves no
+    folder and pauses no account.
+- A desktop notice when a session reports its account as on hold, unpaid or barred by its organization.
+  Event `session-failure`.
+- `kyomei-hook stop-failure`, the hook itself. The release archive, the `.deb` and the `.rpm` now carry
+  `kyomei-hook`.
+- The team by person. `--person` on `team invite` and `team approve`, and `team person NAME P`, say whose
+  machine a member is (`me`: the operator). `team list` groups machines, `team revoke --person P` removes
+  them all and renews each account once, and the shared-account warning counts people. An older kyomei
+  that writes the vault drops `person`.
+- `report-usage on` counts the tokens Claude Code uses in kyomei's folders, from then on, and a member's
+  `pull --watch` sends the coordinator daily totals per account and model. Off by default, and each
+  machine chooses for itself. Numbers only: no text, path, title or time of day leaves the machine, and
+  the member's own accounts stay out of it. `team usage [--days N] [--json]` shows them by person.
+- `pull --watch` tells the coordinator how many Claude Code sessions run on each team account, always.
+- `resets [REF] [--json]` lists each account's banked usage-limit resets: how many are left, until when,
+  the windows they empty, and whether one can be used now. `resets use REF [GRANT]` uses one, after asking
+  (`--yes` without a terminal). Nothing automatic ever does. A request whose answer was lost is kept in
+  `resets.json` and sent again with the same ids, never replaced by another. Event `limit-reset`. The
+  endpoint is undocumented and is reported to answer only Claude Code itself; kyomei says its own name
+  there, so it may list none where Claude Code's `/limit-reset` shows some.
+- Releases can be signed. `scripts/sign-release.sh` lists every file in `kyomei-X.Y.Z-SHA256SUMS` and
+  signs that list with a key pair, with nothing sent to a public log. `scripts/verify-release.sh` checks
+  a download with `bash`, `openssl` and `sha256sum`, and refuses anything changed, unlisted or unsigned.
+  0.12.0 and earlier are not signed. `make check` now needs `openssl` and `cosign`.
 - A `.deb` and an `.rpm` for x86-64 beside the release archive, with the same binaries, the systemd user
   units and the licences of what is compiled in. `scripts/build-packages.sh` makes them from the archive.
   The 0.12.0 release carries them too, added on 2026-12-21.
+
+### Changed
+
+- The automatic swap weighs an account's room by the Claude Code sessions already on it, on this machine
+  and on the members', so folders leaving a full account together spread over the others instead of all
+  landing on one.
 
 ## [0.12.0] — 2026-12-20
 

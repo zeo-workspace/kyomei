@@ -228,7 +228,7 @@ sizing signal.
 | 3.11 | Who is using what, right now | Medium | ✅ Yes | ❌ No | Integration | **I-17** | Reads `~/.claude/sessions/`; hash the `cwd` | 3.1.2 |
 | 3.12 | Signed release, fail-closed verification | High | ✅ Yes | ⚠️ Conditional | Integration | **I-16** | Fail-open verification equals no verification; sub-gate G3d | Stage 2 |
 | 3.12.1 | SHA-256 manifest over all four targets | Medium | ✅ Yes | ❌ No | Integration | I-16 | `CGO_ENABLED=0`, 4 targets | Stage 2 |
-| 3.12.2 | Signature with `cosign` or `minisign` | Medium | ✅ Yes | ⚠️ Conditional | Integration | **I-16** | Neither tool is installed yet — ask before installing | 3.12.1 |
+| 3.12.2 | Signature with `cosign` or `minisign` | Medium | ✅ Yes | ⚠️ Conditional | Integration | **I-16** | A cosign key pair, never keyless (2026-12-24) | 3.12.1 |
 | 3.12.3 | Installer **refuses** on missing/bad signature | High | ❌ No | ❌ No | Integration | **I-16** | Test the negative case, not the positive one | 3.12.2 |
 | 3.13 | `setup-token` escape hatch, with its warning | Simple | ✅ Yes | ❌ No | Unit | — | Kills revocation (3.8); document at the call site | 3.8 |
 | 3.14 | `serve`, `join`, `team ...` | Medium | ❌ No | ❌ No | Integration | — | CLI surface for everything above | 3.8, 3.9 |
@@ -1302,10 +1302,10 @@ new decision, recorded there.
 | 3.5, 3.6 | `badge-issuance-and-reissuance` | ◐ 3.5.1, 3.5.2, 3.6.1 locally (no coordinator, no epoch) · owed: 3.2 first, 3.6.2 through 0.8 |
 | 3.7–3.9 | `team-invitation-and-revocation` | ◐ `join` with a pairing code (0.4.0); one-line invite with a spoken code and the Access token made by `team invite` (`fa7b7f8`, `48ae5c4`); members pin the coordinator; `team revoke` ends the member's badges by default (`c0231ee`, 0.8.0) · owed: the revocation drill on real accounts, 3.15 per-machine revocation |
 | 3.10, 3.11 | `badge-distribution-and-session-visibility` | ◐ 3.10: badges sealed per member, `pull --watch` long-poll (0.4.0); member secrets in the desktop keyring (`54859bd`), many folders per member with one owner each (`7ac97f8`, `410494b`), `kyomei status` (0.8.0) · owed: 3.11 who uses what |
-| 3.12 | `signed-release-fail-closed` | — |
+| 3.12 | `signed-release-fail-closed` | ◐ built 2026-12-24: `sign-release.sh` signs one manifest with a cosign key pair, `verify-release.sh` refuses anything missing, changed or unlisted ([RELEASING](../RELEASING.md)) · owed: the operator's key and a first signed release; three of the four targets (only linux-amd64 ships) |
 | 3.13, 3.14 | `setup-token-hatch-and-team-cli` | ✅ 3.14 as `kyomeid serve`, `join`, `pull`, `team ...` (2026-12-02) · 3.13 as `add --setup-token` (2026-12-07): a long-lived account, never renewed, usage unread, warned in its last month |
-| 4.1, 4.2 | `ban-detection-and-session-warning` | ◐ 0.11.0: 4.1.2, a 401 that a renewed token gets too pauses the account, a 403 never does; 4.2 in its simple form, a warning naming accounts that two or more machines take (seen in the last day) · owed: 4.1.1 (`StopFailure` matchers), counting live sessions, the story's gate |
-| 4.3–4.5 | `usage-reporting-and-limits` | — · 4.4 ✗ dropped (no per-token cost on a subscription) |
+| 4.1, 4.2 | `ban-detection-and-session-warning` | ◐ 0.11.0: 4.1.2, a 401 that a renewed token gets too pauses the account, a 403 never does; 4.2 in its simple form, a warning naming accounts that two or more machines take (seen in the last day); 2026-12-24: 4.1.1, `kyomei-hook stop-failure`, which makes the account's usage due and tells the desktop of a hold; the live sessions of every member are counted, and the warning counts people · owed: the hook on a member's team folders, the story's gate |
+| 4.3–4.5 | `usage-reporting-and-limits` | ◐ 4.3 built 2026-12-24: `report-usage` on each machine that chooses to, `team usage` by person · 4.4 ✗ dropped (no per-token cost on a subscription) |
 | 4.6 | `daemon-hardening` | — |
 | 4.7 | `client-version-uniformity` | — · **raised**, with S3 (review 2026-12-02) |
 | 5.1, 5.2 | `mcp-delegate-and-plugin` | ✗ dropped — Zeo is the interface |
@@ -1314,10 +1314,11 @@ new decision, recorded there.
 | 5.10 | `wails-desktop` | ✗ dropped — Zeo is the interface |
 | 5.11 | `badge-delivery-into-config-dir` | ◐ `deliver`, `redeliver`, `forget` (2026-12-01) and the systemd timer; a `deliver` that renews rewrites the account's other directories, and `deliver --json` answers `needs-login` (2026-12-02) · owed: its story — consumed by Zeo `0218`/`0219` |
 | 2.11 | *(no slug)* | ✅ 0.11.0: an account with paid extra usage on, or not known to be off, is never an automatic target; `policy --allow-extra-usage` lifts it per folder |
-| 2.13 | *(no slug)* | ◐ 0.11.0: room ÷ hours to the weekly reset · owed: the weighing by live sessions |
+| 2.13 | *(no slug)* | ✅ 0.11.0: room ÷ hours to the weekly reset; 2026-12-24: divided by the live sessions on the account |
+| 3.15 | *(no slug)* | ✅ 2026-12-24: a member is a machine, `team person` says whose; `team revoke NAME` ends one, `--person` all of them |
 | 1.8 | *(no slug)* | ✅ 0.12.0: a desktop notice from three days before a login ends, once a day; `loginExpiresAt` in `list --json` · open: whether the endpoint sends `refresh_token_expires_in` (the `renew` event's `loginExpiryGiven` says) |
 | 2.10 | *(no slug)* | ✅ 0.12.0: `hold --config-dir DIR --for 4h`; ends by time alone, so no owner can leave it behind |
-| 2.12, 3.15 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
+| 2.12 | *(added 2026-12-12 from the [competitor survey](../research/competitors-2026-12-12.md); no slugs yet)* | — |
 | 6.x | *(triaged in Stage 6, no slugs pre-allocated)* | — · 6.1 deferred indefinitely; 6.3, 6.4 fold into 2.1 |
 
 ---
