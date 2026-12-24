@@ -103,6 +103,9 @@ type AccountQuota struct {
 	// Plan is the subscription and tier as one string, "" when unknown; a
 	// folder is only moved between accounts on the same plan.
 	Plan string `json:"plan,omitempty"`
+	// Sessions is how many live Claude Code sessions the coordinator knows of
+	// on the account.
+	Sessions int `json:"sessions,omitempty"`
 	// Reading is the coordinator's quota.Reading as JSON, absent when the
 	// account was never read. Opaque here: this package knows the wire, not
 	// what a usage window is.

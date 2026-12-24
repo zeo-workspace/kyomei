@@ -62,7 +62,7 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 	}
 	candidates := make([]strategy.Candidate, 0, len(usage.Accounts))
 	for _, account := range usage.Accounts {
-		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible && !disabled[account.Account], Plan: account.Plan}
+		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible && !disabled[account.Account], Plan: account.Plan, Sessions: account.Sessions}
 		if len(account.Reading) > 0 {
 			var reading quota.Reading
 			if err := json.Unmarshal(account.Reading, &reading); err == nil {

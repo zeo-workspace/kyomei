@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -83,16 +82,8 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 // running Claude Code reads, and the accounts assigned to a team member.
 func (k *Keyring) accountsInUse(state *vault.State) map[int]bool {
 	inUse := map[int]bool{}
-	running := map[string]bool{}
-	if k.Sessions != nil {
-		for _, s := range k.Sessions() {
-			running[filepath.Clean(s.ConfigDir)] = true
-		}
-	}
-	for _, d := range state.Deliveries {
-		if running[filepath.Clean(d.ConfigDir)] {
-			inUse[d.Account] = true
-		}
+	for number := range k.liveSessions(state) {
+		inUse[number] = true
 	}
 	// An account a member receives is in use on a machine this one cannot
 	// see, and that member's swap is decided on this machine's reading.

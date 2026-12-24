@@ -35,13 +35,13 @@ func (s *Server) quota(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := mesh.QuotaResponse{Accounts: []mesh.AccountQuota{}}
-	for _, c := range candidatesOf(state, cache, s.Keyring.disabled(state)) {
+	for _, c := range candidatesOf(state, cache, s.Keyring.disabled(state), s.Keyring.liveSessions(state)) {
 		// Only what this member receives: another member's account, or one
 		// nobody was assigned, is none of its business.
 		if !slices.Contains(member.Accounts, c.Account) {
 			continue
 		}
-		entry := mesh.AccountQuota{Account: c.Account, Eligible: c.Eligible, Plan: c.Plan}
+		entry := mesh.AccountQuota{Account: c.Account, Eligible: c.Eligible, Plan: c.Plan, Sessions: c.Sessions}
 		if c.Reading != nil {
 			if entry.Reading, err = json.Marshal(c.Reading); err != nil {
 				s.internal(w, r, err)

@@ -65,3 +65,28 @@ func TestChooseKeepsAFolderAnEarlySwapMoved(t *testing.T) {
 		t.Errorf("Choose = %+v, want account 2, early", got)
 	}
 }
+
+func TestDecideSpreadsLiveSessions(t *testing.T) {
+	policy := Policy{FiveHour: 90, Weekly: 90}
+	with := func(c Candidate, sessions int) Candidate {
+		c.Sessions = sessions
+
+		return c
+	}
+	over := acct(1, reading(95, 5))
+	for _, c := range []struct {
+		name string
+		two  Candidate
+		want int
+	}{
+		{"the-roomier-account-while-idle", acct(2, reading(0, 0)), 2},
+		{"the-other-once-it-carries-sessions", with(acct(2, reading(0, 0)), 2), 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Decide(policy, 1, []Candidate{over, c.two, acct(3, reading(30, 30))}, now, time.Time{})
+			if !got.Swap || got.To != c.want {
+				t.Errorf("Decide = %+v, want a swap to %d", got, c.want)
+			}
+		})
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"slices"
 	"strconv"
 
@@ -58,7 +59,8 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	}
 	now := k.Renewal.Now()
 
-	candidates := candidatesOf(state, cache, k.disabled(state))
+	byDir := k.sessionsByDir()
+	candidates := candidatesOf(state, cache, k.disabled(state), k.withReported(onAccounts(state, byDir)))
 	deliveredTo := map[string]int{}
 	for _, d := range state.Deliveries {
 		deliveredTo[d.ConfigDir] = d.Account
@@ -97,10 +99,29 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 			continue
 		}
 		decision := strategy.Decide(entry.Policy, current, candidates, now, entry.LastSwapAt)
-		results = append(results, k.apply(ctx, dir, current, decision, entry))
+		result := k.apply(ctx, dir, current, decision, entry)
+		if result.Swapped {
+			// The next folder sees where this one's sessions went: several
+			// leaving one account in one run spread instead of all landing on
+			// the same one.
+			moveSessions(candidates, current, result.To, byDir[filepath.Clean(dir)])
+		}
+		results = append(results, result)
 	}
 
 	return results, k.recordSwaps(ctx, results)
+}
+
+// moveSessions counts sessions on their new account.
+func moveSessions(candidates []strategy.Candidate, from, to, sessions int) {
+	for i := range candidates {
+		switch candidates[i].Account {
+		case from:
+			candidates[i].Sessions -= sessions
+		case to:
+			candidates[i].Sessions += sessions
+		}
+	}
 }
 
 // apply carries out one decision.
@@ -150,7 +171,7 @@ func (k *Keyring) Candidates() ([]strategy.Candidate, error) {
 		}
 	}
 
-	return candidatesOf(state, cache, k.disabled(state)), nil
+	return candidatesOf(state, cache, k.disabled(state), k.liveSessions(state)), nil
 }
 
 // disabled is the slots held out of the automatic choices, each checked
@@ -213,10 +234,10 @@ func (k *Keyring) onHold() func(dir string) bool {
 }
 
 // candidatesOf is every vault account as the strategy sees it.
-func candidatesOf(state *vault.State, cache *quota.Cache, disabled map[int]bool) []strategy.Candidate {
+func candidatesOf(state *vault.State, cache *quota.Cache, disabled map[int]bool, sessions map[int]int) []strategy.Candidate {
 	candidates := make([]strategy.Candidate, 0, len(state.Accounts))
 	for _, a := range state.Accounts {
-		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil && !disabled[a.Number]}
+		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil && !disabled[a.Number], Sessions: sessions[a.Number]}
 		if plan := credential.ReadPlan(a.OAuth); plan != (credential.Plan{}) {
 			c.Plan = plan.Subscription + "/" + plan.Tier
 		}
@@ -308,7 +329,7 @@ func (k *Keyring) choose(ref, dir string) (asked, current int, choice strategy.C
 			current = d.Account
 		}
 	}
-	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache, k.disabled(state)), k.Renewal.Now())
+	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache, k.disabled(state), k.liveSessions(state)), k.Renewal.Now())
 	if choice.Account != account.Number && choice.Account != current && current != 0 && k.onHold()(dir) {
 		// On hold, a delivery does not pick a third account: the folder
 		// stays on the one it has.

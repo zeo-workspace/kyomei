@@ -19,7 +19,7 @@ const soonest = time.Hour
 // pick is the account a directory over its threshold moves to, among those on
 // the plan and in the pool that are freshly read, under every threshold and at
 // least Margin better than the current one: the one that would lose the most
-// quota to its weekly reset (rate), then the one whose 5 h window starts over
+// quota to its weekly reset (rate) for each session it would carry, then the one whose 5 h window starts over
 // first. held is true when the only accounts with room may bill extra usage.
 func (p Policy) pick(current int, plan string, ceiling float64, accounts []Candidate, now time.Time) (best Candidate, found, held bool) {
 	bestRate := 0.0
@@ -38,7 +38,9 @@ func (p Policy) pick(current int, plan string, ceiling float64, accounts []Candi
 
 			continue
 		}
-		rate := p.rate(c.Reading, now)
+		// Sessions share the account's room, and several at once on one account
+		// is also the pattern reported before bans (ROADMAP 4.2).
+		rate := p.rate(c.Reading, now) / float64(1+max(c.Sessions, 0))
 		if !found || rate > bestRate || (rate == bestRate && earlierReset(c.Reading, best.Reading)) {
 			best, bestRate, found = c, rate, true
 		}

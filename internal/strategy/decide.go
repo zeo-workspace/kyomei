@@ -40,6 +40,8 @@ type Candidate struct {
 	Reading  *quota.Reading
 	Eligible bool
 	Plan     string
+	// Sessions is how many live Claude Code sessions are on the account.
+	Sessions int
 }
 
 // Why Decide decided what it did.
