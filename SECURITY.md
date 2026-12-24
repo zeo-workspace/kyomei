@@ -30,6 +30,35 @@ the key file and decrypt the vault. Keeping the key in the Secret Service is a p
 Nor does it make an access token less powerful: a leaked badge is a usable credential for the
 rest of its life (about eight hours).
 
+## Checking a download
+
+A signed release carries `kyomei-X.Y.Z-SHA256SUMS`, which lists its files, and that list's signature,
+`kyomei-X.Y.Z-SHA256SUMS.sig`. Download both next to the files you want, in a directory of their own, and run
+this from a checkout of the repository. It needs `bash`, `openssl` and `sha256sum`:
+
+```sh
+./scripts/verify-release.sh ~/Downloads/kyomei X.Y.Z
+```
+
+It prints the files that passed, and names the listed ones you did not download. A changed byte, a missing
+manifest or signature, another key, or a file of that version the list does not name is a refusal and a
+non-zero exit: do not install after one. Releases are signed from the first one made after
+`packaging/release-key.pub` was added to the repository. 0.12.0 and earlier are not, and are refused.
+
+**The key has to come from somewhere other than the download.** It is `packaging/release-key.pub`, and a
+copy fetched from this repository at the same moment as the release proves only that the two agree: whoever
+took the repository over would have changed both. Compare the fingerprint the script prints with one you got
+by another road, or keep the checkout you trusted first and use its key for every later release. A key that
+changed with no notice in an earlier signed release is a reason to stop and ask.
+
+The same check by hand, with a copy of the key you kept:
+
+```sh
+openssl pkey -pubin -in release-key.pub -outform DER | sha256sum      # the fingerprint
+openssl dgst -sha256 -verify release-key.pub -signature kyomei-X.Y.Z-SHA256SUMS.sig kyomei-X.Y.Z-SHA256SUMS
+sha256sum --check --strict --ignore-missing kyomei-X.Y.Z-SHA256SUMS
+```
+
 ## Supply chain
 
 Go standard library only: `go.mod` has no requirements. `make check` runs `go vet`,
