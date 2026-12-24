@@ -287,8 +287,8 @@ func TestCollect(t *testing.T) {
 		}
 
 		// Every field BR-1, BR-3 and BR-4 read must survive the decode.
-		// cmd/kyomei-hook is the known package: its source imports fmt and
-		// nothing else, and its only non-test file is main.go. It replaced
+		// cmd/kyomei-hook is the known package: its source imports fmt,
+		// and its only non-test file is main.go. It replaced
 		// cmd/kyomei here when the CLI grew its commands.
 		//
 		// The module root package is deliberately not the one checked here: it

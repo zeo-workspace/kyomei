@@ -30,7 +30,7 @@ func (p Policy) pick(current int, plan string, ceiling float64, accounts []Candi
 		if len(p.Pool) == 0 && plan != "" && c.Plan != "" && c.Plan != plan {
 			continue
 		}
-		if _, _, isOver := p.over(c.Reading); isOver || p.score(c.Reading) > ceiling {
+		if p.leaving(c.Reading, now) || p.score(c.Reading) > ceiling {
 			continue
 		}
 		if !p.AllowExtraUsage && c.Reading.ExtraUsage() != quota.ExtraOff {

@@ -35,9 +35,9 @@ mkdir -- "${out}/${name}"
 cd -- "${root}"
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64="${LEVEL}" GOFLAGS='' \
 	go build -trimpath -ldflags "-X main.version=${version}" \
-	-o "${out}/${name}/" ./cmd/kyomei ./cmd/kyomeid
+	-o "${out}/${name}/" ./cmd/kyomei ./cmd/kyomeid ./cmd/kyomei-hook
 
-for binary in kyomei kyomeid; do
+for binary in kyomei kyomeid kyomei-hook; do
 	path="${out}/${name}/${binary}"
 	info="$(go version -m "${path}")"
 	[[ "${info}" == *"GOAMD64=${LEVEL}"* ]] || die "${binary} was not built for ${LEVEL}"

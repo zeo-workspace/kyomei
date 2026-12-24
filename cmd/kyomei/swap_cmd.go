@@ -77,6 +77,7 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	weekly := fs.String("weekly", "", "swap when the weekly window reaches this percent")
 	pool := fs.String("pool", "", "the accounts the directory may move to (REF,REF,...; \"all\" for every one)")
 	allowExtra := fs.Bool("allow-extra-usage", false, "may also move to an account with paid extra usage on, or not known to be off")
+	early := fs.Bool("early", false, "also swap before the threshold, when a watched window would be full within ten minutes")
 	asJSON := fs.Bool("json", false, "print the versioned JSON contract")
 	models := modelFlags{}
 	fs.Var(models, "model", "swap when a model's weekly window reaches PERCENT (NAME=PERCENT, repeatable)")
@@ -96,31 +97,35 @@ func (a *app) policy(ctx context.Context, args []string) error {
 		return a.keyring.ClearPolicy(ctx, *dir)
 	}
 
-	extraSet := false
-	fs.Visit(func(f *flag.Flag) { extraSet = extraSet || f.Name == "allow-extra-usage" })
+	var choices policyChoices
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "allow-extra-usage":
+			choices.allowExtra = allowExtra
+		case "early":
+			choices.early = early
+		}
+	})
 	setting := *fiveHour != "" || *weekly != "" || *pool != "" || len(models) > 0
-	if !setting && !extraSet {
+	if !setting && choices.none() {
 		return a.listPolicies(*asJSON, *dir)
 	}
 	if err := a.refusePolicyOnFollower(*dir); err != nil {
 		return err
 	}
 	if !setting {
-		return a.allowExtraUsage(ctx, *dir, *allowExtra)
+		return a.choosePolicy(ctx, *dir, choices)
 	}
-	p := strategy.Policy{Models: map[string]float64(models), AllowExtraUsage: *allowExtra}
-	if !extraSet {
-		// A caller that sets thresholds and does not know the flag (Zeo) must
-		// not take back what the operator allowed.
-		var err error
-		if p.AllowExtraUsage, err = a.extraUsageAllowed(*dir); err != nil {
-			return err
-		}
+	// A caller that sets thresholds and does not know these choices (Zeo) must
+	// not take back what the operator chose: they start from what is stored.
+	p, err := a.storedChoices(*dir)
+	if err != nil {
+		return err
 	}
-	if len(p.Models) == 0 {
-		p.Models = nil
+	choices.apply(&p)
+	if len(models) > 0 {
+		p.Models = map[string]float64(models)
 	}
-	var err error
 	if *fiveHour != "" {
 		if p.FiveHour, err = parsePercent(*fiveHour); err != nil {
 			return usageError{err.Error()}
@@ -162,38 +167,6 @@ func (a *app) policy(ctx context.Context, args []string) error {
 	}
 
 	return a.keyring.SetPolicy(ctx, *dir, p)
-}
-
-// allowExtraUsage changes that one choice of dir's policy.
-func (a *app) allowExtraUsage(ctx context.Context, dir string, allow bool) error {
-	configDir, err := a.configDir(dir)
-	if err != nil {
-		return err
-	}
-
-	return a.keyring.Policies.Update(ctx, func(f *strategy.PolicyFile) error {
-		entry, ok := f.Dirs[configDir]
-		if !ok {
-			return usageError{"--allow-extra-usage needs a policy: give a threshold too (--five-hour, --weekly or --model)"}
-		}
-		entry.Policy.AllowExtraUsage = allow
-		f.Dirs[configDir] = entry
-
-		return nil
-	})
-}
-
-func (a *app) extraUsageAllowed(dir string) (bool, error) {
-	configDir, err := a.configDir(dir)
-	if err != nil {
-		return false, err
-	}
-	file, err := a.keyring.Policies.Read()
-	if err != nil {
-		return false, err
-	}
-
-	return file.Dirs[configDir].Policy.AllowExtraUsage, nil
 }
 
 // resolvePool turns REF,REF into account numbers; "" and "all" are every
@@ -280,6 +253,9 @@ func policyLine(d policyDirView) string {
 	if d.Policy.AllowExtraUsage {
 		parts = append(parts, "extra usage allowed")
 	}
+	if d.Policy.Early {
+		parts = append(parts, "early")
+	}
 	if d.ExhaustedAt != nil {
 		exhausted := "EXHAUSTED (" + d.ExhaustedWindow + ")"
 		if d.ExhaustedHeld == strategy.HeldExtraUsage {
@@ -303,6 +279,7 @@ func (a *app) tick(ctx context.Context, args []string) error {
 	a.endHolds(ctx)
 	a.noticeExpiringLogins(ctx)
 	a.noticePausedAccounts(ctx)
+	a.noticeSessionFailures(ctx, result.Failures)
 	a.backupAfterTick(ctx)
 	if *asJSON {
 		if werr := writeJSON(a.stdout, result); werr != nil {

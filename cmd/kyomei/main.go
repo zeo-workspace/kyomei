@@ -63,11 +63,21 @@ const usage = `usage: kyomei <command> [flags]
                                              again, never replaced by another (exit 1: not known whether it was
                                              used; 2: declined, or used before; 3: refused)
   policy --config-dir DIR [--five-hour N] [--weekly N] [--model NAME=N]... [--pool REF,REF|all]
-         [--allow-extra-usage[=false]]       swap DIR when a window reaches N %, to the account that would lose the
+         [--allow-extra-usage[=false]] [--early[=false]]
+                                             swap DIR when a window reaches N %, to the account that would lose the
                                              most quota at its weekly reset; never to one with paid extra usage on,
-                                             or not known to be off, unless --allow-extra-usage
+                                             or not known to be off, unless --allow-extra-usage.
+                                             --early also swaps before N %, when a watched window would
+                                             be full within ten minutes at the speed it is filling
   policy --config-dir DIR --off | --list [--json]
                                              remove DIR's policy; list every policy
+  claude-settings [--config-dir DIR] [--account-dialog=ask|skip] [--report-failures=on|off] [--json]
+                                             two choices in DIR's Claude Code settings (default: this host's);
+                                             with neither flag, show them.
+                                             --account-dialog=skip stops Claude Code asking, in a conversation
+                                             begun on one account, whether to continue it on another.
+                                             --report-failures=on tells kyomei at once when a turn ends for
+                                             its account's limit or login, so the next tick reads its usage
   tick [--json]                              the timer's run: redeliver, read the due accounts' usage, swap
   add [--alias NAME] [--email ADDR]          log in to an account (browser), store it
   add --setup-token [--token-file F] [--alias NAME]
@@ -358,6 +368,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.resets(ctx, rest)
 	case "policy":
 		return a.policy(ctx, rest)
+	case "claude-settings":
+		return a.claudeSettings(rest)
 	case "tick":
 		return a.tick(ctx, rest)
 	case "add":

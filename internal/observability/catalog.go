@@ -74,6 +74,10 @@ const (
 	// Added with `resets use` (2026-12-24): a banked limit reset cannot be
 	// given back, so every request to use one leaves a trace, answered or not.
 	EventLimitReset Event = "limit-reset"
+
+	// Added with the StopFailure hook (2026-12-24): Claude Code said a turn
+	// ended because of its account, before kyomei's own reading did.
+	EventSessionFailure Event = "session-failure"
 )
 
 // ---------------------------------------------------------------------------
@@ -234,6 +238,10 @@ var eventDescriptors = map[Event]Descriptor{
 	// INFO whatever the outcome: the operator asked for it by hand and reads
 	// the answer there. The outcome is an attribute.
 	EventLimitReset: {slog.LevelInfo, "the operator asked to use a banked limit reset of an account"},
+
+	// WARN: the session stopped, and the read this causes usually moves its
+	// folder. A failure only a human repairs also reaches the desktop.
+	EventSessionFailure: {slog.LevelWarn, "a session's turn ended because of its account"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

@@ -30,6 +30,10 @@ const (
 	// of an access token -- ends within days, and only a new login replaces
 	// it. A tray that does not know it reads it as refused.
 	ReasonLoginExpiring = "login_expiring"
+	// ReasonAccountBlocked: a session was told the account is on hold, unpaid or
+	// barred by its organization. A tray that does not know it reads it as
+	// refused.
+	ReasonAccountBlocked = "account_blocked"
 )
 
 // traySocketName is zeo-systray's datagram socket under $XDG_RUNTIME_DIR
@@ -163,6 +167,10 @@ func noticeText(notice LoginNotice) (string, string) {
 	if notice.Reason == ReasonAccessRefused {
 		return name + " is paused",
 			"Claude refuses this account even with a new token, so no folder is moved to it. Check the account at claude.ai, or log in again with: kyomei add"
+	}
+	if notice.Reason == ReasonAccountBlocked {
+		return name + " was turned down by Claude",
+			"A session was told this account is on hold, has a billing problem, or is barred by its organization. Only its owner can solve that, at claude.ai; until then keep it out of the swap with: kyomei disable"
 	}
 	if notice.Reason == ReasonRenewalFailing {
 		return name + " cannot renew",

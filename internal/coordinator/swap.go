@@ -363,14 +363,20 @@ type TickResult struct {
 	Redelivered int           `json:"redelivered"`
 	Polled      []QuotaPolled `json:"polled"`
 	Swaps       []SwapResult  `json:"swaps"`
+	// Failures are the turns Claude Code reported as ended by their account
+	// since the last run (`kyomei claude-settings --report-failures=on`).
+	Failures []SessionFailure `json:"failures,omitempty"`
 }
 
-// Tick is the timer's one run: rewrite badges about to expire, read the due
-// accounts' usage, then swap the policy directories that are over. Each step
+// Tick is the timer's one run: take the failures sessions reported, rewrite
+// badges about to expire, read the due accounts' usage, then swap the policy directories that are over. Each step
 // runs even if an earlier one failed; their errors come back joined.
 func (k *Keyring) Tick(ctx context.Context) (TickResult, error) {
 	var result TickResult
 	var errs []error
+	failures, err := k.collectFailures(ctx)
+	result.Failures = failures
+	errs = append(errs, err)
 	written, err := k.Redeliver(ctx)
 	result.Redelivered = written
 	errs = append(errs, err)

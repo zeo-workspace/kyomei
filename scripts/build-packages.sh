@@ -61,7 +61,7 @@ tar -xzf "${dist}/${name}.tar.gz" -C "${work}"
 
 stage="${work}/stage"
 mkdir -p -- "${stage}/bin" "${stage}/units" "${stage}/doc" "${work}/out"
-for binary in kyomei kyomeid; do
+for binary in kyomei kyomeid kyomei-hook; do
 	install -m 0755 -- "${work}/${name}/${binary}" "${stage}/bin/${binary}"
 	printed="$("${stage}/bin/${binary}" --version)"
 	[[ "${printed}" == "${version}" ]] || die "${binary} prints ${printed}, not ${version}"
@@ -78,7 +78,7 @@ install -m 0644 -- "${work}/${name}/README.md" "${work}/${name}/CHANGELOG.md" \
 	cat -- "${work}/${name}/LICENSE"
 	printf '\n==== The Go runtime and standard library ====\n\n'
 	cat -- "${root}/packaging/LICENSE-go"
-	go version -m "${stage}/bin/kyomei" "${stage}/bin/kyomeid" |
+	go version -m "${stage}"/bin/* |
 		awk '$1 == "dep" { print $2, $3 }' | sort -u >"${work}/modules"
 	while read -r module at; do
 		dir="$(cd -- "${root}" && go list -m -f '{{.Dir}}' "${module}@${at}")"

@@ -53,6 +53,7 @@ func (c *Cache) Record(number int, reading Reading, err error, now time.Time) {
 		usage.LastError, usage.LastErrorAt = FailureCode(err), now
 	} else {
 		r := reading
+		r.measureBurn(usage.Reading)
 		usage.Reading, usage.LastError, usage.LastErrorAt = &r, "", time.Time{}
 		usage.RefusedAt = time.Time{}
 	}
@@ -69,6 +70,25 @@ func (c *Cache) Refuse(number int, now time.Time) {
 		usage.RefusedAt = now
 		c.Accounts[key(number)] = usage
 	}
+}
+
+// hurryGap is the least time between two reads a session's failure can cause:
+// a session failing in a loop must not spend the endpoint's hourly budget.
+const hurryGap = time.Minute
+
+// Hurry makes account number due now, unless it is waiting out a 429 or was
+// read within hurryGap.
+func (c *Cache) Hurry(number int, now time.Time) {
+	usage, ok := c.Accounts[key(number)]
+	if !ok || !now.Before(usage.NextReadAt) || usage.LastError == "http-429" {
+		return
+	}
+	lastRead := usage.NextReadAt.Add(-time.Duration(usage.IntervalSeconds) * time.Second)
+	if now.Sub(lastRead) < hurryGap {
+		return
+	}
+	usage.NextReadAt = now
+	c.Accounts[key(number)] = usage
 }
 
 // Resume ends a pause and makes the account due: it has a new login.

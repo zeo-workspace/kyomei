@@ -20,6 +20,9 @@ type Window struct {
 	Name     string    `json:"name"`
 	Percent  float64   `json:"percent"`
 	ResetsAt time.Time `json:"resetsAt,omitzero"`
+	// PerHour is how many points an hour it gained between the last two
+	// readings (burn.go), 0 when not known.
+	PerHour float64 `json:"perHour,omitempty"`
 }
 
 // Extra is the account's paid extra usage, in the account's currency (the

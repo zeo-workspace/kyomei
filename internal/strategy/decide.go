@@ -21,6 +21,9 @@ type Policy struct {
 	// AllowExtraUsage lets the directory move to an account that may bill
 	// past its plan. Off, only one read as having extra usage off is chosen.
 	AllowExtraUsage bool `json:"allowExtraUsage,omitempty"`
+	// Early also moves the directory before the threshold, when a watched
+	// window would be full within EarlyLead at the speed it is filling.
+	Early bool `json:"early,omitempty"`
 }
 
 // Candidate is one vault account as Decide sees it: its last reading (nil
@@ -44,6 +47,7 @@ const (
 	ReasonUnder     = "under"     // no watched window is at its threshold
 	ReasonUnknown   = "unknown"   // the current account has no fresh reading
 	ReasonOver      = "over"      // swapped: a watched window reached its threshold
+	ReasonEarly     = "early"     // swapped before the threshold: a window is about to be full
 	ReasonCooldown  = "cooldown"  // over, but the directory swapped too recently
 	ReasonExhausted = "exhausted" // over, and no other account has the room
 	ReasonKept      = "kept"      // Choose: the asked account is over; the directory stays where it is
@@ -77,8 +81,8 @@ const (
 
 // Decide answers whether the directory on account current should move, and
 // where: to the eligible account in the pool whose weekly quota would be lost
-// soonest (pick), none of whose watched windows is at its threshold. A window an account's reading lacks counts as 0 % (the
-// endpoint omits an idle 5 h window).
+// soonest (pick), none of whose watched windows is at its threshold. A window an
+// account's reading lacks counts as 0 % (the endpoint omits an idle 5 h window).
 func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time) Decision {
 	var mine *quota.Reading
 	var plan string
@@ -94,8 +98,12 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 		return Decision{Reason: ReasonUnknown}
 	}
 	window, percent, over := p.over(mine)
+	reason := ReasonOver
 	if !over {
-		return Decision{Reason: ReasonUnder}
+		if window, percent, over = p.filling(mine, now); !over {
+			return Decision{Reason: ReasonUnder}
+		}
+		reason = ReasonEarly
 	}
 	decision := Decision{Window: window, Percent: percent}
 	if !lastSwap.IsZero() && now.Sub(lastSwap) < Cooldown {
@@ -106,6 +114,11 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 
 	ceiling := p.score(mine) - Margin
 	best, found, held := p.pick(current, plan, ceiling, accounts, now)
+	if !found && reason == ReasonEarly {
+		// Not at its threshold: with nowhere better to go it stays, and nobody
+		// is told that the accounts ran out.
+		return Decision{Reason: ReasonUnder}
+	}
 	if !found {
 		if held {
 			decision.Held = HeldExtraUsage
@@ -114,7 +127,7 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 
 		return decision
 	}
-	decision.Swap, decision.To, decision.Reason = true, best.Account, ReasonOver
+	decision.Swap, decision.To, decision.Reason = true, best.Account, reason
 
 	return decision
 }
@@ -147,8 +160,8 @@ type Choice struct {
 //     eligible, in the pool, freshly read and under: that one (ReasonKept).
 //     Staying keeps the running sessions' prompt cache, which no other
 //     organization can read.
-//   - asked is over otherwise: the account Decide would move to (ReasonOver),
-//     or asked itself when none has the room (ReasonExhausted).
+//   - asked is over otherwise: the account Decide would move to (ReasonOver,
+//     ReasonEarly), or asked itself when none has the room (ReasonExhausted).
 func Choose(p Policy, asked, current int, accounts []Candidate, now time.Time) Choice {
 	d := Decide(p, asked, accounts, now, time.Time{})
 	if !d.Swap && !d.Exhausted {
@@ -160,7 +173,7 @@ func Choose(p Policy, asked, current int, accounts []Candidate, now time.Time) C
 			if c.Account != current || !c.Eligible || !p.inPool(c.Account) || !fresh(c.Reading, now) {
 				continue
 			}
-			if _, _, isOver := p.over(c.Reading); !isOver {
+			if !p.leaving(c.Reading, now) {
 				choice.Account, choice.Reason = current, ReasonKept
 
 				return choice
@@ -168,7 +181,7 @@ func Choose(p Policy, asked, current int, accounts []Candidate, now time.Time) C
 		}
 	}
 	if d.Swap {
-		choice.Account, choice.Reason = d.To, ReasonOver
+		choice.Account, choice.Reason = d.To, d.Reason
 	}
 
 	return choice

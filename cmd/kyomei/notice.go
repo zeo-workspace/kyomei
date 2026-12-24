@@ -8,9 +8,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/refresh"
+	"github.com/lucascouts/kyomei/internal/sensor"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -54,11 +56,13 @@ func (a *app) noticeFailures(ctx context.Context, err error) {
 		return
 	}
 	for _, failed := range failedRenewals(err) {
-		a.noticeOne(ctx, failed.Account)
+		a.noticeOne(ctx, failed.Account, "")
 	}
 }
 
-func (a *app) noticeOne(ctx context.Context, number int) {
+// noticeOne sends account number's notice, once per noticeEvery. reported is a
+// reason the vault cannot know, given only when it knows none of its own.
+func (a *app) noticeOne(ctx context.Context, number int, reported string) {
 	usage, _ := a.quotaCache().Of(number)
 	paused := usage.Paused()
 	var notice platform.LoginNotice
@@ -74,6 +78,9 @@ func (a *app) noticeOne(ctx context.Context, number int) {
 		reason := a.noticeReason(*account)
 		if reason == "" && paused {
 			reason = platform.ReasonAccessRefused
+		}
+		if reason == "" {
+			reason = reported
 		}
 		if reason == "" {
 			return errNoNotice
@@ -182,7 +189,21 @@ func (a *app) noticePausedAccounts(ctx context.Context) {
 	cache := a.quotaCache()
 	for _, account := range state.Accounts {
 		if usage, _ := cache.Of(account.Number); usage.Paused() && account.ExportedAt == nil {
-			a.noticeOne(ctx, account.Number)
+			a.noticeOne(ctx, account.Number, "")
+		}
+	}
+}
+
+// noticeSessionFailures tells the desktop about an account Claude Code reports
+// as one only its owner can repair: on hold, unpaid, or barred by its
+// organization. It pauses nothing: a jailed session can write such a report.
+func (a *app) noticeSessionFailures(ctx context.Context, failures []coordinator.SessionFailure) {
+	if _, silent := a.notifier.(silentNotifier); silent {
+		return
+	}
+	for _, f := range failures {
+		if sensor.NeedsHuman(f.Kind) {
+			a.noticeOne(ctx, f.Account, platform.ReasonAccountBlocked)
 		}
 	}
 }
@@ -201,7 +222,7 @@ func (a *app) noticeExpiringLogins(ctx context.Context) {
 	for _, account := range state.Accounts {
 		switch a.noticeReason(account) {
 		case platform.ReasonSetupTokenExpiring, platform.ReasonLoginExpiring:
-			a.noticeOne(ctx, account.Number)
+			a.noticeOne(ctx, account.Number, "")
 		}
 	}
 }
