@@ -1465,6 +1465,11 @@ func newBareRemote(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("creating the throwaway bare remote failed: %v\n%s", err, out)
 	}
+	// After a push git runs its maintenance in the background, still writing
+	// here while t.TempDir() is being removed.
+	if out, err := exec.Command("git", "-C", dir, "config", "receive.autogc", "false").CombinedOutput(); err != nil {
+		t.Fatalf("turning the bare remote's maintenance off failed: %v\n%s", err, out)
+	}
 
 	return dir
 }
