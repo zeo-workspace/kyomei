@@ -103,12 +103,28 @@ func (k *Keyring) accountsInUse(state *vault.State) map[int]bool {
 	return inUse
 }
 
-// pollOne reads one account and records the answer.
-func (k *Keyring) pollOne(ctx context.Context, number int) QuotaPolled {
-	p := QuotaPolled{Account: number}
+// readableAccount is account number with a token that lives long enough for a
+// request, renewed first when it does not.
+func (k *Keyring) readableAccount(ctx context.Context, number int) (vault.Account, error) {
 	ref := strconv.Itoa(number)
 	prior := k.accessTokenOf(ref)
 	account, err := k.Renewal.EnsureFresh(ctx, ref, quotaMinLife)
+	if err != nil {
+		return vault.Account{}, err
+	}
+	if current := accessTokenIn(account.OAuth); prior != "" && current != "" && prior != current {
+		// The renewal revoked the old access token: every badge of this
+		// account must be rewritten, as a renewing delivery does.
+		_, _ = k.redeliverAccount(ctx, number, "")
+	}
+
+	return account, nil
+}
+
+// pollOne reads one account and records the answer.
+func (k *Keyring) pollOne(ctx context.Context, number int) QuotaPolled {
+	p := QuotaPolled{Account: number}
+	account, err := k.readableAccount(ctx, number)
 	if err != nil {
 		p.Skipped = "token"
 		k.emit(ctx, observability.EventPollThrottled, number, slog.String("reason", "token"))
@@ -120,11 +136,6 @@ func (k *Keyring) pollOne(ctx context.Context, number int) QuotaPolled {
 		p.Skipped = "token"
 
 		return p
-	}
-	if prior != "" && prior != accessToken {
-		// The renewal revoked the old access token: every badge of this
-		// account must be rewritten, as a renewing delivery does.
-		_, _ = k.redeliverAccount(ctx, number, "")
 	}
 
 	reading, readErr := k.Quota.Read(ctx, accessToken)

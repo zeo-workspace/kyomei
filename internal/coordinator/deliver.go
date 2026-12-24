@@ -50,6 +50,10 @@ type Keyring struct {
 	// (PollQuota). Nil leaves quota out: every other command works without.
 	Quota      quota.Reader
 	QuotaStore *quota.Store
+	// Resets reads and uses the banked limit resets, and ResetStore keeps the
+	// uses not answered yet (SpendReset). Nil everywhere but in the CLI.
+	Resets     quota.ResetClient
+	ResetStore *quota.ResetStore
 	// Policies are the automatic swap's policies per config dir (AutoSwap).
 	Policies *strategy.PolicyStore
 	// Placement holds the disabled accounts (`kyomei disable`), which no

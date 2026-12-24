@@ -28,6 +28,10 @@ type Paths struct {
 	QuotaFile  string
 	PolicyFile string
 
+	// ResetsFile holds the banked limit resets asked for and not answered
+	// yet (`kyomei resets use`). State, but not regenerable.
+	ResetsFile string
+
 	// PlacementFile is where accounts go: each config directory's binding
 	// and the accounts held out of the automatic choices. Outside the vault
 	// for the policy file's reason.
@@ -81,6 +85,7 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 		KeyFile:       filepath.Join(configHome, "kyomei", "vault.key"),
 		MemberFile:    filepath.Join(configHome, "kyomei", "member.json"),
 		QuotaFile:     filepath.Join(stateHome, "kyomei", "quota.json"),
+		ResetsFile:    filepath.Join(stateHome, "kyomei", "resets.json"),
 		PolicyFile:    filepath.Join(dataHome, "kyomei", "policy.json"),
 		PlacementFile: filepath.Join(dataHome, "kyomei", "placement.json"),
 		BackupFile:    filepath.Join(dataHome, "kyomei", "backup.json"),
@@ -99,6 +104,9 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	}
 	if v := getenv("KYOMEI_QUOTA"); v != "" {
 		paths.QuotaFile = v
+	}
+	if v := getenv("KYOMEI_RESETS"); v != "" {
+		paths.ResetsFile = v
 	}
 	if v := getenv("KYOMEI_POLICY"); v != "" {
 		paths.PolicyFile = v

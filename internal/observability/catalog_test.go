@@ -89,6 +89,9 @@ var laterEvents = []Event{
 	// 2026-12-20: `prune` drops choices the operator made, for folders that
 	// are gone; the line is what says when they went.
 	"records-pruned",
+	// 2026-12-24: a banked limit reset is used up by hand and cannot be given
+	// back; the line is what says whose, when, and what came of it.
+	"limit-reset",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

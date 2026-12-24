@@ -56,6 +56,12 @@ const usage = `usage: kyomei <command> [flags]
   quota [--refresh [--all]] [--json] [--verbose]
                                              each account's usage: plan, 5 h and weekly windows, pace,
                                              login health, and the folders taking it (● running)
+  resets [REF] [--json]                      each account's banked limit resets: how many are left, until when, the
+                                             windows they empty, and whether one can be used now (exit 2: none)
+  resets use REF [GRANT] [--yes] [--json]    use ONE, after asking; it cannot be undone. GRANT may be left out when
+                                             only one can be used now. A request whose answer was lost is sent
+                                             again, never replaced by another (exit 1: not known whether it was
+                                             used; 2: declined, or used before; 3: refused)
   policy --config-dir DIR [--five-hour N] [--weekly N] [--model NAME=N]... [--pool REF,REF|all]
          [--allow-extra-usage[=false]]       swap DIR when a window reaches N %, to the account that would lose the
                                              most quota at its weekly reset; never to one with paid extra usage on,
@@ -170,8 +176,11 @@ func main() {
 type deps struct {
 	renewer  refresh.Renewer
 	quota    quota.Reader
+	resets   quota.ResetClient
 	notifier platform.Notifier
 	now      func() time.Time
+	// terminal opens the terminal a question is asked on.
+	terminal func() (io.ReadWriteCloser, error)
 	// sessions lists the running Claude Code processes; tests pass a fake
 	// list so nothing reads the operator's /proc.
 	sessions func() []platform.ClaudeSession
@@ -222,7 +231,7 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 		errors.Is(err, mesh.ErrInviteRefused), errors.Is(err, mesh.ErrNotTheCoordinator),
 		errors.Is(err, mesh.ErrUpgradeRequired), errors.Is(err, mesh.ErrCoordinatorTooOld),
 		errors.Is(err, platform.ErrKeyringLocked),
-		errors.Is(err, coordinator.ErrHostLoginInUse):
+		errors.Is(err, coordinator.ErrHostLoginInUse), errors.Is(err, coordinator.ErrResetRefused):
 		fmt.Fprintln(stderr, "kyomei:", err)
 
 		return exitBlocked
@@ -248,6 +257,7 @@ type app struct {
 	sessions func() []platform.ClaudeSession
 	backup   *coordinator.Backup
 	secrets  platform.SecretStore
+	terminal func() (io.ReadWriteCloser, error)
 	// keyringRetry is the first wait of a `pull --watch` on a locked keyring.
 	keyringRetry  time.Duration
 	cloudflareAPI string
@@ -288,6 +298,12 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		reader.Now = d.now
 		d.quota = reader
 	}
+	if d.resets == nil {
+		d.resets = quota.NewHTTPResetClient()
+	}
+	if d.terminal == nil {
+		d.terminal = openTerminal
+	}
 	if d.secrets == nil {
 		d.secrets = &platform.SecretService{Getenv: os.Getenv}
 	}
@@ -312,12 +328,14 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		keyring: &coordinator.Keyring{
 			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
 			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile}, Sessions: d.sessions,
+			Resets: d.resets, ResetStore: &quota.ResetStore{Path: paths.ResetsFile},
 			Policies:  &strategy.PolicyStore{Path: paths.PolicyFile},
 			Placement: &strategy.PlacementStore{Path: paths.PlacementFile},
 		},
 		notifier: d.notifier,
 		now:      d.now,
 		sessions: d.sessions,
+		terminal: d.terminal,
 		secrets:  d.secrets, keyringRetry: d.keyringRetry,
 		cloudflareAPI: d.cloudflareAPI,
 		backup:        &coordinator.Backup{Store: store, File: &coordinator.BackupStore{Path: paths.BackupFile}, Remote: d.backupRemote, Now: d.now},
@@ -336,6 +354,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.list(rest)
 	case "quota":
 		return a.quota(ctx, rest)
+	case "resets":
+		return a.resets(ctx, rest)
 	case "policy":
 		return a.policy(ctx, rest)
 	case "tick":

@@ -70,6 +70,10 @@ const (
 	// Added with `prune` (0.12.0): choices of the operator were dropped, for
 	// folders that no longer exist.
 	EventRecordsPruned Event = "records-pruned"
+
+	// Added with `resets use` (2026-12-24): a banked limit reset cannot be
+	// given back, so every request to use one leaves a trace, answered or not.
+	EventLimitReset Event = "limit-reset"
 )
 
 // ---------------------------------------------------------------------------
@@ -226,6 +230,10 @@ var eventDescriptors = map[Event]Descriptor{
 	EventDirMoved:     {slog.LevelInfo, "a folder's records were moved to its new path"},
 
 	EventRecordsPruned: {slog.LevelInfo, "the records of folders that no longer exist were dropped"},
+
+	// INFO whatever the outcome: the operator asked for it by hand and reads
+	// the answer there. The outcome is an attribute.
+	EventLimitReset: {slog.LevelInfo, "the operator asked to use a banked limit reset of an account"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

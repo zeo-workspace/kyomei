@@ -153,9 +153,12 @@ const IdentityKey = "oauthAccount"
 type Identity struct {
 	AccountUUID  string `json:"accountUuid"`
 	EmailAddress string `json:"emailAddress"`
+	// OrganizationUUID is the subscription's owner, which a request that
+	// changes the account's limits is addressed to.
+	OrganizationUUID string `json:"organizationUuid"`
 }
 
-// ReadIdentity reads the account id and e-mail out of an oauthAccount block.
+// ReadIdentity reads the ids and the e-mail out of an oauthAccount block.
 func ReadIdentity(identity json.RawMessage) (Identity, error) {
 	var parsed Identity
 	if err := json.Unmarshal(identity, &parsed); err != nil {

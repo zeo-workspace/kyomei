@@ -135,7 +135,7 @@ func TestAccountOnAFileWithoutLogin(t *testing.T) {
 
 func TestWithIdentityTouchesOnlyOauthAccount(t *testing.T) {
 	live, _ := Parse([]byte(`{"projects":{"/x":{}},"machineID":"m","oauthAccount":{"emailAddress":"old@example.invalid"}}`))
-	merged, err := WithIdentity(live, json.RawMessage(`{"accountUuid":"u","emailAddress":"new@example.invalid"}`))
+	merged, err := WithIdentity(live, json.RawMessage(`{"accountUuid":"u","emailAddress":"new@example.invalid","organizationUuid":"o"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestWithIdentityTouchesOnlyOauthAccount(t *testing.T) {
 		t.Error("the project history or the machine id changed (I-8)")
 	}
 	id, err := ReadIdentity(merged[IdentityKey])
-	if err != nil || id.EmailAddress != "new@example.invalid" || id.AccountUUID != "u" {
+	if err != nil || id.EmailAddress != "new@example.invalid" || id.AccountUUID != "u" || id.OrganizationUUID != "o" {
 		t.Errorf("identity = %+v, %v", id, err)
 	}
 }

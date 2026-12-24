@@ -17,6 +17,10 @@ const usageEndpoint = "https://api.anthropic.com/api/oauth/usage"
 // oauthBeta is the beta header the endpoint requires of an OAuth bearer.
 const oauthBeta = "oauth-2025-04-20"
 
+// userAgent is what kyomei calls itself on every request it makes with an
+// account's token.
+const userAgent = "kyomei"
+
 // ErrUnreachable reports a read that got no answer.
 var ErrUnreachable = errors.New("quota: the usage endpoint could not be reached")
 
@@ -86,7 +90,7 @@ func (r *HTTPReader) Read(ctx context.Context, accessToken string) (Reading, err
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("anthropic-beta", oauthBeta)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "kyomei")
+	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := r.Client.Do(req)
 	if err != nil {
