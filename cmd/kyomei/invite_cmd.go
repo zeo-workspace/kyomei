@@ -44,12 +44,17 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 	address := flags.String("url", "", "the address members use (default: the one kyomeid was started with, --public-url)")
 	accessID := flags.String("access-id", "", "this member's Cloudflare Access service token id, if Access is in front")
 	accessSecretFile := flags.String("access-secret-file", "", "file holding that service token's secret (- for stdin)")
+	person := flags.String("person", "", "whose machine it is, when one person has several (\"me\": yours)")
 	asJSON := flags.Bool("json", false, "print the versioned JSON contract")
 	if err := parse(flags, rest, 0); err != nil {
 		return err
 	}
 	if name == "" || *refs == "" {
 		return usageError{"team invite needs NAME and --accounts"}
+	}
+	whose, err := personFlag(*person)
+	if err != nil {
+		return err
 	}
 	if !mesh.ValidMemberName(name) {
 		return fmt.Errorf("the name must be 1 to %d printable characters", mesh.MaxNameLen)
@@ -128,8 +133,14 @@ func (a *app) teamInvite(ctx context.Context, args []string) error {
 			return err
 		}
 		st.SetInviteAccess(inv.ID, access)
+		if whose != "" {
+			if err := st.SetPerson(name, whose); err != nil {
+				return err
+			}
+			inv.Person = whose
+		}
 		view.Invite, view.Accounts, view.ExpiresAt = sealed, inv.Accounts, inv.ExpiresAt
-		shared = sharedAccounts(st, name, inv.Accounts, a.now())
+		shared = sharedAccounts(st, joiner{name, inv.PersonName()}, inv.Accounts, a.now())
 
 		return nil
 	})

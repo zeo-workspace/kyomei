@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -17,7 +16,7 @@ import (
 // on its next read.
 func (a *app) team(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageError{"team needs a subcommand: list, pending, invite, access, approve, assign, revoke"}
+		return usageError{"team needs a subcommand: list, pending, invite, access, approve, assign, person, revoke, usage"}
 	}
 	switch sub, rest := args[0], args[1:]; sub {
 	case "list":
@@ -32,8 +31,12 @@ func (a *app) team(ctx context.Context, args []string) error {
 		return a.teamApprove(ctx, rest)
 	case "assign":
 		return a.teamAssign(ctx, rest)
+	case "person":
+		return a.teamPerson(ctx, rest)
 	case "revoke":
 		return a.teamRevoke(ctx, rest)
+	case "usage":
+		return a.teamUsage(ctx, rest)
 	default:
 		return usageError{fmt.Sprintf("unknown team subcommand %q", sub)}
 	}
@@ -48,6 +51,9 @@ type memberView struct {
 	RequestedAt time.Time  `json:"requestedAt"`
 	ApprovedAt  *time.Time `json:"approvedAt,omitempty"`
 	LastSeenAt  *time.Time `json:"lastSeenAt,omitempty"`
+	// Person is whose machine it is; the member's own name when the operator
+	// named nobody.
+	Person string `json:"person"`
 }
 
 // inviteListView is an invite waiting to be used, as `team list` shows it:
@@ -57,6 +63,7 @@ type inviteListView struct {
 	Accounts  []int     `json:"accounts"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Confirm   bool      `json:"confirm"`
+	Person    string    `json:"person"`
 }
 
 func (a *app) teamList(args []string, onlyPending bool) error {
@@ -71,6 +78,7 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 	}
 	state.ExpirePending(a.now())
 	views := []memberView{}
+	rows := personRows{}
 	for _, m := range state.Members {
 		if onlyPending && !m.Pending {
 			continue
@@ -85,15 +93,15 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 		}
 		views = append(views, memberView{
 			ID: m.ID, Name: m.Name, Code: m.Code, Status: status, Accounts: accounts,
-			RequestedAt: m.RequestedAt, ApprovedAt: m.ApprovedAt, LastSeenAt: m.LastSeenAt,
+			RequestedAt: m.RequestedAt, ApprovedAt: m.ApprovedAt, LastSeenAt: m.LastSeenAt, Person: m.PersonName(),
 		})
 	}
 	state.ExpireInvites(a.now())
 	invites := []inviteListView{}
 	for _, inv := range state.Invites {
-		invites = append(invites, inviteListView{Name: inv.Name, Accounts: inv.Accounts, ExpiresAt: inv.ExpiresAt, Confirm: inv.Confirm})
+		invites = append(invites, inviteListView{Name: inv.Name, Accounts: inv.Accounts, ExpiresAt: inv.ExpiresAt, Confirm: inv.Confirm, Person: inv.PersonName()})
 	}
-	shared := sharedAccounts(state, "", nil, a.now())
+	shared := sharedAccounts(state, joiner{}, nil, a.now())
 	if *asJSON {
 		return writeJSON(a.stdout, struct {
 			SchemaVersion int              `json:"schemaVersion"`
@@ -108,15 +116,16 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 		return errNothingToDo
 	}
 	for _, inv := range invites {
-		fmt.Fprintf(a.stdout, "%s\t-\tinvited\taccounts %v\texpires in %s\n", inv.Name, inv.Accounts, inv.ExpiresAt.Sub(a.now()).Round(time.Minute))
+		rows.add(inv.Person, inv.Name, fmt.Sprintf("%s\t-\tinvited\taccounts %v\texpires in %s", inv.Name, inv.Accounts, inv.ExpiresAt.Sub(a.now()).Round(time.Minute)))
 	}
 	for _, v := range views {
 		seen := "-"
 		if v.LastSeenAt != nil {
 			seen = a.now().Sub(*v.LastSeenAt).Round(time.Second).String() + " ago"
 		}
-		fmt.Fprintf(a.stdout, "%s\t%s\t%s\taccounts %v\tseen %s\n", v.Name, v.Code, v.Status, v.Accounts, seen)
+		rows.add(v.Person, v.Name, fmt.Sprintf("%s\t%s\t%s\taccounts %v\tseen %s", v.Name, v.Code, v.Status, v.Accounts, seen))
 	}
+	rows.print(a.stdout)
 	if !onlyPending {
 		warnShared(a.stderr, shared)
 	}
@@ -128,7 +137,12 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 	code, rest := splitRef(args)
 	flags := newFlags("team approve")
 	refs := flags.String("accounts", "", "the accounts this member receives, comma-separated (number, alias or e-mail)")
+	person := flags.String("person", "", "whose machine it is, when one person has several (\"me\": yours)")
 	if err := parse(flags, rest, 0); err != nil {
+		return err
+	}
+	whose, err := personFlag(*person)
+	if err != nil {
 		return err
 	}
 	if code == "" {
@@ -136,7 +150,7 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 	}
 	var approved vault.Member
 	var shared []sharedAccount
-	err := a.store.Update(ctx, func(st *vault.State) error {
+	err = a.store.Update(ctx, func(st *vault.State) error {
 		var numbers []int
 		if *refs != "" {
 			var err error
@@ -148,8 +162,11 @@ func (a *app) teamApprove(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		if whose != "" {
+			m.Person = whose
+		}
 		approved = *m
-		shared = sharedAccounts(st, m.Name, m.Accounts, a.now())
+		shared = sharedAccounts(st, joining(*m), m.Accounts, a.now())
 
 		return nil
 	})
@@ -186,7 +203,7 @@ func (a *app) teamAssign(ctx context.Context, args []string) error {
 			return err
 		}
 		assigned = *m
-		shared = sharedAccounts(st, m.Name, m.Accounts, a.now())
+		shared = sharedAccounts(st, joining(*m), m.Accounts, a.now())
 
 		return nil
 	})
@@ -197,75 +214,6 @@ func (a *app) teamAssign(ctx context.Context, args []string) error {
 	warnShared(a.stderr, shared)
 
 	return nil
-}
-
-// teamRevoke removes a member. Its next request is refused; the badge it
-// already holds lives until it expires, unless --rotate renews its accounts --
-// a renewal revokes every earlier access token (measured 2026-11-28). The
-// other members on those accounts re-pull through their /v1/wait.
-func (a *app) teamRevoke(ctx context.Context, args []string) error {
-	name, rest := splitRef(args)
-	flags := newFlags("team revoke")
-	keepBadges := flags.Bool("keep-badges", false, "do not renew the member's accounts: the badges it holds work until they expire")
-	// 0.7.0's opt-in, now the default; still accepted so scripts keep working.
-	_ = flags.Bool("rotate", false, "the default since 0.8.0")
-	if err := parse(flags, rest, 0); err != nil {
-		return err
-	}
-	if name == "" {
-		return usageError{"team revoke needs NAME"}
-	}
-	var gone vault.Member
-	var invite vault.Invite
-	inviteOnly := false
-	if err := a.store.Update(ctx, func(st *vault.State) error {
-		var err error
-		gone, err = st.Revoke(name)
-		// The name may be an invite nobody used yet, a member, or both.
-		var invited bool
-		invite, invited = st.RevokeInvite(name)
-		if errors.Is(err, vault.ErrNoSuchMember) && invited {
-			inviteOnly = true
-
-			return nil
-		}
-
-		return err
-	}); err != nil {
-		return err
-	}
-	a.removeAccess(ctx, name, gone.Access, invite.Access)
-	if inviteOnly {
-		fmt.Fprintf(a.stderr, "kyomei: the invite for %s is revoked; the line already sent opens nothing here\n", name)
-
-		return nil
-	}
-	rotate := !*keepBadges
-	a.keyring.Events.Emit(ctx, observability.EventMemberRevoked, slog.String("member", gone.Name), slog.Bool("rotate", rotate))
-	fmt.Fprintf(a.stderr, "kyomei: %s removed\n", gone.Name)
-	if !rotate || gone.Pending || len(gone.Accounts) == 0 {
-		if len(gone.Accounts) > 0 && !gone.Pending {
-			fmt.Fprintf(a.stderr, "kyomei: the badge it holds works until it expires (--keep-badges)\n")
-		}
-
-		return nil
-	}
-	// A renewal revokes every access token handed out before it: that is
-	// what ends the badges the member holds. An account that cannot be
-	// renewed leaves its badge alive, and the operator has to know which.
-	var failed []string
-	for _, number := range gone.Accounts {
-		if _, err := a.keyring.Renewal.EnsureFresh(ctx, fmt.Sprint(number), 24*time.Hour); err != nil {
-			failed = append(failed, fmt.Sprintf("account %d (%v)", number, err))
-		}
-	}
-	_, redeliverErr := a.keyring.Redeliver(ctx)
-	if len(failed) > 0 {
-		return errors.Join(fmt.Errorf("%s is removed, but its badge works until it expires for: %s", gone.Name, strings.Join(failed, "; ")), redeliverErr)
-	}
-	fmt.Fprintf(a.stderr, "kyomei: accounts %v renewed; the badges %s held are dead\n", gone.Accounts, gone.Name)
-
-	return redeliverErr
 }
 
 func resolveRefs(st *vault.State, list string) ([]int, error) {

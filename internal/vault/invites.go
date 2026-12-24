@@ -18,6 +18,8 @@ type Invite struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Accounts []int  `json:"accounts"`
+	// Person is whose machine it is for (persons.go); the member keeps it.
+	Person string `json:"person,omitempty"`
 	// ProofKey verifies the join's HMAC. It is derived from the spoken code
 	// but opens no invite: the line's own key is a separate expansion.
 	ProofKey []byte `json:"proofKey"`
@@ -141,7 +143,7 @@ func (st *State) RedeemInvite(id string, verify func(proofKey []byte) bool, code
 	m := Member{
 		ID: hex.EncodeToString(raw), Name: inv.Name, Code: code, SignPub: signPub, EncPub: encPub,
 		Accounts: slices.Clone(inv.Accounts), RequestedAt: now.UTC(), Pending: inv.Confirm,
-		Access: inv.Access,
+		Person: inv.Person, Access: inv.Access,
 	}
 	if !inv.Confirm {
 		approved := now.UTC()

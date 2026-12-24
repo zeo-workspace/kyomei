@@ -129,6 +129,7 @@ func (a *app) moveDir(ctx context.Context, args []string) error {
 		if changes, err = a.applyMove(ctx, oldDir, newDir); err != nil {
 			return err
 		}
+		a.moveHoldings(ctx, oldDir, newDir)
 		a.keyring.Events.Emit(ctx, observability.EventDirMoved,
 			slog.String("old", oldDir), slog.String("new", newDir), slog.Int("records", len(changes)))
 	}

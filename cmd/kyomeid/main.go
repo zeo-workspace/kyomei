@@ -232,6 +232,7 @@ func build(stderr io.Writer, level slog.Level, log *slog.Logger) (*coordinator.S
 			// readings (/v1/quota), so the daemon keeps them fresh itself.
 			Quota: quota.NewHTTPReader(), QuotaStore: &quota.Store{Path: paths.QuotaFile},
 			Sessions: func() []platform.ClaudeSession { return platform.RunningClaudeSessions("/proc") },
+			Reports:  &coordinator.ReportStore{Path: paths.TeamReportsFile},
 		},
 		Now: time.Now,
 		Log: log,

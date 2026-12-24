@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -69,13 +70,14 @@ type Server struct {
 	// process may renew an account.
 	betweenSealAndVersion func()
 	joins                 joinLimiter
+	reports               memberLimiter
 	epoch                 atomic.Uint64
 	// signKey signs every answer (mesh.SignAnswer); set by TakeRole.
 	signKey   atomic.Pointer[ed25519.PrivateKey]
 	lastCheck atomic.Pointer[time.Time]
 }
 
-const maxJoinBody = 16 << 10
+const maxJoinBody = mesh.MaxSignedBody
 
 // TakeRole makes this process the coordinator: it increments the vault's
 // epoch and serves badges under the new one (I-10, 02-architecture §4.2 step 1).
@@ -124,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+mesh.PathBadges, s.badges)
 	mux.HandleFunc("GET "+mesh.PathWait, s.wait)
 	mux.HandleFunc("GET "+mesh.PathQuota, s.quota)
+	mux.HandleFunc("POST "+mesh.PathReport, s.report)
 	mux.HandleFunc("GET "+mesh.PathHealthz, func(w http.ResponseWriter, _ *http.Request) {
 		writeWire(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -312,7 +315,8 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 }
 
 // authenticate verifies the signature and answers the member, or writes the
-// refusal and answers false.
+// refusal and answers false. It reads the body, up to maxJoinBody, and puts
+// it back for the handler.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (vault.Member, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJoinBody))
 	if err != nil {
@@ -320,6 +324,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (vault.Mem
 
 		return vault.Member{}, false
 	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	state, err := s.Keyring.Store.Read()
 	if err != nil {
 		s.internal(w, r, err)

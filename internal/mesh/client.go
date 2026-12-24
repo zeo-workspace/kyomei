@@ -183,6 +183,10 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 	if resp.StatusCode/100 != 2 {
 		var e ErrorBody
 		_ = json.Unmarshal(raw, &e)
+		if e.Error.Code == "" && resp.StatusCode == http.StatusNotFound && resp.Header.Get(ProtocolHeader) != "" && !impostor {
+			// A coordinator's own 404, not an edge page: it says its protocol.
+			return protocol, fmt.Errorf("%w: %s %s", ErrNotServed, method, path)
+		}
 		if e.Error.Code == "" {
 			// Not the coordinator answering: Cloudflare's own page (403 from
 			// Access, 502/530 with the tunnel down) or a proxy in between.

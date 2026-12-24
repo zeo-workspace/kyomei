@@ -63,6 +63,9 @@ type Keyring struct {
 	// account in use more often. Nil means none are known: every account
 	// keeps its base cadence.
 	Sessions func() []platform.ClaudeSession
+	// Reports keeps what the members report (reports.go). Nil: kyomeid does
+	// not serve /v1/report, and no session elsewhere is known of.
+	Reports *ReportStore
 
 	// betweenRenames runs between the credential rename and the global
 	// config rename of a switch. Nil in production; a test sets it to

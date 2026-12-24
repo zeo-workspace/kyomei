@@ -34,6 +34,9 @@ type statusView struct {
 	// Notices are what keeps a swap policy from acting (policy_health.go):
 	// each with its command, none a failure.
 	Notices []string `json:"notices"`
+	// ReportUsage is whether this machine tells the coordinator its token
+	// counts (`kyomei report-usage`); its session counts it always tells.
+	ReportUsage bool `json:"reportUsage"`
 }
 
 type coordinatorStatus struct {
@@ -96,6 +99,8 @@ func (a *app) status(ctx context.Context, args []string) error {
 	}
 
 	view.Watch = a.watchStatus()
+	usage, _ := a.countedUsage(ctx)
+	view.ReportUsage = usage.EnabledFor(onDisk.MemberID)
 	view.Problems = statusProblems(view)
 	view.Notices = []string{}
 	if h, err := a.readPolicyHealth(); err == nil {
@@ -137,6 +142,7 @@ func (a *app) status(ctx context.Context, args []string) error {
 		fmt.Fprintf(a.stdout, "folder      %s  %s  %s\n", f.ConfigDir, slot, left)
 	}
 	fmt.Fprintf(a.stdout, "watch       %s\n", view.Watch.line(a.now()))
+	fmt.Fprintf(a.stdout, "usage       %s\n", reportUsageLine(view.ReportUsage))
 	for _, n := range view.Notices {
 		fmt.Fprintf(a.stdout, "notice      %s\n", n)
 	}

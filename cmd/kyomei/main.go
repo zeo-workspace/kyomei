@@ -132,7 +132,8 @@ const usage = `usage: kyomei <command> [flags]
 
 team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PROPOSAL.md):
   team list [--json]                         members and join requests waiting
-  team invite NAME --accounts REF[,REF] [--valid 24h] [--confirm] [--url URL]
+                                             (several machines of one person stand under their name)
+  team invite NAME --accounts REF[,REF] [--person P] [--valid 24h] [--confirm] [--url URL]
               [--access-id ID --access-secret-file F] [--json]
                                              approve a join in advance: prints one encrypted line to send
                                              and a code to SAY; the line works once (--confirm: still approve)
@@ -140,10 +141,15 @@ team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PR
                                              token and policy itself (API token in the keyring:
                                              service=cloudflare account=kyomei-access); --off; --sweep [--apply]
                                              lists [removes] what it made that nobody uses any more
-  team approve CODE [--accounts REF[,REF]]   let in the request with CODE (compare it with the member first)
+  team approve CODE [--accounts REF[,REF]] [--person P]
+                                             let in the request with CODE (compare it with the member first)
   team assign NAME --accounts REF[,REF]      change what a member receives
   team revoke NAME [--keep-badges]           remove a member (or cancel its invite) and renew its accounts,
                                              which kills the badges it holds; --keep-badges leaves them to expire
+  team revoke --person P [--keep-badges]     the same for all of a person's machines and invites
+  team person NAME P                         say whose machine NAME is ("me": yours; "": its own person)
+  team usage [--days N] [--json]             tokens per person, account and model, of the last 7 days: what the
+                                             machines that turned report-usage on said (exit 2: nobody to show)
 
 team -- on a member machine:
   join --invite LINE [--code-file F] [--force] [--store-file]
@@ -163,6 +169,9 @@ team -- on a member machine:
   status [--json]                            this member: is the coordinator reachable, how long each
                                              team folder's badge has left, is a watch running (exit 1: a
                                              badge expired or no watch; exit 2: this machine joined none)
+  report-usage [on|off] [--json]             count the tokens Claude Code uses in kyomei's folders, from now on
+                                             (off by default): a member's watch tells the coordinator daily totals
+                                             per account and model; on the coordinator they are "me" in team usage
   version
 
 REF is a slot number, an alias or an e-mail.
@@ -341,6 +350,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 			Resets: d.resets, ResetStore: &quota.ResetStore{Path: paths.ResetsFile},
 			Policies:  &strategy.PolicyStore{Path: paths.PolicyFile},
 			Placement: &strategy.PlacementStore{Path: paths.PlacementFile},
+			Reports:   &coordinator.ReportStore{Path: paths.TeamReportsFile},
 		},
 		notifier: d.notifier,
 		now:      d.now,
@@ -355,6 +365,8 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 
 func (a *app) dispatch(ctx context.Context, args []string) error {
 	name, rest := args[0], args[1:]
+	a.noteHoldings(ctx)
+	defer a.noteHoldings(ctx)
 	switch name {
 	case "version", "--version":
 		fmt.Fprintln(a.stdout, version)
@@ -418,6 +430,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.team(ctx, rest)
 	case "status":
 		return a.status(ctx, rest)
+	case "report-usage":
+		return a.reportUsage(ctx, rest)
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, usage)
 

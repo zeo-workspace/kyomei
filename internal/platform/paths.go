@@ -32,6 +32,15 @@ type Paths struct {
 	// yet (`kyomei resets use`). State, but not regenerable.
 	ResetsFile string
 
+	// TeamReportsFile is what the members told this coordinator (sessions,
+	// token counts), beside the usage cache. UsageFile is this machine's
+	// choice to count its own tokens, and which account each folder held
+	// when, beside the vault; UsageCountFile is the count, which can be made
+	// again and so is state.
+	TeamReportsFile string
+	UsageFile       string
+	UsageCountFile  string
+
 	// PlacementFile is where accounts go: each config directory's binding
 	// and the accounts held out of the automatic choices. Outside the vault
 	// for the policy file's reason.
@@ -117,6 +126,11 @@ func DefaultPaths(getenv func(string) string, home string) (Paths, error) {
 	if v := getenv("KYOMEI_BACKUP"); v != "" {
 		paths.BackupFile = v
 	}
+	// Beside the files the variables above name, so that an isolated keyring
+	// does not share these with the real one.
+	paths.TeamReportsFile = filepath.Join(filepath.Dir(paths.QuotaFile), "team-reports.json")
+	paths.UsageFile = filepath.Join(filepath.Dir(paths.VaultFile), "usage-report.json")
+	paths.UsageCountFile = filepath.Join(filepath.Dir(paths.QuotaFile), "usage-count.json")
 
 	return paths, nil
 }

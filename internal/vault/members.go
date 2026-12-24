@@ -24,6 +24,9 @@ type Member struct {
 	RequestedAt time.Time  `json:"requestedAt"`
 	ApprovedAt  *time.Time `json:"approvedAt,omitempty"`
 	LastSeenAt  *time.Time `json:"lastSeenAt,omitempty"`
+	// Person is whose machine this is (persons.go); empty for a member that
+	// is its own person.
+	Person string `json:"person,omitempty"`
 	// Access is what `team invite` made at the edge for this member, when it
 	// did (invites.go).
 	Access AccessRef `json:"access,omitzero"`

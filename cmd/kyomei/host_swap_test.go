@@ -140,7 +140,7 @@ func TestATeamSwapOfTheHostMovesTheFoldersFollowingIt(t *testing.T) {
 	go func() {
 		defer close(done)
 		var out, errs bytes.Buffer
-		runWith(ctx, []string{"pull", "--watch"}, &out, &errs, deps{secrets: r.secrets, keyringRetry: 20 * time.Millisecond, quota: ForbiddenUsageReader{t}})
+		runWith(ctx, []string{"pull", "--watch"}, &out, &errs, deps{secrets: r.secrets, keyringRetry: 20 * time.Millisecond, quota: ForbiddenUsageReader{t}, sessions: r.sessions})
 	}()
 	defer func() { cancel(); <-done }()
 

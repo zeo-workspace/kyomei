@@ -281,6 +281,7 @@ func (a *app) tick(ctx context.Context, args []string) error {
 	a.noticePausedAccounts(ctx)
 	a.noticeSessionFailures(ctx, result.Failures)
 	a.backupAfterTick(ctx)
+	a.countUsage(ctx)
 	if *asJSON {
 		if werr := writeJSON(a.stdout, result); werr != nil {
 			return werr

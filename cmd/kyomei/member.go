@@ -349,6 +349,7 @@ func pickBadge(badges []mesh.BadgePayload, unavailable []mesh.Unavailable, ref s
 func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberState, ref string, only *platform.ClaudeTarget, importOwn bool) error {
 	backoff := 5 * time.Second
 	version := ""
+	var reports memberReports
 	for ctx.Err() == nil {
 		if version == "" {
 			v, wrote, err := a.pullPass(ctx, client, state, ref, only, importOwn)
@@ -373,6 +374,7 @@ func (a *app) pullWatch(ctx context.Context, client *mesh.Client, state *memberS
 		a.markWatchAlive()
 		a.endHolds(ctx)
 		a.teamSwapPass(ctx, client, state)
+		a.reportPass(ctx, client, state, &reports)
 		w, err := client.Wait(ctx, version)
 		switch {
 		case finalForAWatch(err):

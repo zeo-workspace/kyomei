@@ -100,6 +100,12 @@ type memberRig struct {
 	// coordinatorQuota is the coordinator's usage cache, apart from the
 	// member's own (the rig runs both sides in one environment).
 	coordinatorQuota *quota.Store
+	// keyring is the coordinator's; its reports file is the one the CLI of
+	// this environment reads.
+	keyring *coordinator.Keyring
+	// sessions are the Claude Code processes of the member's machine: never
+	// the ones of the machine the tests run on.
+	sessions func() []platform.ClaudeSession
 }
 
 func newMemberRig(t *testing.T) *memberRig {
@@ -114,12 +120,18 @@ func newMemberRig(t *testing.T) *memberRig {
 
 		return nil
 	})
+	paths, err := platform.DefaultPaths(os.Getenv, os.Getenv("HOME"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.sessions = func() []platform.ClaudeSession { return nil }
+	r.keyring = &coordinator.Keyring{
+		Store: store, Renewal: &refresh.Renewal{Store: store, Renewer: refuseRenewal{}, Now: time.Now},
+		QuotaStore: r.coordinatorQuota, Reports: &coordinator.ReportStore{Path: paths.TeamReportsFile},
+	}
 	server := &coordinator.Server{
-		Keyring: &coordinator.Keyring{
-			Store: store, Renewal: &refresh.Renewal{Store: store, Renewer: refuseRenewal{}, Now: time.Now},
-			QuotaStore: r.coordinatorQuota,
-		},
-		Now: time.Now, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		Keyring: r.keyring,
+		Now:     time.Now, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		// A watch runs its swap pass each time a wait ends: 200 ms here, not
 		// the production 90 s.
 		WaitFor: 200 * time.Millisecond,
@@ -137,7 +149,7 @@ func newMemberRig(t *testing.T) *memberRig {
 
 func (r *memberRig) cli(ctx context.Context, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := runWith(ctx, args, &stdout, &stderr, deps{secrets: r.secrets, keyringRetry: 20 * time.Millisecond})
+	code := runWith(ctx, args, &stdout, &stderr, deps{secrets: r.secrets, keyringRetry: 20 * time.Millisecond, sessions: r.sessions})
 
 	return code, stdout.String(), stderr.String()
 }
