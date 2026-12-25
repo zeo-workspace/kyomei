@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"regexp"
@@ -14,7 +15,7 @@ import (
 
 func invitePayload() InvitePayload {
 	return InvitePayload{
-		URL: "https://kyomei.example.invalid", Name: "nei", InviteID: "inv-1",
+		URL: "https://kyomei.example.invalid", Name: "a-member-name-marker", InviteID: "inv-1",
 		AccessID: "id.access", AccessSecret: "an-access-secret-marker",
 		CoordinatorSignPub: bytes.Repeat([]byte{7}, ed25519.PublicKeySize), ExpiresAt: meshNow.Add(24 * time.Hour),
 	}
@@ -47,8 +48,15 @@ func TestAnInviteOpensOnlyWithItsCode(t *testing.T) {
 	if !strings.HasPrefix(sealed, InvitePrefix) {
 		t.Fatalf("invite %q lacks the %q prefix", sealed, InvitePrefix)
 	}
-	for _, clear := range []string{"an-access-secret-marker", "kyomei.example.invalid", "nei", "inv-1"} {
-		if strings.Contains(sealed, clear) {
+	// Looked for in the decoded bytes: base64 alone would hide them. The name
+	// is long because three letters turn up in random text by themselves, which
+	// failed this test about once in 650 runs.
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(sealed, InvitePrefix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, clear := range []string{"an-access-secret-marker", "kyomei.example.invalid", "a-member-name-marker"} {
+		if bytes.Contains(raw, []byte(clear)) {
 			t.Fatalf("the invite shows %q in clear", clear)
 		}
 	}
@@ -59,7 +67,7 @@ func TestAnInviteOpensOnlyWithItsCode(t *testing.T) {
 		if err != nil {
 			t.Fatalf("code typed as %q: %v", typed, err)
 		}
-		if got.Name != "nei" || got.AccessSecret != "an-access-secret-marker" || !got.ExpiresAt.Equal(meshNow.Add(24*time.Hour)) || !bytes.Equal(gotKey, proofKey) {
+		if got.Name != "a-member-name-marker" || got.AccessSecret != "an-access-secret-marker" || !got.ExpiresAt.Equal(meshNow.Add(24*time.Hour)) || !bytes.Equal(gotKey, proofKey) {
 			t.Errorf("code typed as %q opened %+v", typed, got)
 		}
 	}

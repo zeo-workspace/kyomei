@@ -25,6 +25,15 @@ var (
 	builtErr  error
 )
 
+// TestMain removes the binary the tests built.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if builtPath != "" {
+		_ = os.RemoveAll(filepath.Dir(builtPath))
+	}
+	os.Exit(code)
+}
+
 // kyomeidBinary builds this command once per test run: two coordinators are
 // two processes, each with its own state directory.
 func kyomeidBinary(t *testing.T) string {
