@@ -18,6 +18,9 @@ import (
 // first, the same way a delivery would.
 const quotaMinLife = 10 * time.Minute
 
+// throttled is a 429's failure code (quota.FailureCode).
+const throttled = "http-429"
+
 // QuotaPolled is one account's part of a poll.
 type QuotaPolled struct {
 	Account int `json:"account"`
@@ -62,7 +65,7 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 			// A setup token's scope is inference only: the usage endpoint refuses it (probe
 			// of 2026-12-06), and a refused read every interval would only cost a 429.
 			p.Skipped = "long-lived"
-		case seen && usage.LastError == "http-429" && now.Before(usage.NextReadAt):
+		case seen && usage.LastError == throttled && now.Before(usage.NextReadAt):
 			p.Skipped = "backing-off"
 		case !force && inUse[account.Number] && !cache.DueInUse(account.Number, now):
 			p.Skipped = "not-due"
@@ -71,6 +74,11 @@ func (k *Keyring) PollQuota(ctx context.Context, force bool) ([]QuotaPolled, err
 		}
 		if p.Skipped == "" {
 			p = k.pollOne(ctx, account.Number)
+			// Whether the usage came or not: a plan that ended can refuse it.
+			// After a 429 nothing more is asked with that account.
+			if p.Read && p.Error != throttled {
+				k.readPlan(ctx, account.Number)
+			}
 		}
 		polled = append(polled, p)
 	}

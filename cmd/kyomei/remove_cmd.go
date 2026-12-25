@@ -47,7 +47,7 @@ func (a *app) remove(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.dropDisabled(ctx, strconv.Itoa(removed.Number))
+	a.forgetAccount(ctx, removed.Number)
 
 	var errs []error
 	cleared := 0

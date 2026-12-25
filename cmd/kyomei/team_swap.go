@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,13 +12,12 @@ import (
 	"github.com/lucascouts/kyomei/internal/coordinator"
 	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/platform"
-	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/strategy"
 )
 
 // teamSwapPass moves each team folder that has a policy to another of this
 // member's team accounts when its account's usage crosses the folder's
-// threshold (docs/TEAM-MEMBER-PROPOSAL.md §6). The decision is
+// threshold, or its account's plan ended (docs/TEAM-MEMBER-PROPOSAL.md §6). The decision is
 // strategy.Decide, the one a local folder gets; what differs is where the
 // numbers come from -- the coordinator's /v1/quota, never the provider -- and
 // what "another account" means: one the operator assigned this member.
@@ -54,23 +52,11 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 
 		return
 	}
-	// A team account this member disabled is no target here; the coordinator
-	// and the other members are not told (docs/ACCOUNTS-SYNC-PROPOSAL.md).
-	disabled := map[int]bool{}
-	if placement, err := a.placement().Read(); err == nil {
-		disabled = teamDisabled(placement, state.Team)
+	placement, err := a.placement().Read()
+	if err != nil {
+		placement = &strategy.PlacementFile{}
 	}
-	candidates := make([]strategy.Candidate, 0, len(usage.Accounts))
-	for _, account := range usage.Accounts {
-		c := strategy.Candidate{Account: account.Account, Eligible: account.Eligible && !disabled[account.Account], Plan: account.Plan, Sessions: account.Sessions}
-		if len(account.Reading) > 0 {
-			var reading quota.Reading
-			if err := json.Unmarshal(account.Reading, &reading); err == nil {
-				c.Reading = &reading
-			}
-		}
-		candidates = append(candidates, c)
-	}
+	candidates := teamCandidates(usage.Accounts, state.Team, placement, a.now())
 
 	// A mixed folder also weighs this machine's own accounts, read by this
 	// machine's own kyomei. They are numbered below zero here: the team's
@@ -107,7 +93,10 @@ func (a *app) teamSwapPass(ctx context.Context, client *mesh.Client, state *memb
 		}
 		d := strategy.Decide(policy, current, pool, a.now(), entry.LastSwapAt)
 		result := coordinator.SwapResult{ConfigDir: dir, From: current, Reason: d.Reason, Window: d.Window, Percent: d.Percent, Exhausted: d.Exhausted, Held: d.Held}
-		attrs := []any{slog.String("configDir", dir), slog.Int("from", current), slog.String("window", d.Window), slog.Float64("percent", d.Percent)}
+		attrs := []any{
+			slog.String("configDir", dir), slog.Int("from", current), slog.String("reason", d.Reason),
+			slog.String("window", d.Window), slog.Float64("percent", d.Percent),
+		}
 		switch {
 		case d.Swap:
 			result.To = d.To

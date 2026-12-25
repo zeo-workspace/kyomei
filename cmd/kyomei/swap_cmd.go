@@ -257,7 +257,11 @@ func policyLine(d policyDirView) string {
 		parts = append(parts, "early")
 	}
 	if d.ExhaustedAt != nil {
-		exhausted := "EXHAUSTED (" + d.ExhaustedWindow + ")"
+		why := d.ExhaustedWindow
+		if why == "" { // the one other way to be stuck (strategy.ReasonPlanEnded)
+			why = "plan ended"
+		}
+		exhausted := "EXHAUSTED (" + why + ")"
 		if d.ExhaustedHeld == strategy.HeldExtraUsage {
 			exhausted += ": the accounts with room have paid extra usage on, or not known to be off (--allow-extra-usage lets it move there)"
 		}

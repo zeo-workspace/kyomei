@@ -9,6 +9,7 @@ import (
 
 	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/quota"
+	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -35,13 +36,19 @@ func (s *Server) quota(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := mesh.QuotaResponse{Accounts: []mesh.AccountQuota{}}
-	for _, c := range candidatesOf(state, cache, s.Keyring.disabled(state), s.Keyring.liveSessions(state)) {
+	for _, c := range candidatesOf(state, cache, s.Keyring.placed(), s.Keyring.liveSessions(state)) {
 		// Only what this member receives: another member's account, or one
 		// nobody was assigned, is none of its business.
 		if !slices.Contains(member.Accounts, c.Account) {
 			continue
 		}
-		entry := mesh.AccountQuota{Account: c.Account, Eligible: c.Eligible, Plan: c.Plan, Sessions: c.Sessions}
+		entry := mesh.AccountQuota{
+			Account: c.Account, Plan: c.Plan, Sessions: c.Sessions, PlanEnded: c.Ended, PlanEndsAt: c.EndsAt,
+			// Not eligible once its plan ended, so that a member that does not
+			// know PlanEnded keeps away from it too. A `disable` on this
+			// machine is its own choice, as a member's is: it is not told.
+			Eligible: (c.Eligible || c.Out == strategy.OutDisabled) && !c.Ended,
+		}
 		if c.Reading != nil {
 			if entry.Reading, err = json.Marshal(c.Reading); err != nil {
 				s.internal(w, r, err)

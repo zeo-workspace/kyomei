@@ -83,34 +83,45 @@ func NewHTTPReader() *HTTPReader {
 
 // Read asks the endpoint once. No error carries the token or the body (I-9).
 func (r *HTTPReader) Read(ctx context.Context, accessToken string) (Reading, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.Endpoint, nil)
+	raw, err := getAsAccount(ctx, r.Client, r.Endpoint, accessToken)
 	if err != nil {
-		return Reading{}, fmt.Errorf("quota: building the request: %w", err)
+		return Reading{}, err
+	}
+
+	return Parse(raw, r.Now())
+}
+
+// getAsAccount asks endpoint once as the account the token belongs to, and
+// answers a 200's body.
+func getAsAccount(ctx context.Context, client *http.Client, endpoint, accessToken string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("quota: building the request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("anthropic-beta", oauthBeta)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 
-	resp, err := r.Client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return Reading{}, fmt.Errorf("%w: %w", ErrUnreachable, err)
+		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusTooManyRequests:
-		return Reading{}, &RateLimitedError{RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
+		return nil, &RateLimitedError{RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	default:
-		return Reading{}, &StatusError{Status: resp.StatusCode}
+		return nil, &StatusError{Status: resp.StatusCode}
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
 	if err != nil {
-		return Reading{}, fmt.Errorf("%w: reading the answer: %w", ErrUnreachable, err)
+		return nil, fmt.Errorf("%w: reading the answer: %w", ErrUnreachable, err)
 	}
 
-	return Parse(raw, r.Now())
+	return raw, nil
 }
 
 // retryAfter reads Retry-After in seconds; a date or garbage is no hint.

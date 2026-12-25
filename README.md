@@ -77,7 +77,8 @@ kyomei deliver work --config-dir DIR    # DIR/.credentials.json gets the access 
 kyomei import --config-dir DIR          # move DIR's existing login into the vault, leave a badge
 kyomei redeliver                        # rewrite every badge with under an hour left (exit 2: none)
 kyomei quota --refresh                  # each account's plan, 5 h / weekly / per-model use, pace
-                                        # bars, login health, folders taking it (● running)
+                                        # bars, login health, folders taking it (● running); then
+                                        # when the accounts of each plan are all full
 kyomei policy --config-dir DIR --five-hour 90 --weekly 90
                                         # DIR moves to the account with the most room at 90 %
                                         # (--early: also before, when a window is about to be full)
@@ -93,6 +94,8 @@ kyomei bind --config-dir DIR work       # DIR uses work (--active: follows the a
 kyomei deliver --config-dir DIR         # DIR gets what it is bound to; unbound, the active account
 kyomei disable work                     # out of the automatic swap and picks; still renewed, still
 kyomei enable work                      # an explicit choice
+kyomei plan-ends work 2027-01-15        # work's plan stops that day: use it up before (none: clear it;
+                                        # with no account: list the dates)
 kyomei hold --config-dir DIR --for 4h   # no automatic swap moves DIR until then (--off: now; --list)
 kyomei prune                            # records of folders that no longer exist; --apply drops them
 kyomei export work --out F              # move work to an encrypted file; it stops renewing here
@@ -144,6 +147,23 @@ within ten minutes at the speed it is filling. The speed comes from two readings
 folder does not move to an account that is itself about to fill. The room of an account is divided by
 the sessions already on it, so several folders leaving a full account spread over the others.
 
+**When a plan ends.** A cancelled plan works until the end of the month that was paid, and what is unused
+by then is lost. `plan-ends REF 2027-01-15` tells kyomei the date, a day counting from its start, and the
+swap divides the account's room by the hours to that date when it comes before the weekly reset. A date
+that has passed changes nothing, because the plan may have been renewed. Once the plan has ended, Claude
+says so itself: after an account's usage read, at most once a day, kyomei asks `/api/oauth/profile` and
+keeps one word of the answer, the subscription's status. An account that is `canceled`, `expired`,
+`incomplete_expired` or `unpaid` gets no folder, and a folder with a policy leaves it on the next `tick`
+(reason `plan-ended`), under the same rules as any other swap. So up to a day can pass before kyomei knows
+that a plan ended. While it is ended the question is asked once an hour, and a renewed one comes back.
+
+**When every account is full.** `quota` ends with one line for the accounts of each plan: at the speed
+they are used now, all together, when none has room, and when the first has room again. It plays the
+automatic swap forward for up to 7 days, one account at a time, with the resets of the 5-hour and weekly
+windows. Accounts the swap could not use are left out and named with the reason. The speed is what the
+last two readings of each account show, so it is a guess that changes with your work, and with no speed
+measured it says so instead of promising room.
+
 **Banked limit resets.** `resets` lists the ones an account holds and `resets use REF` spends one: it names
 the windows it empties, warns when the account is not at a limit, and asks. No timer, policy or daemon
 spends one. When the answer is lost, kyomei keeps the request and sends the same one again, so that a
@@ -177,6 +197,7 @@ command that names the folder (`deliver REF`, `bind`) still moves it. The hold e
 - An account whose **login is refused**: a 401 that a freshly renewed token gets too. It is paused
   (`quota`, a desktop notice, event `account-paused`) until a read succeeds or you log in
   again. A 403 may mean other things, so it pauses nothing.
+- An account whose **plan has ended**, by Claude's own answer (above).
 
 **Several people on one account** is the pattern reported before account bans. `team list`,
 `team approve`, `team assign` and `team invite` name every account two or more machines take (a
@@ -187,7 +208,7 @@ member seen in the last day, or a folder of this machine). It warns; it blocks n
 account the host's Claude Code holds, set with `switch` -- or to its own login. A `deliver` that
 names an account binds the folder to it; one that names none writes what the folder is bound to,
 and an unbound folder follows the active account from then on, so a later `switch` moves it too.
-Bindings and disabled accounts live in `$XDG_DATA_HOME/kyomei/placement.json`, outside the vault, so
+Bindings, disabled accounts and plan dates live in `$XDG_DATA_HOME/kyomei/placement.json`, outside the vault, so
 an older kyomei writing the vault cannot drop them. A binding remembers the account's identity: when
 its account leaves -- removed, or the slot now holds another login -- the folder is not moved behind
 your back; `list` names it, `list --json` carries it in `orphanedBindings` with the accounts of the
@@ -299,7 +320,8 @@ machine, never a text or a path, and never the member's own accounts. It is a re
 A team folder can have a policy like any other: `kyomei policy --config-dir DIR --five-hour 90`
 makes the watch move it to another of the member's team accounts when the 5-hour window reaches
 90 %. The numbers come from the coordinator (`/v1/quota`), which reads usage for the accounts its
-members receive; a member never asks the provider about a team account. `--pool team,own` lets
+members receive; a member never asks the provider about a team account. A plan that ended, and the date
+the operator gave for one, come with them; `plan-ends t4 DATE` on a member's machine is that member's own. `--pool team,own` lets
 the folder also move to one of the member's own accounts, and back -- opt-in, since it spends the
 member's own quota to cover the team's.
 

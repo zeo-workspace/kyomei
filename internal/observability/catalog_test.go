@@ -78,6 +78,10 @@ var laterEvents = []Event{
 	// (ROADMAP 4.1), explain every later swap that skips it.
 	"account-paused",
 	"account-resumed",
+	// 2026-12-24: a plan that ended moves folders on its own too, and an hour
+	// after it is renewed they may come back.
+	"plan-ended",
+	"plan-resumed",
 	// 2026-12-07: the one-year token (ROADMAP 3.13) is an account with no renewal history;
 	// the day it was added is the only record of where its year started.
 	"setup-token-added",

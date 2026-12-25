@@ -57,6 +57,11 @@ const (
 	EventAccountPaused  Event = "account-paused"
 	EventAccountResumed Event = "account-resumed"
 
+	// The same for an account whose plan ended, and for its return once the
+	// plan is renewed (2026-12-24). Its login still works, so it is not paused.
+	EventPlanEnded   Event = "plan-ended"
+	EventPlanResumed Event = "plan-resumed"
+
 	// Added with the one-year token (2026-12-07): a long-lived account bypasses the renewal
 	// that every other account's history is made of, so its arrival must leave a trace.
 	EventSetupTokenAdded Event = "setup-token-added"
@@ -222,10 +227,12 @@ var eventDescriptors = map[Event]Descriptor{
 	EventMemberJoinRequested: {slog.LevelInfo, "a machine asked to join the team and waits for the operator"},
 	EventMemberApproved:      {slog.LevelInfo, "the operator let a member in, with the accounts it may receive"},
 	EventMemberRevoked:       {slog.LevelInfo, "the operator removed a member; its next request is refused"},
-	EventQuotaSwap:           {slog.LevelInfo, "a config dir moved to another account because its own reached the dir's threshold"},
-	EventQuotaExhausted:      {slog.LevelWarn, "a config dir is over its threshold and no account in its pool has the room"},
+	EventQuotaSwap:           {slog.LevelInfo, "a config dir moved to another account because its own reached the dir's threshold, or its plan ended"},
+	EventQuotaExhausted:      {slog.LevelWarn, "a config dir is over its threshold, or on a plan that ended, and no account in its pool has the room"},
 	EventAccountPaused:       {slog.LevelWarn, "an account's login is refused even with a new token; it is out of the automatic choices"},
 	EventAccountResumed:      {slog.LevelInfo, "a paused account was read again; it is back in the automatic choices"},
+	EventPlanEnded:           {slog.LevelWarn, "an account's plan has ended; it is out of the automatic choices, and folders on it move"},
+	EventPlanResumed:         {slog.LevelInfo, "an account's plan works again; it is back in the automatic choices"},
 	EventSetupTokenAdded:     {slog.LevelInfo, "a long-lived setup token was stored as an account that will never renew"},
 
 	// Business events: the host got an account's full login back and the vault

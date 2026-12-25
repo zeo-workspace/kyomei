@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/mesh"
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/quota"
+	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -72,5 +75,57 @@ func TestAnAssignedAccountCountsAsInUse(t *testing.T) {
 	state, _ = s.f.keyring.Store.Read()
 	if !s.f.keyring.accountsInUse(state)[1] {
 		t.Error("an account a member receives does not count as in use")
+	}
+}
+
+// A member decides its own swap, so it is told of an ended plan and of the
+// operator's date. What it was told before stays true for one that knows
+// neither field: an ended account is not eligible.
+func TestAMemberLearnsOfAnEndedPlanAndOfTheDate(t *testing.T) {
+	s := newServed(t)
+	k := s.f.keyring
+	k.QuotaStore = &quota.Store{Path: filepath.Join(s.f.root, "quota.json")}
+	k.Placement = &strategy.PlacementStore{Path: filepath.Join(s.f.root, "placement.json")}
+	s.approve(t, 1)
+	ask := func() mesh.AccountQuota {
+		t.Helper()
+		resp, err := s.member.Quota(context.Background())
+		if err != nil || len(resp.Accounts) != 1 {
+			t.Fatalf("quota = %+v, %v", resp, err)
+		}
+
+		return resp.Accounts[0]
+	}
+
+	before := ask()
+	raw, _ := json.Marshal(before)
+	if !before.Eligible || strings.Contains(string(raw), "planEnd") {
+		t.Errorf("with nothing known of its plan: %s", raw)
+	}
+
+	ends := testNow.Add(72 * time.Hour)
+	if err := k.Placement.Update(context.Background(), func(f *strategy.PlacementFile) error {
+		f.SetPlanEnd(strategy.AccountRef{Ref: "1"}, ends)
+		// `disable` is this machine's own choice: kyomeid never told a
+		// member of one.
+		f.SetDisabled(strategy.AccountRef{Ref: "1"}, true)
+
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); !got.Eligible || got.PlanEnded || !got.PlanEndsAt.Equal(ends) {
+		t.Errorf("with a date: %+v", got)
+	}
+
+	if err := k.QuotaStore.Update(context.Background(), func(c *quota.Cache) error {
+		c.RecordPlan(1, "canceled", testNow)
+
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got.Eligible || !got.PlanEnded {
+		t.Errorf("with an ended plan: %+v", got)
 	}
 }

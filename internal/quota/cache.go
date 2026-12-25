@@ -32,6 +32,8 @@ type AccountUsage struct {
 	NextReadAt      time.Time `json:"nextReadAt"`
 	// RefusedAt is when the account's login was confirmed refused (Refuse).
 	RefusedAt time.Time `json:"refusedAt,omitzero"`
+	// Plan is the state of the account's subscription (plan.go).
+	Plan PlanState `json:"plan,omitzero"`
 }
 
 // Cache is the quota file: one entry per vault account number.
@@ -42,11 +44,15 @@ type Cache struct {
 
 func key(number int) string { return strconv.Itoa(number) }
 
-// Record folds one read of account number into the cache.
-func (c *Cache) Record(number int, reading Reading, err error, now time.Time) {
+func (c *Cache) put(number int, usage AccountUsage) {
 	if c.Accounts == nil {
 		c.Accounts = map[string]AccountUsage{}
 	}
+	c.Accounts[key(number)] = usage
+}
+
+// Record folds one read of account number into the cache.
+func (c *Cache) Record(number int, reading Reading, err error, now time.Time) {
 	usage := c.Accounts[key(number)]
 	next := NextInterval(time.Duration(usage.IntervalSeconds)*time.Second, reading, err)
 	if err != nil {
@@ -59,7 +65,7 @@ func (c *Cache) Record(number int, reading Reading, err error, now time.Time) {
 	}
 	usage.IntervalSeconds = int64(next / time.Second)
 	usage.NextReadAt = now.Add(next)
-	c.Accounts[key(number)] = usage
+	c.put(number, usage)
 }
 
 // Refuse marks account number's login as refused: it is out of the automatic

@@ -24,6 +24,10 @@ unchanged.
 `tick --json` gains `failures`; `status --json` gains `reportUsage`; `team list --json` gains `person`
 and `sharedAccounts[].people`, where one entry means one person's machines. Notices carry the new reason
 `account_blocked`, which a tray that does not know it shows as a refused login.
+Each account of `list --json` and `quota --json` gains `planEnded`, `planStatus`, `planCheckedAt` and
+`planEndsAt`, a team account `planEndsAt` only, and `quota --json` gains `pool`. The `reason` of a swap and
+of a redirected `deliver` can be `plan-ended`. There is then no window to name: `window` is empty in the
+redirect, and absent from the swap and, as `exhaustedWindow`, from `policy --list --json`.
 
 ### Added
 
@@ -58,6 +62,20 @@ and `sharedAccounts[].people`, where one entry means one person's machines. Noti
   `resets.json` and sent again with the same ids, never replaced by another. Event `limit-reset`. The
   endpoint is undocumented and is reported to answer only Claude Code itself; kyomei says its own name
   there, so it may list none where Claude Code's `/limit-reset` shows some.
+- `plan-ends REF DATE` records when an account's plan stops working (`REF none` clears it, `plan-ends`
+  lists them). The automatic swap then counts what is left of the week to that date when it comes before
+  the weekly reset, so the account is used up first. A date that has passed changes nothing: `list` and
+  `quota` say so, and how to clear it. An older kyomei that writes `placement.json` drops the dates.
+- An account whose plan has ended (`canceled`, `expired`, `incomplete_expired` or `unpaid`) is out of the
+  automatic swap, and a folder with a policy leaves it at once, with reason `plan-ended`. kyomei learns it
+  from `/api/oauth/profile`, asked after an account's usage read, at most once a day, or once an hour while
+  the plan is ended. It keeps the status word and the time, and nothing else of the answer. A question that
+  fails changes nothing. Events `plan-ended` and `plan-resumed`. Members learn it from their coordinator
+  once both are updated; until then an updated coordinator keeps an older member off the account.
+- A forecast at the end of `quota`, and `pool` in `quota --json`: for the accounts of each plan together,
+  when none of them has room and when one has again, up to 7 days ahead, at the speed of their last
+  readings. It counts the accounts the automatic swap could use and names the others with the reason. It
+  says it does not know when that speed was not measured. Per-model windows are not in it.
 - Releases can be signed. `scripts/sign-release.sh` lists every file in `kyomei-X.Y.Z-SHA256SUMS` and
   signs that list with a key pair, with nothing sent to a public log. `scripts/verify-release.sh` checks
   a download with `bash`, `openssl` and `sha256sum`, and refuses anything changed, unlisted or unsigned.
@@ -90,6 +108,8 @@ and `sharedAccounts[].people`, where one entry means one person's machines. Noti
   member's machine closing its connection, Ctrl+C, `kyomeid` stopping -- the new login could be thrown
   away although Anthropic had already ended the old one, and the account needed a new login. Every release
   up to 0.12.0 has this. `kyomeid` now waits up to 70 seconds for a renewal before it exits.
+- `remove` forgets the account's cached usage reading. A later login that took its number was shown, and
+  weighed by the automatic swap, with the usage of the account before it until its own first read.
 
 ## [0.12.0] — 2026-12-20
 

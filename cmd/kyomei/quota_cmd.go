@@ -50,12 +50,15 @@ type quotaAccountView struct {
 	Email  string     `json:"email,omitempty"`
 	Plan   *planView  `json:"plan,omitempty"`
 	Usage  *usageView `json:"usage,omitempty"`
+	planStanding
 }
 
 type quotaListView struct {
-	SchemaVersion int                       `json:"schemaVersion"`
-	Accounts      []quotaAccountView        `json:"accounts"`
-	Polled        []coordinator.QuotaPolled `json:"polled,omitempty"`
+	SchemaVersion int                `json:"schemaVersion"`
+	Accounts      []quotaAccountView `json:"accounts"`
+	// Pool (after 0.12.0) is the forecast for the accounts of each plan together.
+	Pool   []poolView                `json:"pool"`
+	Polled []coordinator.QuotaPolled `json:"polled,omitempty"`
 }
 
 func timePtr(t time.Time) *time.Time {
@@ -138,11 +141,13 @@ func (a *app) quota(ctx context.Context, args []string) error {
 		return err
 	}
 	cache, now := a.quotaCache(), a.now()
+	standings := a.planStandings(state, cache)
+	view.Pool = a.poolViews(now)
 	for _, acct := range state.Accounts {
 		usage, ok := cache.Of(acct.Number)
 		view.Accounts = append(view.Accounts, quotaAccountView{
 			Number: acct.Number, Alias: acct.Alias, Email: acct.Email,
-			Plan: describePlan(acct), Usage: describeUsage(usage, ok, now),
+			Plan: describePlan(acct), Usage: describeUsage(usage, ok, now), planStanding: standings[acct.Number],
 		})
 	}
 
@@ -157,10 +162,16 @@ func (a *app) quota(ctx context.Context, args []string) error {
 	accounts := make([]accountView, 0, len(state.Accounts))
 	for i, acct := range state.Accounts {
 		described := a.describe(state, acct)
-		described.Plan, described.Usage = view.Accounts[i].Plan, view.Accounts[i].Usage
+		described.Plan, described.Usage, described.planStanding = view.Accounts[i].Plan, view.Accounts[i].Usage, view.Accounts[i].planStanding
 		accounts = append(accounts, described)
 	}
 	a.printQuota(accounts, a.activeAccount(), a.sessions(), now, *verbose)
+	for i, p := range view.Pool {
+		if i == 0 {
+			fmt.Fprintln(a.stdout)
+		}
+		fmt.Fprintln(a.stdout, poolLine(p, aliasesOf(state), now))
+	}
 
 	return nil
 }

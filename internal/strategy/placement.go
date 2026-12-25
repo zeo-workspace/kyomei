@@ -65,6 +65,8 @@ type PlacementFile struct {
 	Disabled []AccountRef       `json:"disabled,omitempty"`
 	// Holds is when each directory on hold is released (hold.go).
 	Holds map[string]time.Time `json:"holds,omitempty"`
+	// PlanEnds is when the operator said accounts' plans end (plan_end.go).
+	PlanEnds []PlanEnd `json:"planEnds,omitempty"`
 }
 
 // Bind records dir's binding.

@@ -8,12 +8,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/lucascouts/kyomei/internal/credential"
 	"github.com/lucascouts/kyomei/internal/observability"
 	"github.com/lucascouts/kyomei/internal/platform"
-	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/strategy"
-	"github.com/lucascouts/kyomei/internal/vault"
 )
 
 // SwapResult is one policy directory's part of an AutoSwap run.
@@ -34,10 +31,11 @@ type SwapResult struct {
 	Notify bool `json:"notify,omitempty"`
 }
 
-// AutoSwap moves every policy directory whose account is over a threshold to
-// the account strategy.Decide picks, in place: the badge is rewritten under
-// Claude Code's locks, as `deliver` does, and a running session uses it on its
-// next request (inplace-swap-probe, 2026-12-03). Nothing restarts.
+// AutoSwap moves every policy directory whose account is over a threshold, or
+// on a plan that ended, to the account strategy.Decide picks, in place: the
+// badge is rewritten under Claude Code's locks, as `deliver` does, and a
+// running session uses it on its next request (inplace-swap-probe, 2026-12-03).
+// Nothing restarts.
 func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	if k.Policies == nil || k.QuotaStore == nil {
 		return nil, errors.New("coordinator: no policy or quota store configured")
@@ -60,7 +58,7 @@ func (k *Keyring) AutoSwap(ctx context.Context) ([]SwapResult, error) {
 	now := k.Renewal.Now()
 
 	byDir := k.sessionsByDir()
-	candidates := candidatesOf(state, cache, k.disabled(state), k.withReported(onAccounts(state, byDir)))
+	candidates := candidatesOf(state, cache, k.placed(), k.withReported(onAccounts(state, byDir)))
 	deliveredTo := map[string]int{}
 	for _, d := range state.Deliveries {
 		deliveredTo[d.ConfigDir] = d.Account
@@ -131,7 +129,9 @@ func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy
 	}
 	// configDir: the journal has to say which folder moved, with twelve of
 	// them under one policy (2026-12-06).
-	attrs := []slog.Attr{slog.String("configDir", dir), slog.String("window", d.Window), slog.Float64("percent", d.Percent)}
+	attrs := []slog.Attr{
+		slog.String("configDir", dir), slog.String("reason", d.Reason), slog.String("window", d.Window), slog.Float64("percent", d.Percent),
+	}
 	switch {
 	case d.Swap:
 		result.To = d.To
@@ -156,57 +156,10 @@ func (k *Keyring) apply(ctx context.Context, dir string, current int, d strategy
 	return result
 }
 
-// Candidates is this machine's own accounts as a swap decision sees them,
-// with their last usage reading: what a member's mixed folder weighs against
-// the team's accounts.
-func (k *Keyring) Candidates() ([]strategy.Candidate, error) {
-	state, err := k.Store.Read()
-	if err != nil {
-		return nil, err
-	}
-	cache := &quota.Cache{}
-	if k.QuotaStore != nil {
-		if cache, err = k.QuotaStore.Read(); err != nil {
-			return nil, err
-		}
-	}
-
-	return candidatesOf(state, cache, k.disabled(state), k.liveSessions(state)), nil
-}
-
-// disabled is the slots held out of the automatic choices, each checked
-// against the identity it was disabled with: a slot a later login took is not.
-// An unreadable placement file holds nothing out -- a swap is not stopped by
-// it; `kyomei list` is where it is reported, on stderr.
-func (k *Keyring) disabled(state *vault.State) map[int]bool {
-	out := map[int]bool{}
-	if k.Placement == nil {
-		return out
-	}
-	placement, err := k.Placement.Read()
-	if err != nil {
-		return out
-	}
-	for _, a := range state.Accounts {
-		if entry, ok := placement.DisabledEntry(strconv.Itoa(a.Number)); ok && entry.Identifies(a.AccountUUID, a.Email) {
-			out[a.Number] = true
-		}
-	}
-
-	return out
-}
-
 // followers are the folders bound to follow the active account.
 func (k *Keyring) followers() map[string]bool {
 	out := map[string]bool{}
-	if k.Placement == nil {
-		return out
-	}
-	placement, err := k.Placement.Read()
-	if err != nil {
-		return out
-	}
-	for dir, b := range placement.Bindings {
+	for dir, b := range k.placed().Bindings {
 		if b.Ref == strategy.RefActive {
 			out[dir] = true
 		}
@@ -218,38 +171,13 @@ func (k *Keyring) followers() map[string]bool {
 // onHold answers whether a folder is on hold now (`kyomei hold`). An unreadable
 // placement file holds none, as it disables none.
 func (k *Keyring) onHold() func(dir string) bool {
-	placement := &strategy.PlacementFile{}
-	if k.Placement != nil {
-		if read, err := k.Placement.Read(); err == nil {
-			placement = read
-		}
-	}
-	now := k.Renewal.Now()
+	placement, now := k.placed(), k.Renewal.Now()
 
 	return func(dir string) bool {
 		_, held := placement.HeldUntil(dir, now)
 
 		return held
 	}
-}
-
-// candidatesOf is every vault account as the strategy sees it.
-func candidatesOf(state *vault.State, cache *quota.Cache, disabled map[int]bool, sessions map[int]int) []strategy.Candidate {
-	candidates := make([]strategy.Candidate, 0, len(state.Accounts))
-	for _, a := range state.Accounts {
-		c := strategy.Candidate{Account: a.Number, Eligible: !a.Quarantined && a.ExportedAt == nil && !disabled[a.Number], Sessions: sessions[a.Number]}
-		if plan := credential.ReadPlan(a.OAuth); plan != (credential.Plan{}) {
-			c.Plan = plan.Subscription + "/" + plan.Tier
-		}
-		if usage, ok := cache.Of(a.Number); ok {
-			c.Reading = usage.Reading
-			// Its login is refused: no directory is moved there on its own.
-			c.Eligible = c.Eligible && !usage.Paused()
-		}
-		candidates = append(candidates, c)
-	}
-
-	return candidates
 }
 
 // DeliverChoice is Deliver for a caller that names the account a directory
@@ -329,7 +257,7 @@ func (k *Keyring) choose(ref, dir string) (asked, current int, choice strategy.C
 			current = d.Account
 		}
 	}
-	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache, k.disabled(state), k.liveSessions(state)), k.Renewal.Now())
+	choice = strategy.Choose(entry.Policy, account.Number, current, candidatesOf(state, cache, k.placed(), k.liveSessions(state)), k.Renewal.Now())
 	if choice.Account != account.Number && choice.Account != current && current != 0 && k.onHold()(dir) {
 		// On hold, a delivery does not pick a third account: the folder
 		// stays on the one it has.

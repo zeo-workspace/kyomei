@@ -45,6 +45,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/platform"
 	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/refresh"
+	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -290,6 +291,8 @@ func build(stderr io.Writer, level slog.Level, log *slog.Logger, arbiter, tunnel
 			// The members' swaps are decided on this machine's usage
 			// readings (/v1/quota), so the daemon keeps them fresh itself.
 			Quota: quota.NewHTTPReader(), QuotaStore: &quota.Store{Path: paths.QuotaFile},
+			// An ended plan and the operator's dates go with them.
+			Plans: quota.NewHTTPPlanReader(), Placement: &strategy.PlacementStore{Path: paths.PlacementFile},
 			Sessions: func() []platform.ClaudeSession { return platform.RunningClaudeSessions("/proc") },
 			Reports:  &coordinator.ReportStore{Path: paths.TeamReportsFile},
 		},

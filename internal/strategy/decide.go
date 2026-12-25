@@ -42,7 +42,23 @@ type Candidate struct {
 	Plan     string
 	// Sessions is how many live Claude Code sessions are on the account.
 	Sessions int
+	// Out is why Eligible is false (OutDisabled and the others), "" when it is
+	// true or the reason is not known here.
+	Out string
+	// Ended is a plan with nothing left to use: no directory moves to the
+	// account, and one on it leaves (plan_end.go). EndsAt is the operator's
+	// date for the plan's end, zero when none was given.
+	Ended  bool
+	EndsAt time.Time
 }
+
+// Why an account is not Eligible.
+const (
+	OutQuarantined = "quarantined"
+	OutExported    = "exported"
+	OutPaused      = "paused"
+	OutDisabled    = "disabled"
+)
 
 // Why Decide decided what it did.
 const (
@@ -53,6 +69,9 @@ const (
 	ReasonCooldown  = "cooldown"  // over, but the directory swapped too recently
 	ReasonExhausted = "exhausted" // over, and no other account has the room
 	ReasonKept      = "kept"      // Choose: the asked account is over; the directory stays where it is
+	// ReasonPlanEnded: the account's plan has nothing left to use. The directory
+	// moves, or with Exhausted there is nowhere to move it.
+	ReasonPlanEnded = "plan-ended"
 )
 
 // Decision is Decide's answer. Window and Percent name the window that is
@@ -83,13 +102,17 @@ const (
 
 // Decide answers whether the directory on account current should move, and
 // where: to the eligible account in the pool whose weekly quota would be lost
-// soonest (pick), none of whose watched windows is at its threshold. A window an
+// soonest (pick), none of whose watched windows is at its threshold. One on a
+// plan that ended moves whatever its policy watches (leaveEnded). A window an
 // account's reading lacks counts as 0 % (the endpoint omits an idle 5 h window).
 func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time) Decision {
 	var mine *quota.Reading
 	var plan string
 	for _, c := range accounts {
 		if c.Account == current {
+			if c.Ended {
+				return p.leaveEnded(c, accounts, now, lastSwap)
+			}
 			mine, plan = c.Reading, c.Plan
 		}
 	}
@@ -108,7 +131,7 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 		reason = ReasonEarly
 	}
 	decision := Decision{Window: window, Percent: percent}
-	if !lastSwap.IsZero() && now.Sub(lastSwap) < Cooldown {
+	if cooling(lastSwap, now) {
 		decision.Reason = ReasonCooldown
 
 		return decision
@@ -134,9 +157,13 @@ func Decide(p Policy, current int, accounts []Candidate, now, lastSwap time.Time
 	return decision
 }
 
+func cooling(lastSwap, now time.Time) bool {
+	return !lastSwap.IsZero() && now.Sub(lastSwap) < Cooldown
+}
+
 // Choice is Choose's answer: the account to write, and why it is not the one
 // asked for when it is not. Window and Percent name the asked account's
-// window that is over.
+// window that is over; they are empty when its plan ended instead.
 type Choice struct {
 	Account int
 	Reason  string
@@ -164,6 +191,7 @@ type Choice struct {
 //     organization can read.
 //   - asked is over otherwise: the account Decide would move to (ReasonOver,
 //     ReasonEarly), or asked itself when none has the room (ReasonExhausted).
+//   - asked is on a plan that ended (ReasonPlanEnded): as if it were over.
 func Choose(p Policy, asked, current int, accounts []Candidate, now time.Time) Choice {
 	d := Decide(p, asked, accounts, now, time.Time{})
 	if !d.Swap && !d.Exhausted {
@@ -172,7 +200,7 @@ func Choose(p Policy, asked, current int, accounts []Candidate, now time.Time) C
 	choice := Choice{Account: asked, Reason: ReasonExhausted, Window: d.Window, Percent: d.Percent}
 	if current != 0 && current != asked {
 		for _, c := range accounts {
-			if c.Account != current || !c.Eligible || !p.inPool(c.Account) || !fresh(c.Reading, now) {
+			if c.Account != current || !c.Eligible || c.Ended || !p.inPool(c.Account) || !fresh(c.Reading, now) {
 				continue
 			}
 			if !p.leaving(c.Reading, now) {

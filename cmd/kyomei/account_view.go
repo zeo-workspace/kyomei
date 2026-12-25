@@ -42,6 +42,7 @@ type accountView struct {
 	// cache; both optional, so a surface written for 0.4.0 still parses.
 	Plan  *planView  `json:"plan,omitempty"`
 	Usage *usageView `json:"usage,omitempty"`
+	planStanding
 }
 
 func (a *app) describe(state *vault.State, acct vault.Account) accountView {

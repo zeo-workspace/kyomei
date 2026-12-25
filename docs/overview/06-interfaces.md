@@ -45,6 +45,9 @@ kyomei import                   imports the existing credential,       0
 kyomei renew [<n>|--idle]       renews; --idle covers idle ones        1
 kyomei suggest                  suggests the swap, does NOT run it     2
 kyomei disable|enable <n>       holds the account out of rotation      2
+kyomei plan-ends <n> <date>     when the account's plan stops working, 2  (done 2026-12-24)
+                                so that it is used up before
+                                (none: clears it; alone: lists them)
 kyomei watch                    NDJSON event stream                    2
 kyomei doctor                   diagnosis and repair                   2  (complete in 6, R-73)
 kyomei export [<n>...] --out F   passphrase-encrypted file (argon2id);  3  (manual, brought
@@ -84,6 +87,10 @@ of the whole survey, and it is what keeps the human in the swap decision — the
     "number": 1, "alias": "proton", "email": "…",
     "authStatus": "valid",            // valid | expiring | expired | invalid_grant
     "poolStatus": "eligible",         // eligible | disabled | quarantined | exported
+    "planEnded": false,               // Claude says the plan is over: out of the rotation
+    "planStatus": "active",           // its own word, absent until it was asked
+    "planCheckedAt": "…",             // when it was asked
+    "planEndsAt": "…",                // the operator's date (plan-ends), absent without one
     "accessOnly": false,              // restored from an export --access-only: does not renew
     "usageStatus": "ok",              // ok | throttled
     "usage": {
@@ -95,6 +102,15 @@ of the whole survey, and it is what keeps the human in the swap decision — the
     },
     "usageFetchedAt": "…", "usageAgeSeconds": 288.1,   // explicit freshness
     "nextRefreshAt": "…"
+  }],
+  "pool": [{                          // `quota` only: one entry per plan
+    "plan": { "subscription": "max", "tier": "…" },    // absent when the login does not say
+    "accounts": [1, 2],
+    "excluded": [{ "number": 3, "reason": "disabled" }],
+    "demand": [{ "name": "five_hour", "perHour": 12.5 }],   // measured windows only
+    "state": "out",                   // out | not-within-7-days | unknown
+    "reason": "no-demand",            // with unknown only
+    "outAt": "…", "roomAgainAt": "…"  // with out only; roomAgainAt absent when not known
   }]
 }
 ```
@@ -120,6 +136,11 @@ Three choices worth explaining:
 - **The weekly projection** (`expectedPct`, `aheadOfPace`, `projectedExhaustionAt`) is what turns a
   percentage into a decision. "75 %" says nothing; "75 %, ahead of pace, runs out before the reset"
   does.
+- **`pool` never adds up two plans.** A percent is a share of its own plan, so 10 points of a Max 20x
+  account are not 10 points of a Pro one. `excluded[].reason` is `disabled`, `paused`, `quarantined`,
+  `exported`, `plan-ended`, `extra-usage` or `no-fresh-reading`; the `reason` of `unknown` is `no-demand`,
+  `no-fresh-reading`, `no-account` or `plan-unknown`. Without a measured speed the state is `unknown`:
+  silence about the demand is not room.
 
 ### 1.4 Events — NDJSON, one per line
 

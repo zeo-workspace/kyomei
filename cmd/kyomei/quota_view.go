@@ -5,6 +5,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,6 +82,9 @@ func (a *app) printAccount(v accountView, active bool, running map[string][]stri
 		fmt.Fprintln(a.stdout, "     exported — it renews in the vault it was moved to, not here")
 	case v.AccessOnly:
 		fmt.Fprintln(a.stdout, "     access only — usable until its token expires, never renewed")
+	}
+	for _, line := range planLines(v.planStanding, strconv.Itoa(v.Number), now) {
+		fmt.Fprintln(a.stdout, "     "+line)
 	}
 
 	a.printWindows(v.Usage, now)

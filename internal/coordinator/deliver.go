@@ -50,6 +50,9 @@ type Keyring struct {
 	// (PollQuota). Nil leaves quota out: every other command works without.
 	Quota      quota.Reader
 	QuotaStore *quota.Store
+	// Plans reads whether an account's plan ended (readPlan). Nil: no plan is
+	// asked about, and none is taken to have ended.
+	Plans quota.PlanReader
 	// Resets reads and uses the banked limit resets, and ResetStore keeps the
 	// uses not answered yet (SpendReset). Nil everywhere but in the CLI.
 	Resets     quota.ResetClient
@@ -57,7 +60,8 @@ type Keyring struct {
 	// Policies are the automatic swap's policies per config dir (AutoSwap).
 	Policies *strategy.PolicyStore
 	// Placement holds the disabled accounts (`kyomei disable`), which no
-	// automatic swap moves a directory to. Nil holds nothing out.
+	// automatic swap moves a directory to, and the dates plans end (`kyomei
+	// plan-ends`). Nil holds nothing out and knows no date.
 	Placement *strategy.PlacementStore
 	// Sessions lists the running Claude Code processes, so PollQuota reads an
 	// account in use more often. Nil means none are known: every account

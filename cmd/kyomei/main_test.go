@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 		"KYOMEI_NO_NOTIFY": "1", "XDG_RUNTIME_DIR": runtimeDir,
 		"HTTPS_PROXY": offline, "HTTP_PROXY": offline, "https_proxy": offline, "http_proxy": offline,
 		"NO_PROXY": "", "no_proxy": "",
+		// Unset, the usage cache is under HOME, which every test replaces.
+		"XDG_STATE_HOME": "", "KYOMEI_QUOTA": "",
 	} {
 		if err := os.Setenv(name, value); err != nil {
 			fmt.Fprintln(os.Stderr, "setting", name+":", err)

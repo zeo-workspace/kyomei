@@ -12,19 +12,20 @@ const HeldExtraUsage = "extra-usage"
 
 const weekly = "seven_day"
 
-// soonest is the least time to a reset that rate divides by: without a floor,
-// an account minutes from its reset would win with a sliver of room.
+// soonest is the least time that rate divides by: without a floor, an account
+// minutes from its reset would win with a sliver of room.
 const soonest = time.Hour
 
 // pick is the account a directory over its threshold moves to, among those on
 // the plan and in the pool that are freshly read, under every threshold and at
 // least Margin better than the current one: the one that would lose the most
-// quota to its weekly reset (rate) for each session it would carry, then the one whose 5 h window starts over
-// first. held is true when the only accounts with room may bill extra usage.
+// quota to its weekly reset or its plan's end (rate) for each session it would
+// carry, then the one whose 5 h window starts over first. held is true when
+// the only accounts with room may bill extra usage.
 func (p Policy) pick(current int, plan string, ceiling float64, accounts []Candidate, now time.Time) (best Candidate, found, held bool) {
 	bestRate := 0.0
 	for _, c := range accounts {
-		if c.Account == current || !c.Eligible || !p.inPool(c.Account) || !fresh(c.Reading, now) {
+		if c.Account == current || !c.Eligible || c.Ended || !p.inPool(c.Account) || !fresh(c.Reading, now) {
 			continue
 		}
 		if len(p.Pool) == 0 && plan != "" && c.Plan != "" && c.Plan != plan {
@@ -40,7 +41,7 @@ func (p Policy) pick(current int, plan string, ceiling float64, accounts []Candi
 		}
 		// Sessions share the account's room, and several at once on one account
 		// is also the pattern reported before bans (ROADMAP 4.2).
-		rate := p.rate(c.Reading, now) / float64(1+max(c.Sessions, 0))
+		rate := p.rate(c, now) / float64(1+max(c.Sessions, 0))
 		if !found || rate > bestRate || (rate == bestRate && earlierReset(c.Reading, best.Reading)) {
 			best, bestRate, found = c, rate, true
 		}
@@ -49,18 +50,18 @@ func (p Policy) pick(current int, plan string, ceiling float64, accounts []Candi
 	return best, found, held && !found
 }
 
-// rate is the room an account has per hour left to its weekly reset: what is
-// not used by then is lost. A weekly window that is absent, or whose reset is
-// unknown or past, has its whole week ahead.
-func (p Policy) rate(r *quota.Reading, now time.Time) float64 {
+// rate is the room an account has per hour left to its weekly reset, or to the
+// end of its plan (losesIn): what is not used by then is lost. A weekly window
+// that is absent, or whose reset is unknown or past, has its whole week ahead.
+func (p Policy) rate(c Candidate, now time.Time) float64 {
 	left := quota.Window{Name: weekly}.Length()
-	if w := r.Window(weekly); w != nil {
+	if w := c.Reading.Window(weekly); w != nil {
 		if until := w.ResetsAt.Sub(now); !w.ResetsAt.IsZero() && until > 0 {
-			left = max(until, soonest)
+			left = until
 		}
 	}
 
-	return p.room(r) / left.Hours()
+	return p.room(c.Reading) / max(c.losesIn(left, now), soonest).Hours()
 }
 
 // room is the least distance from a watched window's use to its threshold. The

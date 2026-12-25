@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/platform"
-	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
@@ -87,10 +86,11 @@ func (a *app) list(args []string) error {
 	view := listView{SchemaVersion: schemaVersion, Accounts: []accountView{}, TeamAccounts: a.teamAccountViews()}
 	view.ActiveAccountNumber = a.activeAccount()
 	cache, now := a.quotaCache(), a.now()
+	standings := a.planStandings(state, cache)
 	for _, acct := range state.Accounts {
 		described := a.describe(state, acct)
 		usage, ok := cache.Of(acct.Number)
-		described.Plan, described.Usage = describePlan(acct), describeUsage(usage, ok, now)
+		described.Plan, described.Usage, described.planStanding = describePlan(acct), describeUsage(usage, ok, now), standings[acct.Number]
 		view.Accounts = append(view.Accounts, described)
 	}
 	a.syncView(state, &view)
@@ -120,12 +120,13 @@ func (a *app) list(args []string) error {
 		if v.LoginExpiresAt != nil && v.LoginExpiresAt.Sub(now) < loginNoticeBelow {
 			status += " (login ends " + v.LoginExpiresAt.Local().Format(holdTimeLayout) + "; kyomei add renews it)"
 		}
-		status += syncMarks(view.ActiveAccount, strconv.Itoa(v.Number), v.Disabled)
+		status += planMarks(v.planStanding, strconv.Itoa(v.Number), now) + syncMarks(view.ActiveAccount, strconv.Itoa(v.Number), v.Disabled)
 		fmt.Fprintf(a.stdout, "%d\t%s\t%s\t%s\t%d dir(s)\n", v.Number, orDash(v.Alias), orDash(v.Email), status, len(v.Deliveries))
 	}
 	// The team's accounts after the member's own: tN is what `deliver` takes.
 	for _, t := range view.TeamAccounts {
-		fmt.Fprintf(a.stdout, "%s\t-\t%s\tteam%s\t%d dir(s)\n", t.Slot, orDash(t.Email), syncMarks(view.ActiveAccount, t.Slot, t.Disabled), len(t.Folders))
+		marks := planMarks(planStanding{PlanEndsAt: t.PlanEndsAt}, t.Slot, now) + syncMarks(view.ActiveAccount, t.Slot, t.Disabled)
+		fmt.Fprintf(a.stdout, "%s\t-\t%s\tteam%s\t%d dir(s)\n", t.Slot, orDash(t.Email), marks, len(t.Folders))
 	}
 	printOrphans(a.stderr, view.OrphanedBindings)
 
@@ -297,9 +298,8 @@ func (a *app) deliverRef(ctx context.Context, ref, dir string, asJSON bool) erro
 	// One of the member's own accounts, asked for by name: the folder is
 	// theirs now, and the team's watch stops writing it.
 	a.releaseFromTeam(ctx, dir, "kyomei: %s was a team folder; it holds one of your own accounts now, and the team's `pull --watch` stops writing it\n")
-	if r := delivered.Redirect; r != nil {
-		fmt.Fprintf(a.stderr, "kyomei: account %d is at %.0f %% of its %s window, this folder's limit: %s account %d\n",
-			delivered.Requested, r.Percent, r.Window, redirectVerb(r.Reason), delivered.Account)
+	if delivered.Redirect != nil {
+		fmt.Fprintln(a.stderr, redirectLine(delivered))
 	}
 	if delivered.KeptLogin {
 		where := "kept in the vault"
@@ -323,15 +323,6 @@ func (a *app) deliverRef(ctx context.Context, ref, dir string, asJSON bool) erro
 	fmt.Fprintf(a.stdout, "%d\t%s\t%s\n", delivered.Account, delivered.ConfigDir, delivered.ExpiresAt.UTC().Format(time.RFC3339))
 
 	return nil
-}
-
-// redirectVerb says what a redirected delivery did, for the line on stderr.
-func redirectVerb(reason string) string {
-	if reason == strategy.ReasonKept {
-		return "kept on"
-	}
-
-	return "moved to"
 }
 
 func (a *app) redeliver(ctx context.Context, args []string) error {

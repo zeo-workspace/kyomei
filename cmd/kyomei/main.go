@@ -55,7 +55,9 @@ const usage = `usage: kyomei <command> [flags]
   list [--json]                              accounts in the vault
   quota [--refresh [--all]] [--json] [--verbose]
                                              each account's usage: plan, 5 h and weekly windows, pace,
-                                             login health, and the folders taking it (● running)
+                                             login health, and the folders taking it (● running); then, for the
+                                             accounts of each plan together, when none of them has room and when one
+                                             has again, at the speed they are used now (7 days ahead at most)
   resets [REF] [--json]                      each account's banked limit resets: how many are left, until when, the
                                              windows they empty, and whether one can be used now (exit 2: none)
   resets use REF [GRANT] [--yes] [--json]    use ONE, after asking; it cannot be undone. GRANT may be left out when
@@ -108,6 +110,10 @@ const usage = `usage: kyomei <command> [flags]
                                              mounted looks gone too (exit 2: none)
   disable REF | enable REF                   hold REF out of the automatic swap and picks, or put it back
                                              (it keeps its login and stays an explicit choice; exit 2: already)
+  plan-ends REF DATE | REF none              when REF's plan stops working (YYYY-MM-DD: from the start of that day,
+                                             or RFC 3339): the automatic swap uses up what it has before then. "none"
+                                             clears it; a date that passed changes nothing (exit 3: in the past)
+  plan-ends [--json]                         list the dates (exit 2: none)
   switch REF [--json]                        log the host's Claude Code in as REF, the active account (a
                                              badge; exit 2: already); folders bound to --active follow it
   export [REF...] --out FILE [--access-only] [--passphrase-file F] [--json]
@@ -195,6 +201,7 @@ func main() {
 type deps struct {
 	renewer  refresh.Renewer
 	quota    quota.Reader
+	plans    quota.PlanReader
 	resets   quota.ResetClient
 	notifier platform.Notifier
 	now      func() time.Time
@@ -250,7 +257,8 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 		errors.Is(err, mesh.ErrInviteRefused), errors.Is(err, mesh.ErrNotTheCoordinator),
 		errors.Is(err, mesh.ErrUpgradeRequired), errors.Is(err, mesh.ErrCoordinatorTooOld),
 		errors.Is(err, platform.ErrKeyringLocked),
-		errors.Is(err, coordinator.ErrHostLoginInUse), errors.Is(err, coordinator.ErrResetRefused):
+		errors.Is(err, coordinator.ErrHostLoginInUse), errors.Is(err, coordinator.ErrResetRefused),
+		errors.Is(err, errPlanEndPast):
 		fmt.Fprintln(stderr, "kyomei:", err)
 
 		return exitBlocked
@@ -317,6 +325,9 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		reader.Now = d.now
 		d.quota = reader
 	}
+	if d.plans == nil {
+		d.plans = quota.NewHTTPPlanReader()
+	}
 	if d.resets == nil {
 		d.resets = quota.NewHTTPResetClient()
 	}
@@ -347,7 +358,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 		keyring: &coordinator.Keyring{
 			Store: store, Renewal: renewal, Events: events, Getenv: os.Getenv, Home: home,
 			Quota: d.quota, QuotaStore: &quota.Store{Path: paths.QuotaFile}, Sessions: d.sessions,
-			Resets: d.resets, ResetStore: &quota.ResetStore{Path: paths.ResetsFile},
+			Plans: d.plans, Resets: d.resets, ResetStore: &quota.ResetStore{Path: paths.ResetsFile},
 			Policies:  &strategy.PolicyStore{Path: paths.PolicyFile},
 			Placement: &strategy.PlacementStore{Path: paths.PlacementFile},
 			Reports:   &coordinator.ReportStore{Path: paths.TeamReportsFile},
@@ -410,6 +421,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.setDisabled(ctx, rest, true)
 	case "enable":
 		return a.setDisabled(ctx, rest, false)
+	case "plan-ends":
+		return a.planEnds(ctx, rest)
 	case "switch":
 		return a.switchHost(ctx, rest)
 	case "export":

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lucascouts/kyomei/internal/quota"
 	"github.com/lucascouts/kyomei/internal/strategy"
 	"github.com/lucascouts/kyomei/internal/vault"
 )
@@ -182,6 +183,8 @@ func (a *app) syncView(state *vault.State, view *listView) {
 	for i := range view.TeamAccounts {
 		entry, ok := placement.DisabledEntry(view.TeamAccounts[i].Slot)
 		view.TeamAccounts[i].Disabled = ok && entry.Identifies("", view.TeamAccounts[i].Email)
+		endsAt, _ := placement.PlanEnd(view.TeamAccounts[i].Slot, "", view.TeamAccounts[i].Email)
+		view.TeamAccounts[i].PlanEndsAt = timePtr(endsAt)
 	}
 
 	holds := map[string]string{}
@@ -379,15 +382,25 @@ func (a *app) setDisabled(ctx context.Context, args []string, disabled bool) err
 	return nil
 }
 
-// dropDisabled forgets a removed account's disabled entry, so a slot number a
-// later login takes does not start out disabled.
-func (a *app) dropDisabled(ctx context.Context, ref string) {
+// forgetAccount drops what is kept about a removed account outside the vault,
+// so a later login that takes its number does not start out disabled, with a
+// date its plan ends or with a reading of the one before it.
+func (a *app) forgetAccount(ctx context.Context, number int) {
 	if err := a.placement().Update(ctx, func(f *strategy.PlacementFile) error {
-		f.SetDisabled(strategy.AccountRef{Ref: ref}, false)
+		ref := strategy.AccountRef{Ref: strconv.Itoa(number)}
+		f.SetDisabled(ref, false)
+		f.SetPlanEnd(ref, time.Time{})
 
 		return nil
 	}); err != nil {
-		fmt.Fprintln(a.stderr, "kyomei: the removed account's disabled entry stays:", err)
+		fmt.Fprintln(a.stderr, "kyomei: the removed account's disabled entry and plan date stay:", err)
+	}
+	if err := a.keyring.QuotaStore.Update(ctx, func(c *quota.Cache) error {
+		c.Forget(number)
+
+		return nil
+	}); err != nil {
+		fmt.Fprintln(a.stderr, "kyomei: the removed account's usage reading stays:", err)
 	}
 }
 
@@ -402,17 +415,4 @@ func syncMarks(active *string, ref string, disabled bool) string {
 	}
 
 	return marks
-}
-
-// teamDisabled is the team's accounts this member holds out of its own swap,
-// each checked against the e-mail it was disabled with.
-func teamDisabled(placement *strategy.PlacementFile, team []teamAccount) map[int]bool {
-	out := map[int]bool{}
-	for _, t := range team {
-		if entry, ok := placement.DisabledEntry("t" + strconv.Itoa(t.Number)); ok && entry.Identifies("", t.Email) {
-			out[t.Number] = true
-		}
-	}
-
-	return out
 }
