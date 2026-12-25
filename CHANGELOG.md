@@ -72,6 +72,13 @@ and `sharedAccounts[].people`, where one entry means one person's machines. Noti
   and on the members', so folders leaving a full account together spread over the others instead of all
   landing on one.
 
+### Fixed
+
+- A renewal that has begun is always finished and saved. When whoever asked for it left in the middle -- a
+  member's machine closing its connection, Ctrl+C, `kyomeid` stopping -- the new login could be thrown
+  away although Anthropic had already ended the old one, and the account needed a new login. Every release
+  up to 0.12.0 has this. `kyomeid` now waits up to 70 seconds for a renewal before it exits.
+
 ## [0.12.0] — 2026-12-20
 
 The vault format, the team protocol and the dependencies are unchanged. **Zeo:** `bind` exits non-zero

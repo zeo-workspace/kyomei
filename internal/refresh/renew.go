@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/credential"
@@ -36,6 +37,32 @@ type Renewal struct {
 	Renewer Renewer
 	Events  *observability.Emitter
 	Now     func() time.Time
+
+	// underWay is held for reading by each renewal (Settle).
+	underWay sync.RWMutex
+}
+
+// uninterrupted is how long a renewal that began goes on although whoever asked
+// for it is gone. The endpoint may have spent the refresh token already, and
+// then its answer is the only login left: a request that ended, or a service
+// told to stop, must not throw it away.
+const uninterrupted = time.Minute
+
+// Settle waits until no renewal is under way, or for limit, and answers whether
+// none is. A process calls it before it exits, after it stopped asking for more.
+func (r *Renewal) Settle(limit time.Duration) bool {
+	idle := make(chan struct{})
+	go func() {
+		r.underWay.Lock()
+		defer r.underWay.Unlock()
+		close(idle)
+	}()
+	select {
+	case <-idle:
+		return true
+	case <-time.After(limit):
+		return false
+	}
 }
 
 // EnsureFresh returns account ref with at least minLife left on its access
@@ -46,7 +73,8 @@ type Renewal struct {
 // for the lock, the replacement is used and upstream is not called -- calling
 // it with the consumed snapshot would answer invalid_grant and quarantine a
 // healthy account. The rotated pair is persisted in the same locked update
-// that obtained it (I-12), so no path renews without persisting.
+// that obtained it (I-12), so no path renews without persisting. ctx can stop
+// it before the token is used, never from there on.
 func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Duration) (vault.Account, error) {
 	state, err := r.Store.Read()
 	if err != nil {
@@ -86,6 +114,8 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 	var result vault.Account
 	var failed *FailedRenewal
 
+	r.underWay.RLock()
+	defer r.underWay.RUnlock()
 	err = r.Store.Update(ctx, func(st *vault.State) error {
 		current, err := st.Resolve(fmt.Sprint(number))
 		if err != nil {
@@ -107,11 +137,12 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 			return nil
 		}
 
-		grant, err := r.Renewer.Renew(ctx, snapshot)
-		if err != nil && ctx.Err() != nil {
-			// Interrupted here, not refused upstream: nothing to record.
+		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("account %d: %w", number, err)
 		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), uninterrupted)
+		defer cancel()
+		grant, err := r.Renewer.Renew(ctx, snapshot)
 		if err != nil {
 			// Persisted, not returned: the failure is recorded under the
 			// same lock, and the tokens are left exactly as they were.

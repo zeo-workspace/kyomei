@@ -138,15 +138,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 
 		return exitError
 	}
-	defer func() {
-		release, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		// A clean stop gives the baton back, so whoever starts next need not
-		// wait for the lease.
-		if err := server.ReleaseBaton(release); err != nil {
-			log.Warn("giving the baton back", slog.String("error", err.Error()))
-		}
-	}()
+	defer leave(server, log)
 
 	httpServer := &http.Server{
 		Addr:              *listen,
@@ -185,6 +177,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	defer cancel()
 	if err := httpServer.Shutdown(shutdown); err != nil {
 		log.Warn("shutting down", slog.String("error", err.Error()))
+		_ = httpServer.Close()
 	}
 	log.Info("stopped")
 	if lostBaton {
@@ -192,6 +185,24 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 	}
 
 	return exitOK
+}
+
+// settleFor is how long a stop waits for a renewal under way. systemd waits 90
+// seconds before it kills.
+const settleFor = 70 * time.Second
+
+// leave ends the coordinator's work here. A renewal under way comes first: its
+// answer is the only login of that account. Then the baton goes back, so that
+// whoever starts next need not wait for the lease.
+func leave(server *coordinator.Server, log *slog.Logger) {
+	if !server.Keyring.Renewal.Settle(settleFor) {
+		log.Error("stopping in the middle of a renewal: its account may need a new login")
+	}
+	release, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.ReleaseBaton(release); err != nil {
+		log.Warn("giving the baton back", slog.String("error", err.Error()))
+	}
 }
 
 // warnWithoutLinger says, once at start, that this user's services end with

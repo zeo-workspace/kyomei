@@ -148,24 +148,66 @@ func TestAQuarantineRecordsWhenAndResetsTheNotification(t *testing.T) {
 	}
 }
 
-func TestACancelledRenewalIsNotCountedAsAFailure(t *testing.T) {
+// Until the refresh token is used, whoever asked can still stop.
+func TestARenewalCancelledBeforeItBeganUsesNoToken(t *testing.T) {
 	store := seeded(t, testNow.Add(-time.Minute))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r := &Renewal{Store: store, Renewer: CancelledRenewer{}, Now: func() time.Time { return testNow }}
-	if _, err := r.EnsureFresh(ctx, "1", time.Hour); err == nil {
-		t.Fatal("a cancelled renewal succeeded")
+	renewer := &RotatingRenewer{}
+	r := &Renewal{Store: store, Renewer: renewer, Now: func() time.Time { return testNow }}
+	if _, err := r.EnsureFresh(ctx, "1", time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled renewal: %v, want context.Canceled", err)
 	}
-	if got := onlyAccount(t, store); got.ConsecutiveFailures != 0 || got.LastRenewError != "" {
-		t.Errorf("a cancelled call was recorded: %d, %q", got.ConsecutiveFailures, got.LastRenewError)
+	if got := onlyAccount(t, store); renewer.calls.Load() != 0 || got.ConsecutiveFailures != 0 || got.LastRenewError != "" {
+		t.Errorf("%d calls, recorded %d, %q; want nothing done and nothing recorded", renewer.calls.Load(), got.ConsecutiveFailures, got.LastRenewError)
 	}
 }
 
-// CancelledRenewer stands in for an endpoint call the operator interrupted.
-type CancelledRenewer struct{}
+// HeldRenewer answers when it is let go, unless its caller gave up before.
+type HeldRenewer struct {
+	asked, letGo chan struct{}
+}
 
-func (CancelledRenewer) Renew(ctx context.Context, _ string) (Grant, error) {
-	return Grant{}, ctx.Err()
+func (h HeldRenewer) Renew(ctx context.Context, _ string) (Grant, error) {
+	close(h.asked)
+	select {
+	case <-ctx.Done():
+		return Grant{}, ctx.Err()
+	case <-h.letGo:
+		return Grant{AccessToken: token("sk-ant-oat01-", "9"), RefreshToken: token("sk-ant-ort01-", "9"), ExpiresAt: testNow.Add(8 * time.Hour)}, nil
+	}
+}
+
+// The endpoint has the token already when the member hangs up or the service is
+// told to stop: its answer is the only login left, and it is waited for.
+func TestARenewalUnderWayIsFinishedWhoeverLeaves(t *testing.T) {
+	store := seeded(t, testNow.Add(-time.Minute))
+	held := HeldRenewer{asked: make(chan struct{}), letGo: make(chan struct{})}
+	r := &Renewal{Store: store, Renewer: held, Now: func() time.Time { return testNow }}
+	if !r.Settle(time.Second) {
+		t.Fatal("nothing is under way, and it waited")
+	}
+	ctx, hangUp := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() {
+		_, err := r.EnsureFresh(ctx, "1", time.Hour)
+		ended <- err
+	}()
+	<-held.asked
+	hangUp()
+	if r.Settle(20 * time.Millisecond) {
+		t.Fatal("a renewal is under way, and it did not wait for it")
+	}
+	close(held.letGo)
+	if !r.Settle(5 * time.Second) {
+		t.Fatal("the renewal ended, and it went on waiting")
+	}
+	if err := <-ended; err != nil {
+		t.Fatalf("the renewal: %v", err)
+	}
+	if got := onlyAccount(t, store); !strings.Contains(string(got.OAuth), token("sk-ant-ort01-", "9")) {
+		t.Error("the new login was thrown away")
+	}
 }
 
 func TestFailureCodesAreAFixedVocabularyNeverTheBody(t *testing.T) {
