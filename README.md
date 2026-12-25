@@ -93,7 +93,8 @@ kyomei bind --config-dir DIR work       # DIR uses work (--active: follows the a
                                         # and writes nothing there)
 kyomei deliver --config-dir DIR         # DIR gets what it is bound to; unbound, the active account
 kyomei disable work                     # out of the automatic swap and picks; still renewed, still
-kyomei enable work                      # an explicit choice
+kyomei enable work                      # an explicit choice. This machine only: it names the
+                                        # members that still receive the account
 kyomei plan-ends work 2027-01-15        # work's plan stops that day: use it up before (none: clear it;
                                         # with no account: list the dates)
 kyomei hold --config-dir DIR --for 4h   # no automatic swap moves DIR until then (--off: now; --list)

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/strategy"
+	"github.com/lucascouts/kyomei/internal/vault"
 )
 
 type syncList struct {
@@ -199,6 +200,40 @@ func TestDisableHoldsAnAccountOutAndEnablePutsItBack(t *testing.T) {
 	dir := h.jail(t, "web")
 	if code, _, stderr := runCLIWith(context.Background(), "deliver", "2", "--config-dir", dir); code != exitActed {
 		t.Errorf("an explicit deliver of a disabled account: exit %d, %s", code, stderr)
+	}
+}
+
+// A disable is each machine's own choice, so the one on the coordinator says
+// which members it does not reach, and is silent when it reaches everything.
+func TestDisableNamesTheMembersItDoesNotReach(t *testing.T) {
+	h := newCLIHost(t, false)
+	h.seedTwo(t)
+	h.seedTeam(t, nil, teamAccount{Number: 3, Email: "c@example.invalid", ExpiresAt: time.Now().Add(time.Hour)})
+	if err := h.store.Update(context.Background(), func(st *vault.State) error {
+		st.Members = []vault.Member{
+			{ID: "m1", Name: "notebook", Accounts: []int{1}},
+			{ID: "m2", Name: "desk", Accounts: []int{1}},
+			{ID: "m3", Name: "server", Accounts: []int{3}},
+		}
+
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stdout, stderr := runCLIWith(context.Background(), "disable", "1")
+	if stdout != "1\tdisabled\n" {
+		t.Errorf("stdout = %q, want the line Zeo reads, alone", stdout)
+	}
+	if !strings.Contains(stderr, "desk, notebook still receive account 1") || strings.Contains(stderr, "server") {
+		t.Errorf("stderr = %q, want the two members that receive account 1", stderr)
+	}
+	// Nobody receives 2; t3 is somebody else's account 3, not this vault's;
+	// and an enable takes nothing from anyone.
+	for _, args := range [][]string{{"disable", "2"}, {"disable", "t3"}, {"enable", "1"}} {
+		if code, _, stderr := runCLIWith(context.Background(), args...); code != exitActed || strings.Contains(stderr, "still receive") {
+			t.Errorf("%v: exit %d, %q; want no word about members", args, code, stderr)
+		}
 	}
 }
 

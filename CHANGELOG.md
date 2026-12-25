@@ -101,6 +101,8 @@ redirect, and absent from the swap and, as `exhaustedWindow`, from `policy --lis
 - The automatic swap weighs an account's room by the Claude Code sessions already on it, on this machine
   and on the members', so folders leaving a full account together spread over the others instead of all
   landing on one.
+- `disable` on the coordinator names the members that still receive the account. It never reached them, each
+  machine choosing for itself, and nothing said so.
 
 ### Fixed
 

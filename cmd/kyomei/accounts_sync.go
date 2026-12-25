@@ -14,6 +14,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/lucascouts/kyomei/internal/quota"
@@ -378,8 +379,29 @@ func (a *app) setDisabled(ctx context.Context, args []string, disabled bool) err
 		return errNothingToDo
 	}
 	fmt.Fprintf(a.stdout, "%s\t%sd\n", placed.Ref, verb)
+	if number, err := strconv.Atoi(placed.Ref); err == nil && disabled {
+		sayMembersKeep(a.stderr, state, number)
+	}
 
 	return nil
+}
+
+// sayMembersKeep names the members a `disable` here does not reach: each
+// machine chooses for itself (coordinator's quota answer), and nothing else
+// would tell the operator.
+func sayMembersKeep(w io.Writer, state *vault.State, number int) {
+	var names []string
+	for i := range state.Members {
+		if slices.Contains(state.Members[i].Accounts, number) {
+			names = append(names, state.Members[i].Name)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	slices.Sort(names)
+	fmt.Fprintf(w, "kyomei: this machine only: %s still receive account %d and may swap to it; `kyomei team assign NAME --accounts REF`, naming the accounts to keep, takes it from one\n",
+		strings.Join(names, ", "), number)
 }
 
 // forgetAccount drops what is kept about a removed account outside the vault,
