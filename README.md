@@ -328,6 +328,57 @@ to `http://127.0.0.1:7650`, and put a Cloudflare Access application in front of 
 *Service Auth* policy -- one service token per member, handed to them with the address. Access is
 a second lock at the edge; kyomei's own signatures are the first, and work without it.
 
+**Several coordinators, one renewer (A2, not deployed).** `kyomeid serve --arbiter URL` keeps the
+renewal baton in the arbiter -- a Cloudflare Worker with one Durable Object, in [`arbiter/`](arbiter/)
+-- instead of in this machine's vault, so coordinators on different machines race for it and exactly
+one renews; the others exit 3 until its lease ends or it stops cleanly. The arbiter holds no account
+credential, only who has the baton, until when, and under which epoch. Each coordinator signs its
+requests with an Ed25519 key of its own (`$XDG_STATE_HOME/kyomei/arbiter.key`, 0600); the arbiter
+admits only the public keys listed in its `HOLDER_KEYS`:
+
+```sh
+kyomeid arbiter-key                               # on each coordinator: the key to list
+# arbiter/wrangler.toml: HOLDER_KEYS = "KEY1,KEY2"; then deploy it yourself (wrangler deploy)
+kyomeid serve --arbiter https://arbiter.example.dev --tunnel-url https://r-a1.example.dev
+kyomeid roster --arbiter https://arbiter.example.dev   # the holder, each coordinator and member, online or not
+```
+
+With `--tunnel-url` -- this machine's own tunnel -- members use the arbiter's address instead: it
+forwards each member request (`/v1/join`, `/v1/badges`, `/v1/wait`, `/v1/quota`, `/healthz`,
+`/readyz`, nothing else) unchanged to the tunnel of whichever coordinator holds the baton, and answers
+503 `no-holder` when none does. An answer from the holder's edge rather than its kyomeid -- an Access
+refusal, a tunnel down -- becomes 403 `refused-at-holder` or 502 `holder-unreachable`, so the tunnel's
+name never reaches the caller. The member's Cloudflare Access headers are relayed as they came, so
+each holder's tunnel keeps its Access application admitting the members' service tokens; the Worker
+stores no secret. Leave Access off the arbiter's own hostname: the holder's Access does the checking.
+A member the holder answered is noted in the roster, at most once a minute; `kyomeid roster` shows it
+online when seen within 3 minutes, named from this machine's vault.
+
+`arbiter/wrangler.toml` turns on `global_fetch_strictly_public`: without it a Worker's `fetch()` to
+a host in its own zone goes straight to the origin, past WAF and Access, and the arbiter and the
+tunnels share a zone -- the holder's Access would never check the member's token. A `--tunnel-url`
+on the arbiter's own host is refused (the Worker would call itself). The flag does nothing under node
+or a local workerd: only a deployed run proves Access still refuses a member without a valid token.
+
+**The arbiter's address is open, and its quota is shared.** With no Access on it, anyone on the
+internet can send it requests, and on the free plan every one of them counts against the account's
+100,000 Worker requests a day (reset at 00:00 UTC). Once they are spent Cloudflare answers error 1027
+until the reset, and both the route and the baton's renewal stop: members get no badges, and the
+holder stops renewing when its lease runs out. To narrow this:
+
+- Serve the Worker on a custom domain of the zone (a Custom Domain or a route), never on workers.dev.
+  `wrangler.toml` sets `workers_dev = false` and `preview_urls = false`: the zone's rules do not
+  cover the `*.workers.dev` address or preview URLs, where requests would go unthrottled.
+- Add one rate-limiting rule on the zone (Security > WAF > Rate limiting rules) for the arbiter's
+  hostname, counting by IP. The free plan allows one rule, a 10 s period and a 10 s block: set the
+  request count a little above what one coordinator or member sends in 10 s. It reduces what one
+  address can spend; it does not stop many addresses, so the quota can still run out.
+- Watch the Worker's daily request count in the dashboard; the paid plan has no daily cap.
+
+The Worker has been run only under node by the tests, never in workerd or on Cloudflare: that Access
+admits a member's token on the Worker's forwarded request, and that a 90 s `/v1/wait` passes through
+it, are unproved.
+
 The vault is `$XDG_DATA_HOME/kyomei/vault.json` (AES-256-GCM); its key is
 `$XDG_CONFIG_HOME/kyomei/vault.key` (0600), in another directory so a copy of the data alone carries
 no key. `KYOMEI_VAULT` and `KYOMEI_KEY` override both.
@@ -354,6 +405,8 @@ stage reports its own failure by name. `make hooks` exists because git versions 
 the file is committed, the `core.hooksPath` setting that makes git run it is not, so a fresh clone
 receives the hook and silently does not run it.
 
+The arbiter tests run `arbiter/worker.js` under `node`; without `node` on `PATH` they fail, naming it.
+
 `go test -race` needs cgo, which is why the gate sets `CGO_ENABLED` per stage rather than globally.
 
 **`staticcheck`, `openssl`, `cosign`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the
@@ -363,6 +416,7 @@ gate by name with its installation command, rather than skipping quietly.
 
 ```
 cmd/          the three binaries: kyomei (CLI), kyomeid (daemon), kyomei-hook
+arbiter/      the arbiter Worker (plain JS, no dependency) and dev.mjs, its local stand-in for tests
 internal/     ten packages, one responsibility each — see docs/overview/04-structure.md
 testdata/     synthetic credential templates; never a real token, not even an expired one
 scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v1)

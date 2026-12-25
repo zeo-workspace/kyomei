@@ -65,6 +65,18 @@ and `sharedAccounts[].people`, where one entry means one person's machines. Noti
 - A `.deb` and an `.rpm` for x86-64 beside the release archive, with the same binaries, the systemd user
   units and the licences of what is compiled in. `scripts/build-packages.sh` makes them from the archive.
   The 0.12.0 release carries them too, added on 2026-12-21.
+- `kyomeid serve --arbiter URL` keeps the renewal baton in an arbiter Worker (`arbiter/`, phase A2)
+  so several coordinators race for it and one renews; `kyomeid arbiter-key` prints the key to list in
+  its `HOLDER_KEYS`. Without the flag nothing changes. The Worker is not deployed and has run only
+  under node; the tests now need `node` on `PATH`.
+- The arbiter routes: with `kyomeid serve --tunnel-url URL` too, members use the arbiter's address and
+  are forwarded to the baton holder's own tunnel, their Access headers relayed (the Worker stores no
+  secret). `kyomeid roster --arbiter URL` lists the holder, the coordinators and the members the holder
+  answered, each online (seen within 3 min) or offline. Unproved on Cloudflare.
+- `arbiter/wrangler.toml` turns on `global_fetch_strictly_public` (so the holder's Access checks the
+  relayed member token) and turns off workers.dev and preview URLs; a `--tunnel-url` on the arbiter's
+  own host is refused. The README describes the open address's shared request quota and the per-IP
+  rate-limit rule.
 
 ### Changed
 

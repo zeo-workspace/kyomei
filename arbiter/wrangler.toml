@@ -1,0 +1,33 @@
+# The kyomei arbiter (phase A2). Written, never deployed or run from this
+# repository: `wrangler` is not installed on the development machine, and a
+# deployment is the operator's own decision. HOLDER_KEYS is not a secret -- it
+# lists public keys (`kyomeid arbiter-key` on each coordinator).
+name = "kyomei-arbiter"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# The route relays each member's own Cloudflare Access headers to the holder's
+# tunnel, and the tunnel's Access is what checks them. Without this flag a
+# fetch() to a host in the Worker's own zone goes straight to the origin, past
+# WAF and Access -- and the Worker and the tunnels share a zone. The flag has
+# no effect under node or a local workerd: only a deployed run proves that
+# Access still refuses a member without a valid token. Kept by a test
+# (internal/coordinator/arbiter_config_test.go).
+compatibility_flags = ["global_fetch_strictly_public"]
+
+# The arbiter answers on its custom domain only. The zone's rate-limit rule
+# (README) does not cover *.workers.dev nor preview URLs, where anyone could
+# spend the account's daily request quota unthrottled.
+workers_dev = false
+preview_urls = false
+
+[vars]
+HOLDER_KEYS = ""
+
+[[durable_objects.bindings]]
+name = "ARBITER"
+class_name = "Arbiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Arbiter"]
