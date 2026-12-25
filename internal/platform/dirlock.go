@@ -47,6 +47,18 @@ type Held struct {
 // keeps the shortest lock (10 s) from ever looking abandoned to it.
 const touchEvery = 5 * time.Second
 
+// wakeGrace is how long a lock that looks abandoned is left to a kyomei that
+// still runs. After a suspend every lock looks old, its holder may be in the
+// middle of a renewal, and it refreshes the lock within touchEvery of waking.
+// One that does not in this time is stuck, and its lock is taken as before.
+const wakeGrace = touchEvery + time.Second
+
+// staleLock is when a wait first saw a running kyomei's lock look abandoned.
+// The time carries Go's monotonic clock, which stands still during a suspend.
+type staleLock struct {
+	touched, seen time.Time
+}
+
 // lockWait bounds the wait for one lock. Claude Code gives up after about
 // 9 s per lock, so a longer wait would only mean holding the earlier locks
 // while it is already retrying around us.
@@ -66,8 +78,9 @@ func (l DirLock) Acquire(ctx context.Context) (*Held, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.wait())
 	defer cancel()
 
+	var stale staleLock
 	for {
-		held, err := l.try()
+		held, err := l.try(&stale)
 		if err != nil || held != nil {
 			return held, err
 		}
@@ -78,7 +91,7 @@ func (l DirLock) Acquire(ctx context.Context) (*Held, error) {
 }
 
 // try makes one attempt: the lock, or nil when someone else holds it live.
-func (l DirLock) try() (*Held, error) {
+func (l DirLock) try(stale *staleLock) (*Held, error) {
 	for {
 		err := os.Mkdir(l.Path, 0o700)
 		if err == nil {
@@ -87,7 +100,7 @@ func (l DirLock) try() (*Held, error) {
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("platform: creating lock %s: %w", l.Path, err)
 		}
-		if !l.removeIfStale() {
+		if !l.removeIfStale(stale) {
 			return nil, nil
 		}
 	}
@@ -106,14 +119,24 @@ func sleepJitter(ctx context.Context) error {
 	}
 }
 
-func (l DirLock) removeIfStale() bool {
+func (l DirLock) removeIfStale(stale *staleLock) bool {
 	info, err := os.Lstat(l.Path)
 	if err != nil {
 		// Gone between the mkdir and the stat: the holder released it.
 		return errors.Is(err, fs.ErrNotExist)
 	}
-	if time.Since(info.ModTime()) <= l.Stale && !abandonedByKyomei(l.Path, info) {
-		return false
+	if !abandonedByKyomei(l.Path, info) {
+		if time.Since(info.ModTime()) <= l.Stale {
+			return false
+		}
+		if heldByRunningKyomei(l.Path, info) {
+			if stale.seen.IsZero() || !stale.touched.Equal(info.ModTime()) {
+				*stale = staleLock{touched: info.ModTime(), seen: time.Now()}
+			}
+			if time.Since(stale.seen) < wakeGrace {
+				return false
+			}
+		}
 	}
 	if os.Remove(l.Path) != nil {
 		return false
@@ -225,6 +248,7 @@ func acquirePair(ctx context.Context, first, second DirLock) ([]*Held, error) {
 	ctx, cancel := context.WithTimeout(ctx, second.wait())
 	defer cancel()
 
+	var stale staleLock
 	for {
 		h1, err := first.Acquire(ctx)
 		if err != nil {
@@ -232,9 +256,9 @@ func acquirePair(ctx context.Context, first, second DirLock) ([]*Held, error) {
 		}
 		// One jittered retry while holding first, as CKi does, then let go:
 		// a session waiting on first gets its window during the sleep below.
-		h2, err := second.try()
+		h2, err := second.try(&stale)
 		if err == nil && h2 == nil && sleepJitter(ctx) == nil {
-			h2, err = second.try()
+			h2, err = second.try(&stale)
 		}
 		if err != nil {
 			return nil, errors.Join(err, h1.Release())

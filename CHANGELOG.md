@@ -110,6 +110,8 @@ redirect, and absent from the swap and, as `exhaustedWindow`, from `policy --lis
   up to 0.12.0 has this. `kyomeid` now waits up to 70 seconds for a renewal before it exits.
 - `remove` forgets the account's cached usage reading. A later login that took its number was shown, and
   weighed by the automatic swap, with the usage of the account before it until its own first read.
+- A lock file of a kyomei that is still running is not taken for abandoned right after the machine wakes
+  from a suspend: its holder gets 6 seconds to show that it is there.
 
 ## [0.12.0] — 2026-12-20
 

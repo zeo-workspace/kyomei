@@ -99,23 +99,36 @@ func removeOwner(lockPath string) error {
 // process that no longer runs and nobody has refreshed it since. Every doubt
 // answers false: the lock then waits for its staleness, as before.
 func abandonedByKyomei(lockPath string, lock fs.FileInfo) bool {
-	owner, err := readOwner(lockPath)
-	if err != nil {
+	owner, ok := ownerOfThis(lockPath, lock)
+	if !ok {
 		return false
 	}
 	ownerInfo, err := os.Lstat(ownerPath(lockPath))
-	if err != nil {
-		return false
-	}
-	inode, device, ok := fileIdentity(lock)
-	if !ok || inode != owner.Inode || device != owner.Device {
-		return false
-	}
-	if lock.ModTime().After(ownerInfo.ModTime().Add(ownerSlack)) {
+	if err != nil || lock.ModTime().After(ownerInfo.ModTime().Add(ownerSlack)) {
 		return false
 	}
 
 	return !processRuns(owner.PID, owner.Start)
+}
+
+// heldByRunningKyomei answers whether a kyomei that still runs made the lock at
+// lockPath. Every doubt answers false.
+func heldByRunningKyomei(lockPath string, lock fs.FileInfo) bool {
+	owner, ok := ownerOfThis(lockPath, lock)
+
+	return ok && processRuns(owner.PID, owner.Start)
+}
+
+// ownerOfThis answers the owner recorded for the lock directory lock, and not
+// for an earlier one at the same path.
+func ownerOfThis(lockPath string, lock fs.FileInfo) (lockOwner, bool) {
+	owner, err := readOwner(lockPath)
+	if err != nil {
+		return lockOwner{}, false
+	}
+	inode, device, ok := fileIdentity(lock)
+
+	return owner, ok && inode == owner.Inode && device == owner.Device
 }
 
 // ownerOfLock describes process pid as the holder of the lock at lockPath.

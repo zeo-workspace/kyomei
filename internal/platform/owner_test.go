@@ -88,6 +88,54 @@ func TestALockWhoseKyomeiLivesIsKept(t *testing.T) {
 	}
 }
 
+// After a suspend every lock looks old, also one whose kyomei is in the middle
+// of a renewal: it is given the time to show that it is there.
+func TestALockOfAKyomeiThatJustWokeIsKept(t *testing.T) {
+	path := freshLockDir(t)
+	owner, err := ownerOfLock(path, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeOwnerFor(t, path, owner)
+	asleep := time.Now().Add(-time.Hour)
+	for _, p := range []string{path, ownerPath(path)} {
+		if err := os.Chtimes(p, asleep, asleep); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err = shortWaitLock(path).Acquire(context.Background())
+	if !errors.Is(err, ErrLockTimeout) {
+		t.Fatalf("err = %v, want ErrLockTimeout: the lock of a running kyomei was taken", err)
+	}
+}
+
+// One that runs and never refreshes its lock is stuck. It blocks nobody for
+// longer than the time a woken one needs.
+func TestALockOfAStuckKyomeiIsStillTaken(t *testing.T) {
+	t.Parallel()
+	path := freshLockDir(t)
+	owner, err := ownerOfLock(path, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeOwnerFor(t, path, owner)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	held, err := DirLock{Path: path, Stale: time.Minute}.Acquire(context.Background())
+	if err != nil {
+		t.Fatalf("a stuck kyomei's lock was never taken: %v", err)
+	}
+	_ = held.Release()
+	if waited := time.Since(start); waited < wakeGrace {
+		t.Errorf("taken after %s, before a woken kyomei would have refreshed it", waited)
+	}
+}
+
 func TestAnOwnerFileOfAnEarlierLockIsIgnored(t *testing.T) {
 	path := freshLockDir(t)
 	owner, err := ownerOfLock(path, os.Getpid())
