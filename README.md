@@ -351,6 +351,37 @@ to `http://127.0.0.1:7650`, and put a Cloudflare Access application in front of 
 *Service Auth* policy -- one service token per member, handed to them with the address. Access is
 a second lock at the edge; kyomei's own signatures are the first, and work without it.
 
+**A second coordinator (not deployed yet).** A member you choose can stand in while the coordinator is
+away: it keeps a copy of the accounts you name, renews them and hands out the badges, and gives
+everything back when the coordinator returns.
+
+```sh
+# coordinator, once: the arbiter of the next section, and this machine's own tunnel
+kyomeid serve --arbiter https://arbiter.example.dev --tunnel-url https://r-a1.example.dev
+kyomei team successor nei --accounts work        # asks first: nei gets the full login of that account
+# nei's machine, which joined by invite and has a tunnel to 127.0.0.1:7651
+kyomei standby --tunnel-url https://r-nei.example.dev   # contrib/systemd/kyomei-standby.service
+# to take it back, with kyomeid running here: ends nei's copy by renewing the account
+kyomei team successor nei --remove
+```
+
+- **Trust.** The copy is a full login. Choose only a machine you trust as much as the coordinator.
+- **When.** After 10 minutes of silence (`--after`), and only if the arbiter says nobody else renews.
+- **Safety.** A refresh token works once, so two machines renewing the same account can lose it. The
+  arbiter numbers each renewal before it happens, and no machine uses a copy with an older number.
+  `kyomei list` says so of such an account, and it works again once the newer copy arrives.
+- **Limits.** Update every member first: an older one refuses a successor's answers. Members use the
+  arbiter's address. While a successor stands in nobody can join, and it goes on serving a member that
+  was revoked until it has the coordinator's next copy.
+- **Taking it back.** Refused while nei has the only login that works: start `kyomeid` here first, and it
+  takes that login back. If the arbiter is gone for good, `kyomei team successor --remove --force`.
+- **Keep the arbiter.** It alone knows which login of an account is the newest. If it is deployed anew, or
+  another one is used, `kyomeid` does not start (exit 3) while a successor has a copy, and says what to do.
+- If the successor's tunnel is behind Access, give the coordinator a token for it: `kyomeid serve
+  --access-id ID --access-secret-file F`.
+
+How it works, and what is not proved yet: [the proposal, §10.7](docs/TEAM-MEMBER-PROPOSAL.md).
+
 **Several coordinators, one renewer (A2, not deployed).** `kyomeid serve --arbiter URL` keeps the
 renewal baton in the arbiter -- a Cloudflare Worker with one Durable Object, in [`arbiter/`](arbiter/)
 -- instead of in this machine's vault, so coordinators on different machines race for it and exactly
@@ -428,11 +459,9 @@ stage reports its own failure by name. `make hooks` exists because git versions 
 the file is committed, the `core.hooksPath` setting that makes git run it is not, so a fresh clone
 receives the hook and silently does not run it.
 
-The arbiter tests run `arbiter/worker.js` under `node`; without `node` on `PATH` they fail, naming it.
-
 `go test -race` needs cgo, which is why the gate sets `CGO_ENABLED` per stage rather than globally.
 
-**`staticcheck`, `openssl`, `cosign`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the
+**`staticcheck`, `openssl`, `cosign`, `node`, `gitleaks` and `opengrep` must be on `PATH`.** A missing one fails the
 gate by name with its installation command, rather than skipping quietly.
 
 ## Layout

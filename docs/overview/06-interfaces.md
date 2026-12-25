@@ -69,6 +69,9 @@ kyomeid serve                   daemon: coordinator + local web        3  (web i
 kyomei join <url> --name <n>    requests entry; shows the code         3  (done 2026-12-02)
 kyomei pull [--watch]           fetches and writes the member's badge  3  (done 2026-12-02)
 kyomei team pending|list|approve|assign|revoke                         3  (done 2026-12-02)
+kyomei team successor <name>    --accounts: may stand in for the       3  (done 2026-12-24)
+                                coordinator; --remove takes it back
+kyomei standby                  a successor's service                  3  (done 2026-12-24)
 kyomei run <n> -- <cmd>         runs a command as another account,     5  (uses delivery via
                                 only in that terminal                     ANTHROPIC_AUTH_TOKEN)
 ```
@@ -86,7 +89,7 @@ of the whole survey, and it is what keeps the human in the swap decision — the
   "accounts": [{
     "number": 1, "alias": "proton", "email": "…",
     "authStatus": "valid",            // valid | expiring | expired | invalid_grant
-    "poolStatus": "eligible",         // eligible | disabled | quarantined | exported
+    "poolStatus": "eligible",         // eligible | disabled | quarantined | exported | behind
     "planEnded": false,               // Claude says the plan is over: out of the rotation
     "planStatus": "active",           // its own word, absent until it was asked
     "planCheckedAt": "…",             // when it was asked
@@ -124,7 +127,7 @@ Three choices worth explaining:
   | Field | Question | Who decides |
   |---|---|---|
   | `authStatus` | is the credential alive? | Anthropic's server |
-  | `poolStatus` | does this account enter the rotation? | us — `disabled` is a human choice, `quarantined` is a reaction to `invalid_grant` |
+  | `poolStatus` | does this account enter the rotation? | us — `disabled` is a human choice, `quarantined` is a reaction to `invalid_grant`, `behind` means another machine renewed it since this copy |
   | `usageStatus` | is there quota available? | the reading of `/api/oauth/usage` |
 
 - **`activeAccountNumber` is the single source.** The per-account `active: true` was the same fact
@@ -138,7 +141,7 @@ Three choices worth explaining:
   does.
 - **`pool` never adds up two plans.** A percent is a share of its own plan, so 10 points of a Max 20x
   account are not 10 points of a Pro one. `excluded[].reason` is `disabled`, `paused`, `quarantined`,
-  `exported`, `plan-ended`, `extra-usage` or `no-fresh-reading`; the `reason` of `unknown` is `no-demand`,
+  `exported`, `behind`, `plan-ended`, `extra-usage` or `no-fresh-reading`; the `reason` of `unknown` is `no-demand`,
   `no-fresh-reading`, `no-account` or `plan-unknown`. Without a measured speed the state is `unknown`:
   silence about the demand is not room.
 

@@ -206,6 +206,13 @@ metadata **from a known address**, without needing to discover who is in charge.
 | quota percentage per account | prompt or response content |
 | the coordinator's current epoch | — |
 
+> **Changed on 2026-12-24, by choice of the operator.** A refresh token now leaves the designated machine in
+> one case: `kyomei team successor` names a member that may stand in, and that member gets a copy of the
+> accounts named, sealed to its own key. It is off until somebody asks for it. What keeps two machines
+> from renewing with the same token is the linearisable step §4.1 found missing: a small Worker that
+> holds no credential and numbers every renewal before it is made
+> ([the member proposal, §10.7](../TEAM-MEMBER-PROPOSAL.md)). Without a successor, all of this section holds.
+
 The first line on the right became **literal** when the fixed coordinator was chosen: the vault is not
 replicated, and the encrypted backup leaves by another path, out of band ([I-19](05-invariants.md)) —
 not over the mesh.

@@ -115,7 +115,8 @@
 - **24** teamclaude, dario and Sub2API: one key per machine. kyōmei: each machine is a member of its own, now
   grouped by person.
 - **25** kyōmei: only from the machines that choose to report it; accounts nobody reports show nothing.
-- **26** kyōmei has the renewal baton (A1); a second coordinator (A2–A4) is not built. dario: replicas,
+- **26** kyōmei: a chosen member can stand in for the coordinator, built on this date and never run on
+  Cloudflare; until it is, the coordinator is one machine. dario: replicas,
   with budgets and the billing stop kept per instance.
 - **27, 29** By decision (2026-12-02) Zeo is kyōmei's interface; these are not debts.
 - **32** teamclaude: code paths for Windows, but no service and no Windows CI.
@@ -127,8 +128,8 @@ Only what was found is listed; the projects not named were not checked for it.
 | Feature | Seen in | kyōmei |
 |---|---|---|
 | Spread live sessions across accounts | claudectl, teamclaude, Sub2API | since this date, for folders with a `policy` |
-| Know that a plan was cancelled: spend it first, or leave it out | clauth, ccdaddy, teamclaude | none, not in the ROADMAP |
-| Forecast for the whole pool: when every account is out | ccdaddy, teamclaude | per account only (`projectedFullAt`) |
+| Know that a plan was cancelled: spend it first, or leave it out | clauth, ccdaddy, teamclaude | both since this date: `plan-ends` and Claude's own answer |
+| Forecast for the whole pool: when every account is out | ccdaddy, teamclaude | since this date, per plan, in `quota` |
 | A limit per account, not per folder | claude-swap, teamclaude | per folder only (`policy`) |
 | Start the 5 h windows ahead of need | clauth, ccdaddy | none, not in the ROADMAP |
 | Move one running session by hand | clauth, teamclaude | per folder (`bind`, `deliver`) |
@@ -145,9 +146,8 @@ and claude-swap has no guard against paid extra usage.
 | Order | Gap (row) | Why here | Size | ROADMAP |
 |---|---|---|---|---|
 | 1 | A first signed release (20) | The scripts are ready. It needs the operator's key pair and a place outside GitHub for its fingerprint | small | 3.12 |
-| 2 | Cancelled plans (§3) | Three projects know when a plan ends, and spend it first or leave it out | small | new |
-| 3 | Forecast for the whole pool (§3) | kyōmei has it per account; the pool is what says "everything is out at 18:00" | small | new |
-| 4 | A second coordinator (26) | The only team row still partial | large | A2–A4 |
+| 2 | A second coordinator, running (26) | Built, never deployed. It needs the Worker, a tunnel for each machine, and a day with the coordinator off | small | 3.2 |
+| 3 | A limit per account (§3) | Two projects have it. An account used by several folders needs the same limit written in each | small | new |
 
 **Needs a decision, not just work**
 
@@ -167,7 +167,8 @@ and claude-swap has no guard against paid extra usage.
 - **teamclaude 1.1.37:** with every account spent, Claude Code now sees a real limit with its reset time.
 - **dario 6.34:** a spent account stays out until its window resets; budgets count aborted answers.
 - **kyōmei:** 0.12.0 gained a `.deb` and an `.rpm`. After it, unreleased: rows 3, 10, 14, 24 and 25, the scripts of row
-  20, sessions spread over accounts, and Claude Code's `StopFailure` read as a signal (ROADMAP 4.1.1).
+  20, sessions spread over accounts, Claude Code's `StopFailure` read as a signal (ROADMAP 4.1.1), ended plans, a
+  forecast for the whole pool, and a second coordinator (row 26).
 
 **Verdicts of 12-19 that the code contradicts**
 

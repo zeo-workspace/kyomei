@@ -302,7 +302,7 @@ the browser login on every account — exactly the opposite of the product's no.
 |---|---|
 | Backup **encrypted at rest**, with a key that does not live on the designated machine | a stolen disk is not a total compromise |
 | **Off** the designated machine | a backup on the same disk is not a backup |
-| **Does not travel over the mesh** — it goes out of band | preserves the line "the refresh token never travels" ([Architecture §5](02-architecture.md)) |
+| **Does not travel over the mesh** — it goes out of band | preserves the line "the refresh token never travels" ([Architecture §5](02-architecture.md)); the copy of a chosen successor is the one exception, and it is no backup: it holds only the accounts named |
 | Automatic and dated, with retention | a manual backup is a backup that did not happen |
 | **Rehearsed restore**, with the date of the last rehearsal in view | it is the only step that proves the other four |
 

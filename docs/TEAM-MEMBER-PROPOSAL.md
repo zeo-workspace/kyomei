@@ -386,7 +386,7 @@ the current holder keeps renewing locally until its lease ends, then waits.
 | **3. Network of members** | the leader first; when it is gone, an online **successor** | the leader and the successors — each copy HPKE-sealed to that successor's key and **re-sent at every renewal**, since a copy one rotation old is dead |
 
 In mode 3 a successor that was offline comes back with a dead token and an old epoch; it may not
-take the baton until it has received the current copy.
+take the baton until it has received the current copy. Mode 3 is built (§10.7); mode 2 is not.
 
 ### 10.4 Successors
 
@@ -420,6 +420,125 @@ before, and `team renew-access NAME` extends it (API token) or takes a new one m
 leader's **API** token is a different thing: it only creates and extends service tokens, and its
 expiry never disconnects a member.
 
+### 10.7 A3 as built (2026-12-24)
+
+Unreleased, and proved only on this machine: the tests run the real Worker under `node` and the real
+daemon and commands over loopback. Nothing ran on Cloudflare.
+
+**What the leader does.** `kyomei team successor nei --accounts 4` asks first, then names nei's
+signing key to the arbiter. nei runs `kyomei standby --tunnel-url URL`, a service of its own.
+`team successor nei --remove`, or `team revoke nei`, takes it back.
+
+Taking a copy back is done when a renewal **announced to the arbiter** (below) has ended it, not when
+nei leaves the list:
+
+- With kyomeid running here, the command renews the accounts at once. With kyomeid stopped, the vault
+  remembers the open copy, kyomeid ends it at its next check with the baton, and it does not start without
+  `--arbiter` until then.
+- If nei renewed after this machine did, nei has the only login that works. `--remove` refuses: start
+  kyomeid here first, with nei online, and it takes that login back. `team revoke` does not wait, and says
+  which accounts need a new login.
+- `team successor --remove --force`, with or without a name, is for an arbiter that is gone for good. It
+  ends the copies without it. With a name and the arbiter there, it gives up a login only that member has.
+  An arbiter that answers and refuses this machine is not gone, and nothing changes: list this machine's
+  key in its `HOLDER_KEYS` first (`kyomeid arbiter-key`).
+
+**The rule that protects the accounts.** The baton alone is not enough: a machine can check its lease,
+be suspended, and use the token when it wakes, with another holder already at work. So the arbiter
+also keeps a **version per account**:
+
+1. The holder **announces** a renewal before it uses the refresh token. The arbiter answers with the
+   next number, and refuses whoever does not hold the baton. It takes a successor's announcement only for
+   the accounts the leader named it for.
+2. From then on every copy with a lower number is out of use, whether the renewal landed or not: that
+   token may be spent.
+3. The account is named by a hash of its id. The arbiter never sees an e-mail, a name or a token.
+4. A login that comes out of a backup is checked against that number too, even when the last renewal was
+   this same machine's. Nothing renews that login before `kyomeid` made the check.
+5. A renewal that was announced is finished and saved, even if whoever asked for it is gone.
+
+The numbers mean nothing to another arbiter. So each arbiter has an id, made with its first state, and the
+vault keeps it. With a copy out, `kyomeid` does not go on with an arbiter that has another id -- a new one,
+or the same after losing its memory -- and exits 3. Going on would make every old login look current. The
+way out is the old arbiter or, if it is gone for good, `team successor --remove --force` and naming the
+successors anew. A successor then drops the copies it had: they were numbered by the old one.
+
+Every process of a machine goes through that gate, the timers and the commands typed by hand included:
+the vault keeps the lease beside the accounts. `kyomei list` says when a copy is out of use
+(`poolStatus` `behind` in its JSON).
+
+**How it runs.**
+
+| Moment | What happens |
+|---|---|
+| All well | nei fetches the copy after every renewal, over the member protocol, sealed to a key of its vault |
+| The leader goes silent | after 10 min (`--after`) nei asks the arbiter. If nobody holds the baton, and nei answers through its own tunnel, nei takes it |
+| nei stands in | it renews the accounts it has, and serves badges and usage. Members accept its answers, because the leader signed a permission for nei's key: 30 days, renewed with every copy |
+| The leader returns | it asks nei for the baton. nei hands over the logins it renewed first, and only then lets go |
+| nei cannot go on | it steps down when its tunnel stops answering, its lease or its permission ends, or none of its copies can be renewed |
+| Something is lost | a leader that finds an account `behind`, with no copy to be had, says so and asks for a new login. That login replaces every copy |
+
+**Restoring the leader from a backup.** The backup carries what it needs: the keys, the successors, the
+numbers and the arbiter's id. It does not carry this machine's key for the arbiter: on a new machine,
+list the new one in `HOLDER_KEYS` first (`kyomeid arbiter-key`). And it may be old:
+
+- *Older than a renewal.* The leader sees that its login is `behind`, does not use it, and takes the newer
+  one from the successor that has it.
+- *Older than the naming.* The leader does not know that nei is a successor. While it waits for a login it
+  deletes nobody's copy: nei is told to ask again (503 `copy-behind`), not that it is no successor. Name nei
+  again and nei gives the login. If nei stands in at that moment, name it before starting `kyomeid`, which
+  otherwise finds the baton held by a machine it does not know.
+- *Older than a renewal nobody else has.* The login is spent: log in again.
+
+With several successors, each one serves and renews only the accounts it holds, and one that stands in
+says nothing about the rest: it answers `standing-by`, never `unknown-member`, to whoever it does not
+know, and neither the leader nor another successor takes from it an account it was not given.
+
+**What a successor cannot do.** It admits no member, invites nobody, revokes nobody and takes no usage
+report (503 `standing-by`): the vault with the team in it is still the leader's. Removing or exporting
+an account that a successor holds is refused until the copy is taken back.
+
+**Differences from the plan above.**
+
+- §10.3 says a copy is *re-sent* at every renewal. The successor fetches it instead: members have no
+  address to be sent anything at.
+- `--all` as a network setting (§10.4) was left out. Each successor holds full logins; each one is a choice.
+- `rotatesRefresh` per provider (§10.5) was left out: kyomei has one provider, and it rotates.
+- The leader is told of a change of hands by the `succession` event and by the log, not by a desktop
+  notice.
+
+**Limits to know.**
+
+- A successor is trusted with the accounts it holds as much as the leader. kyomei cannot stop a
+  dishonest one; it can only make its copy useless by renewing first (§10.5).
+- Members update first. One that joined by invite and runs an older kyomei refuses a successor's answers.
+- Members must use the arbiter's address. One that uses the leader's tunnel does not see a successor.
+- A member revoked by the leader is cut off at a successor that is standing in only when the successor
+  next fetches the copy, that is, once the leader is back.
+- A leader whose tunnel is down but which still reaches the arbiter keeps the baton: nobody stands in.
+- An arbiter that is down stops the renewal of shared accounts. Their badges are handed out while they
+  have 30 min left. Accounts nobody else holds are renewed as before.
+- A successor that renewed and never comes back takes the only live login with it: log in again.
+- A successor takes the baton when any one of its copies is usable. The accounts it does not hold, or whose
+  copy is out of use, wait for the leader. That includes one the leader renewed in the last seconds before
+  it went, before the successor fetched it.
+- A successor can answer in the leader's name, so a dishonest one can hand members badges of its choice.
+  It cannot end their service: an epoch raises what a member remembers only when the leader itself said it,
+  and a successor has no say in the arbiter's epochs.
+- After a stop between an announcement and its renewal, only the machine that announced can go on with that
+  account. If its disk is lost too, log in again.
+- An arbiter that lost its memory stops the leader until somebody types the command above.
+- A removed successor keeps its signed permission until it ends, up to 30 days. The arbiter no longer lets
+  it take the baton, so only whoever controls the arbiter could still lead members to it.
+- A successor's tunnel sees what any holder's does: the members' Access tokens, in clear.
+- Bring a vault back with `kyomei restore`, never by copying an old `vault.json` over it: only a restore
+  marks the logins as old.
+- The dates of `kyomei plan-ends` stay on the leader. Whether a plan has ended a successor asks itself.
+
+**Unproved.** That Access admits a member's token on the Worker's forwarded request, and that a 90 s
+wait passes through it (both from A2); S-D, what Anthropic does with a rotated-out token; and the gate
+of this phase as written, a leader killed in the middle of a real turn.
+
 ## 11. Phases
 
 | Phase | Delivers | Gate |
@@ -431,8 +550,8 @@ expiry never disconnects a member.
 | **M4** | folder map, multi-folder watch, `list`/`deliver` with team accounts | two folders, one renewal, both rewritten; `redeliver`/`tick` never touch a team folder; a manual `deliver` moves it and says so, and the next renewal leaves it alone |
 | **M5** | `/v1/quota`, team pool swap | a swap between two assigned accounts measured; no usage call from the member |
 | **A1** | the baton inside today's coordinator (mode 1, formalised) | a holder that cannot refresh stops renewing before its lease ends (fault-injected) |
-| **A2** | the arbiter Worker: baton, route, roster | spike S-A; two coordinators racing for the baton, one wins, the other never renews |
-| **A3** | mode 3: successors, token copies at every renewal, revocation with rotation, race alarm, provider flags | spikes S-C, S-D; leader killed mid-turn, a successor takes over, a member's session continues |
+| **A2** (built 2026-12-21, not deployed) | the arbiter Worker: baton, route, roster | spike S-A; two coordinators racing for the baton, one wins, the other never renews |
+| **A3** (built 2026-12-24, not deployed; §10.7) | mode 3: successors, token copies at every renewal, revocation with rotation, race alarm, provider flags | spikes S-C, S-D; leader killed mid-turn, a successor takes over, a member's session continues |
 | **A4** | mode 2: the Worker renews (optional) | spike S-B |
 
 Each phase is a release of kyomei; the leader and every member move together (the 0.4.0 rule:

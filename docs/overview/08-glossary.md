@@ -18,6 +18,12 @@ the server. It remains plan B. It costs latency and **kills Remote Control**.
 runs the same binary as everyone, in `serve` mode. It is not elected: replacing it is a manual
 procedure ([Architecture §4.3](02-architecture.md)).
 
+**Successor** · A member the operator chose to stand in while the coordinator is away. It holds copies of
+the accounts named, and gives them back ([the member proposal, §10.7](../TEAM-MEMBER-PROPOSAL.md)).
+
+**Baton** · The right to renew, held by one machine at a time and for a few minutes at a time. With
+successors it is kept by the **arbiter**, a Cloudflare Worker that holds no credential.
+
 **Client** · Any node that consumes badges. The coordinator is one too.
 
 **Badge** · A short-lived *access token* (5–8 h) handed out by the coordinator, **always without
