@@ -56,6 +56,7 @@ type Candidate struct {
 const (
 	OutQuarantined = "quarantined"
 	OutExported    = "exported"
+	OutBehind      = "behind" // a successor renewed it and its login has not arrived
 	OutPaused      = "paused"
 	OutDisabled    = "disabled"
 )

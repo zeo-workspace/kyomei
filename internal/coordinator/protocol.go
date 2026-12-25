@@ -43,6 +43,7 @@ func (s *Server) signAnswers(next http.Handler) http.Handler {
 		}
 		buf := &answerBuffer{header: w.Header(), status: http.StatusOK}
 		next.ServeHTTP(buf, r)
+		s.showDelegation(w.Header())
 		mesh.SignAnswer(w.Header(), *key, buf.status, nonce, buf.body.Bytes())
 		w.WriteHeader(buf.status)
 		_, _ = w.Write(buf.body.Bytes())

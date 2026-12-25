@@ -53,10 +53,13 @@ type JoinResponse struct {
 type BadgesResponse struct {
 	// Protocol is the coordinator's, read from the answer's header by the
 	// client; BadgeInfo needs it to open the badges.
-	Protocol int           `json:"-"`
-	Epoch    uint64        `json:"epoch"`
-	Version  string        `json:"version"`
-	Badges   []SealedBadge `json:"badges"`
+	Protocol int `json:"-"`
+	// Delegated: a successor answered in the coordinator's name. Set by the
+	// client.
+	Delegated bool          `json:"-"`
+	Epoch     uint64        `json:"epoch"`
+	Version   string        `json:"version"`
+	Badges    []SealedBadge `json:"badges"`
 	// Unavailable lists the member's accounts that got no badge this time --
 	// quarantined, exported, or unable to renew -- by number and reason code,
 	// so the member can say why instead of going silent.

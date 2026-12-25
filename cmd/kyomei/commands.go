@@ -109,6 +109,8 @@ func (a *app) list(args []string) error {
 		switch {
 		case v.PoolStatus == "exported":
 			status = "exported"
+		case v.CopyBehind:
+			status = "renewed by a successor (its login has not arrived)"
 		case v.LongLived && v.ExpiresAt != nil:
 			status += " (setup token, until " + v.ExpiresAt.Format("2006-01-02") + ")"
 		case v.AccessOnly:

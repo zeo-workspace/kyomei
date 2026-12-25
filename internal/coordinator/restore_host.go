@@ -149,7 +149,7 @@ func (k *Keyring) RestoreHost(ctx context.Context, ref string, target platform.C
 		if err != nil {
 			return err
 		}
-		if err := restorable(*current); err != nil {
+		if err := errors.Join(restorable(*current), st.CheckMayLeave(number)); err != nil {
 			return err
 		}
 		if current.ExportedAt != nil {

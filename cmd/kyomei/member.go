@@ -112,15 +112,13 @@ func (a *app) pull(ctx context.Context, args []string) error {
 	if err := refuseZeoProjectRoot(*dir); err != nil {
 		return err
 	}
-	state, err := a.loadMember(ctx)
-	// A service starts before its user has unlocked anything: a watch waits
-	// for the keyring instead of ending red on a state that passes by itself.
-	for wait := a.keyringRetry; *watch && errors.Is(err, platform.ErrKeyringLocked); wait = min(2*wait, time.Minute) {
-		a.log.WarnContext(ctx, "the keyring is locked; waiting for it", slog.Duration("in", wait))
-		if !sleepCtx(ctx, wait) {
-			return nil
-		}
-		state, err = a.loadMember(ctx)
+	load := a.loadMember
+	if *watch {
+		load = a.loadMemberPatiently
+	}
+	state, err := load(ctx)
+	if *watch && ctx.Err() != nil {
+		return nil
 	}
 	if err != nil {
 		return err
@@ -210,9 +208,15 @@ func (a *app) fetchBadges(ctx context.Context, client *mesh.Client, state *membe
 		out.badges = append(out.badges, payload)
 		team = append(team, teamAccount{Number: payload.Account, Email: payload.Email, ExpiresAt: payload.ExpiresAt})
 	}
-	state.HighestEpoch = max(state.HighestEpoch, resp.Epoch)
+	seen := resp.Epoch
+	if resp.Delegated {
+		// Only the coordinator's own word raises it: a successor could name an
+		// epoch so high that its coordinator is refused for ever.
+		seen = 0
+	}
+	state.HighestEpoch = max(state.HighestEpoch, seen)
 	err = a.updateMemberFile(ctx, func(onDisk *memberState) {
-		onDisk.HighestEpoch = max(onDisk.HighestEpoch, resp.Epoch)
+		onDisk.HighestEpoch = max(onDisk.HighestEpoch, seen)
 		onDisk.Team = team
 	})
 

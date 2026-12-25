@@ -155,6 +155,7 @@ func (st *State) Restore(in ExportedAccount, kind ExportKind) (Restored, error) 
 		existing.Email = in.Email
 	}
 	existing.ExportedAt = nil
+	existing.Copy = st.CopyOfNewLogin(*existing)
 	existing.Quarantined = false
 	existing.QuarantinedAt = nil
 	existing.LastRenewError = ""

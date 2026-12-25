@@ -367,11 +367,11 @@ func TestArbiterWorkerUnderNode(t *testing.T) {
 		t.Fatalf("arbiter/worker.test.mjs runs under node, which is not on PATH: %v", err)
 	}
 	_, here, _, _ := runtime.Caller(0)
-	script := filepath.Join(filepath.Dir(here), "..", "..", "arbiter", "worker.test.mjs")
+	dir := filepath.Join(filepath.Dir(here), "..", "..", "arbiter")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, node, "--test", script).CombinedOutput()
+	out, err := exec.CommandContext(ctx, node, "--test", filepath.Join(dir, "worker.test.mjs"), filepath.Join(dir, "succession.test.mjs")).CombinedOutput()
 	if err != nil {
-		t.Fatalf("node --test %s: %v\n%s", script, err, out)
+		t.Fatalf("node --test %s: %v\n%s", dir, err, out)
 	}
 }

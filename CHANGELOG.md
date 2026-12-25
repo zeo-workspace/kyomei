@@ -17,8 +17,9 @@ a change to that contract names Zeo here.
 ## [Unreleased]
 
 Members and the coordinator can be updated in any order: the protocol is unchanged, and a coordinator that
-does not know the new report is asked again when it restarts, or after six hours. The dependencies are
-unchanged.
+does not know the new report is asked again when it restarts, or after six hours. The exception is a second
+coordinator: before naming one, update every member, because one on 0.12.0 refuses a successor's answers.
+The dependencies are unchanged.
 **Zeo:** `policy` gains `--early`, and keeps the folder's value when a caller omits it, as it does for
 `--allow-extra-usage`; `policy --list --json` gains `early`; a swap's `reason` can be `early`;
 `tick --json` gains `failures`; `status --json` gains `reportUsage`; `team list --json` gains `person`
@@ -83,10 +84,25 @@ redirect, and absent from the swap and, as `exhaustedWindow`, from `policy --lis
 - A `.deb` and an `.rpm` for x86-64 beside the release archive, with the same binaries, the systemd user
   units and the licences of what is compiled in. `scripts/build-packages.sh` makes them from the archive.
   The 0.12.0 release carries them too, added on 2026-12-21.
+- A second coordinator. `team successor NAME --accounts REF` lets a member keep a copy of those accounts'
+  logins, after asking; that member runs `kyomei standby --tunnel-url URL`, stands in when the coordinator
+  has been silent for 10 minutes, and gives everything back when it returns. `team successor NAME
+  --remove` and `team revoke` renew the accounts, which ends the copy; the first refuses while that member
+  has the only login that works. `kyomeid` ends by itself a copy that was taken back while it was stopped,
+  and does not start without `--arbiter` before that. The arbiter lets each successor renew its own accounts
+  only. A coordinator restored from an old backup, or started with an arbiter that has lost its memory,
+  neither uses a spent login nor deletes a successor's. It needs the arbiter below, a
+  tunnel per machine, and every member on this release. Event `succession`; unit
+  `contrib/systemd/kyomei-standby.service`. Nothing ran on Cloudflare yet; the limits are in
+  `docs/TEAM-MEMBER-PROPOSAL.md` §10.7.
+- `list --json` gains `copyBehind`, and `poolStatus` the value `behind`: another machine renewed the
+  account since this copy was made, so it is not used until the newer copy arrives or somebody logs in.
+- `kyomeid serve --access-id ID --access-secret-file F`: the token to reach a successor's tunnel with,
+  when it is behind Cloudflare Access.
 - `kyomeid serve --arbiter URL` keeps the renewal baton in an arbiter Worker (`arbiter/`, phase A2)
   so several coordinators race for it and one renews; `kyomeid arbiter-key` prints the key to list in
   its `HOLDER_KEYS`. Without the flag nothing changes. The Worker is not deployed and has run only
-  under node; the tests now need `node` on `PATH`.
+  under node; `make check` now needs `node`.
 - The arbiter routes: with `kyomeid serve --tunnel-url URL` too, members use the arbiter's address and
   are forwarded to the baton holder's own tunnel, their Access headers relayed (the Worker stores no
   secret). `kyomeid roster --arbiter URL` lists the holder, the coordinators and the members the holder

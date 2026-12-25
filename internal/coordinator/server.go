@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -53,6 +50,9 @@ type Server struct {
 	// PublicURL is the address members use, when kyomeid was told it; it is
 	// recorded in the vault at TakeRole for `team invite` to put in an invite.
 	PublicURL string
+	// AnswerKey, on a successor, signs the answers in the coordinator's place
+	// (succession.go). Nil on the coordinator, which signs with its vault's.
+	AnswerKey ed25519.PrivateKey
 
 	verifier mesh.Verifier
 	// sleepNote is guardSleep's last logged state; only CheckOnce touches it.
@@ -75,6 +75,8 @@ type Server struct {
 	// signKey signs every answer (mesh.SignAnswer); set by TakeRole.
 	signKey   atomic.Pointer[ed25519.PrivateKey]
 	lastCheck atomic.Pointer[time.Time]
+	// named is the set of successors the arbiter was last given.
+	named *string
 }
 
 const maxJoinBody = mesh.MaxSignedBody
@@ -90,6 +92,9 @@ func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 	}
 	if s.lost == nil {
 		s.lost = make(chan struct{})
+	}
+	if err := s.needsArbiter(); err != nil {
+		return 0, err
 	}
 	// Taking the baton is what advances the epoch: a coordinator that cannot
 	// take it serves nobody, under any epoch.
@@ -107,12 +112,19 @@ func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 		if lease.Epoch > st.Epoch {
 			st.Epoch = lease.Epoch
 		}
+		if err := s.recordTake(ctx, st, lease); err != nil {
+			return err
+		}
+		if key = s.AnswerKey; key != nil {
+			return nil
+		}
 		var err error
 		key, err = st.EnsureCoordinatorKey()
 
 		return err
 	}); err != nil {
-		return 0, err
+		// Not kept for a lease's length by a machine that does not use it.
+		return 0, errors.Join(err, s.Baton.Release(ctx, lease))
 	}
 	s.signKey.Store(&key)
 	s.lease.Store(&lease)
@@ -126,18 +138,26 @@ func (s *Server) TakeRole(ctx context.Context) (uint64, error) {
 // Handler routes the wire.
 func (s *Server) Handler() http.Handler {
 	s.verifier.Now = s.Now
+	if s.AnswerKey != nil {
+		// It answers before it holds the baton too: that it does not.
+		s.signKey.Store(&s.AnswerKey)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+mesh.PathJoin, s.join)
 	mux.HandleFunc("GET "+mesh.PathBadges, s.badges)
 	mux.HandleFunc("GET "+mesh.PathWait, s.wait)
 	mux.HandleFunc("GET "+mesh.PathQuota, s.quota)
 	mux.HandleFunc("POST "+mesh.PathReport, s.report)
+	mux.HandleFunc("GET "+mesh.PathSuccession, s.succession)
+	mux.HandleFunc("POST "+mesh.PathSuccession, s.offer)
+	mux.HandleFunc("POST "+mesh.PathHandback, s.handback)
+	mux.HandleFunc("GET "+mesh.PathProbe, s.probe)
 	mux.HandleFunc("GET "+mesh.PathHealthz, func(w http.ResponseWriter, _ *http.Request) {
 		writeWire(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET "+mesh.PathReadyz, s.ready)
 
-	return s.logRequests(s.signAnswers(requireProtocol(mux)))
+	return s.logRequests(s.signAnswers(requireProtocol(s.standingBy(mux))))
 }
 
 func (s *Server) badges(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +180,7 @@ func (s *Server) badges(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	resp.Version = badgeVersion(state, member.Accounts, epoch)
+	resp.Version = badgeVersion(state, member, epoch)
 	if s.betweenSealAndVersion != nil {
 		s.betweenSealAndVersion()
 	}
@@ -205,6 +225,9 @@ func (s *Server) sealOne(ctx context.Context, member vault.Member, number int, e
 	} else {
 		// Without the baton nothing is renewed, here either: the account is
 		// handed out as stored while its token is still worth handing out.
+		err = refresh.ErrNotRenewable
+	}
+	if errors.Is(err, refresh.ErrNotRenewable) {
 		if account, left, err = s.Keyring.storedAccount(ref); err == nil && left < neverIssueBelow {
 			return mesh.SealedBadge{}, "not-renewing"
 		}
@@ -237,6 +260,8 @@ func unavailableCode(err error) string {
 		return "exported"
 	case errors.Is(err, refresh.ErrQuarantined):
 		return "needs-login"
+	case errors.Is(err, refresh.ErrCopyBehind):
+		return "copy-behind"
 	case errors.Is(err, credential.ErrNoRefreshToken):
 		return "cannot-renew"
 	case errors.Is(err, vault.ErrNoSuchAccount):
@@ -277,12 +302,17 @@ func (s *Server) wait(w http.ResponseWriter, r *http.Request) {
 		// Re-read the member too: an assignment changed by `team assign`
 		// changes what the version covers.
 		current := state.FindMember(member.ID)
+		if current == nil && s.AnswerKey != nil {
+			s.notServed(w)
+
+			return
+		}
 		if current == nil {
 			writeError(w, http.StatusUnauthorized, mesh.CodeUnknownMember, "this member was revoked")
 
 			return
 		}
-		version := badgeVersion(state, current.Accounts, epoch)
+		version := badgeVersion(state, *current, epoch)
 		if version != known {
 			writeWire(w, http.StatusOK, mesh.WaitResponse{Changed: true, Version: version, Epoch: epoch})
 
@@ -323,7 +353,11 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 // refusal and answers false. It reads the body, up to maxJoinBody, and puts
 // it back for the handler.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (vault.Member, bool) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJoinBody))
+	limit := int64(maxJoinBody)
+	if r.URL.Path == mesh.PathSuccession {
+		limit = mesh.MaxSuccessionBody
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, mesh.CodeBadRequest, "the body is too large")
 
@@ -348,6 +382,16 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (vault.Mem
 	switch {
 	case errors.Is(err, mesh.ErrUnknownMember):
 		s.event(r.Context(), observability.EventBadgeDenied, slog.String("code", mesh.CodeUnknownMember))
+		if s.AnswerKey != nil {
+			s.notServed(w)
+
+			return vault.Member{}, false
+		}
+		if r.URL.Path == mesh.PathSuccession && state.AwaitsLogin() {
+			awaitingLogin(w)
+
+			return vault.Member{}, false
+		}
 		writeError(w, http.StatusUnauthorized, mesh.CodeUnknownMember, "this member is not known here: revoked, or its join expired")
 
 		return vault.Member{}, false
@@ -365,26 +409,6 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (vault.Mem
 	}
 
 	return member, true
-}
-
-// badgeVersion changes whenever any badge the member would receive changes:
-// a renewal, an export, a quarantine, a new epoch, a new assignment. It is a
-// hash, so it says that something changed and nothing about the tokens.
-func badgeVersion(state *vault.State, accounts []int, epoch uint64) string {
-	h := sha256.New()
-	fmt.Fprintf(h, "kyomei-badge-version-v1|%d", epoch)
-	for _, number := range accounts {
-		fmt.Fprintf(h, "|%d", number)
-		account, err := state.Resolve(fmt.Sprint(number))
-		if err != nil {
-			h.Write([]byte(":gone"))
-
-			continue
-		}
-		fmt.Fprintf(h, ":%s:%t:%t", accessTokenIn(account.OAuth), account.ExportedAt != nil, account.Quarantined)
-	}
-
-	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // RenewLoop keeps every account a member receives above the reissue
@@ -422,6 +446,9 @@ func (s *Server) CheckOnce(ctx context.Context) {
 
 		return
 	}
+	s.compareRestored(ctx, state)
+	s.nameSuccessors(ctx, state)
+	s.endOpenCopies(ctx, state)
 	s.readUsage(ctx, state)
 	for _, number := range state.AssignedAccounts() {
 		ref := fmt.Sprint(number)
@@ -451,40 +478,4 @@ func (s *Server) event(ctx context.Context, e observability.Event, attrs ...slog
 func (s *Server) internal(w http.ResponseWriter, r *http.Request, err error) {
 	s.Log.ErrorContext(r.Context(), "request failed", slog.String("path", r.URL.Path), slog.String("error", err.Error()))
 	writeError(w, http.StatusInternalServerError, mesh.CodeInternal, "the coordinator could not answer; see its log")
-}
-
-// logRequests writes one line per request: the boundary, not the inside. The
-// query is left out -- it carries nothing secret today, and a log that never
-// holds one cannot leak one later.
-func (s *Server) logRequests(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := s.Now()
-		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(rec, r)
-		s.Log.InfoContext(r.Context(), "request",
-			slog.String("method", r.Method), slog.String("path", r.URL.Path),
-			slog.Int("protocol", mesh.ProtocolOf(r.Header)),
-			slog.Int("status", rec.status), slog.Duration("took", s.Now().Sub(start)))
-	})
-}
-
-type statusRecorder struct {
-	http.ResponseWriter
-	status int
-}
-
-func (r *statusRecorder) WriteHeader(code int) {
-	r.status = code
-	r.ResponseWriter.WriteHeader(code)
-}
-
-func writeWire(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeWire(w, status, mesh.ErrorBody{Error: mesh.ErrorDetail{Code: code, Message: message}})
 }

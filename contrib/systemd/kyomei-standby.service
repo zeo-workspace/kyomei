@@ -1,0 +1,24 @@
+# A successor (docs/TEAM-MEMBER-PROPOSAL.md §10.7): keeps copies of the
+# accounts the operator chose, and stands in for the coordinator after it has
+# been silent for a while. Two things come first:
+#   on the coordinator   kyomei team successor NAME --accounts REF
+#   on this machine      join by invite, and a tunnel of its own that leads to
+#                        127.0.0.1:7651
+# Install: copy to ~/.config/systemd/user/, set the tunnel's address below, then
+#   systemctl --user daemon-reload && systemctl --user enable --now kyomei-standby.service
+#   loginctl enable-linger     the service outlives your logout
+[Unit]
+Description=kyomei: stand in for the team coordinator while it is away
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/kyomei standby --tunnel-url https://CHANGE-ME.example.com
+Restart=on-failure
+RestartSec=30
+# 3 is final: this machine is no longer a successor, and its copies are
+# deleted; or the coordinator needs a newer kyomei here.
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=default.target

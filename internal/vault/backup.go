@@ -29,11 +29,16 @@ type TeamSnapshot struct {
 	// zero would be refused by every member.
 	Epoch   uint64   `json:"epoch"`
 	Members []Member `json:"members,omitempty"`
-	// CoordinatorKey is the one secret here: the seed invited members pinned
-	// the public half of. A restored coordinator without it would be refused
-	// by each of them. PublicURL is where they reach it.
+	// CoordinatorKey is a secret: the seed invited members pinned the public
+	// half of. A restored coordinator without it would be refused by each of
+	// them. PublicURL is where they reach it.
 	CoordinatorKey []byte `json:"coordinatorKey,omitempty"`
 	PublicURL      string `json:"publicUrl,omitempty"`
+	Arbiter        string `json:"arbiter,omitempty"`
+	ArbiterID      string `json:"arbiterId,omitempty"`
+	// CopyKey opens what a successor that stands in gives back: without it a
+	// restored coordinator could not read the logins renewed since.
+	CopyKey []byte `json:"copyKey,omitempty"`
 }
 
 // TeamRestored is what RestoreBackup did with a backup's team.
@@ -53,14 +58,17 @@ type TeamRestored struct {
 // here is the one the other vault now owns. Join requests still pending are
 // skipped too; they expire in minutes.
 func (st *State) Backup(now time.Time) Bundle {
-	bundle := Bundle{Kind: ExportBackup, ExportedAt: now.UTC(), Accounts: []ExportedAccount{}, Team: &TeamSnapshot{Epoch: st.Epoch, CoordinatorKey: st.CoordinatorKey, PublicURL: st.PublicURL}}
+	bundle := Bundle{Kind: ExportBackup, ExportedAt: now.UTC(), Accounts: []ExportedAccount{}, Team: &TeamSnapshot{
+		Epoch: st.Epoch, CoordinatorKey: st.CoordinatorKey, PublicURL: st.PublicURL,
+		Arbiter: st.Arbiter, ArbiterID: st.ArbiterID, CopyKey: st.CopyKey,
+	}}
 	for _, a := range st.Accounts {
 		if a.ExportedAt != nil {
 			continue
 		}
 		bundle.Accounts = append(bundle.Accounts, ExportedAccount{
 			Alias: a.Alias, Email: a.Email, AccountUUID: a.AccountUUID, OAuth: a.OAuth, Identity: a.Identity,
-			Number: a.Number, LongLived: a.LongLived,
+			Number: a.Number, LongLived: a.LongLived, CopyVersion: a.Copy.Version,
 		})
 	}
 	for _, m := range st.Members {
@@ -69,7 +77,7 @@ func (st *State) Backup(now time.Time) Bundle {
 		}
 		// When a member last fetched a badge says nothing a restore needs,
 		// and would make every fetch look like a change worth backing up.
-		m.LastSeenAt = nil
+		m.LastSeenAt, m.LastCopyAt = nil, nil
 		bundle.Team.Members = append(bundle.Team.Members, m)
 	}
 
@@ -106,6 +114,9 @@ func (st *State) RestoreBackup(b Bundle) ([]Restored, TeamRestored, error) {
 	// slotOf maps a slot number in the backed-up vault to the slot the same
 	// account has here.
 	slotOf := map[int]int{}
+	// The versions of another arbiter than this vault's say nothing here: any
+	// renewal that this one knows of counts as later.
+	comparable := b.Team == nil || st.ArbiterID == "" || st.ArbiterID == b.Team.ArbiterID
 	for _, in := range b.Accounts {
 		tokens, err := credential.ReadTokens(in.OAuth)
 		if err != nil {
@@ -119,9 +130,16 @@ func (st *State) RestoreBackup(b Bundle) ([]Restored, TeamRestored, error) {
 		if err != nil {
 			return nil, TeamRestored{}, err
 		}
-		if in.LongLived && r.Outcome != Kept {
+		if r.Outcome != Kept {
 			if slot, err := st.Resolve(fmt.Sprint(r.Number)); err == nil {
-				slot.LongLived = true
+				slot.LongLived = in.LongLived
+				// Not a new login: if the account was renewed since, by a
+				// successor or by the machine that was backed up, this token
+				// is spent. The arbiter's version says so.
+				slot.Copy = CopyState{Restored: slot.HasRefreshToken()}
+				if comparable {
+					slot.Copy.Version = in.CopyVersion
+				}
 			}
 		}
 		if in.Number != 0 {
@@ -140,6 +158,12 @@ func (st *State) RestoreBackup(b Bundle) ([]Restored, TeamRestored, error) {
 	}
 	if st.PublicURL == "" {
 		st.PublicURL = b.Team.PublicURL
+	}
+	if len(st.CopyKey) == 0 {
+		st.CopyKey = b.Team.CopyKey
+	}
+	if st.Arbiter == "" {
+		st.Arbiter, st.ArbiterID = b.Team.Arbiter, b.Team.ArbiterID
 	}
 	team.Epoch = st.Epoch
 	for _, m := range b.Team.Members {
@@ -161,7 +185,20 @@ func (st *State) RestoreBackup(b Bundle) ([]Restored, TeamRestored, error) {
 			}
 			accounts = append(accounts, slot)
 		}
-		m.Accounts, m.LastSeenAt = accounts, nil
+		var copies []int
+		for _, n := range m.Successor {
+			slot, ok := slotOf[n]
+			if !ok {
+				continue
+			}
+			copies = append(copies, slot)
+			if a, err := st.Resolve(fmt.Sprint(slot)); err == nil && a.Copy.Alone() {
+				// The login stayed as it was here, and only now is it known
+				// that a successor may have renewed it.
+				a.Copy = CopyState{Version: a.Copy.Version, Restored: true}
+			}
+		}
+		m.Accounts, m.Successor, m.LastSeenAt = accounts, copies, nil
 		st.Members = append(st.Members, m)
 		team.MembersAdded++
 	}

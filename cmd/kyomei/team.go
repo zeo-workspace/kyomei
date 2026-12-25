@@ -16,7 +16,7 @@ import (
 // on its next read.
 func (a *app) team(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageError{"team needs a subcommand: list, pending, invite, access, approve, assign, person, revoke, usage"}
+		return usageError{"team needs a subcommand: list, pending, invite, access, approve, assign, person, successor, revoke, usage"}
 	}
 	switch sub, rest := args[0], args[1:]; sub {
 	case "list":
@@ -33,6 +33,8 @@ func (a *app) team(ctx context.Context, args []string) error {
 		return a.teamAssign(ctx, rest)
 	case "person":
 		return a.teamPerson(ctx, rest)
+	case "successor":
+		return a.teamSuccessor(ctx, rest)
 	case "revoke":
 		return a.teamRevoke(ctx, rest)
 	case "usage":
@@ -54,6 +56,10 @@ type memberView struct {
 	// Person is whose machine it is; the member's own name when the operator
 	// named nobody.
 	Person string `json:"person"`
+	// Successor are the accounts whose login it holds a copy of, and
+	// LastCopyAt when it last fetched them.
+	Successor  []int      `json:"successor,omitempty"`
+	LastCopyAt *time.Time `json:"lastCopyAt,omitempty"`
 }
 
 // inviteListView is an invite waiting to be used, as `team list` shows it:
@@ -94,6 +100,7 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 		views = append(views, memberView{
 			ID: m.ID, Name: m.Name, Code: m.Code, Status: status, Accounts: accounts,
 			RequestedAt: m.RequestedAt, ApprovedAt: m.ApprovedAt, LastSeenAt: m.LastSeenAt, Person: m.PersonName(),
+			Successor: m.Successor, LastCopyAt: m.LastCopyAt,
 		})
 	}
 	state.ExpireInvites(a.now())
@@ -123,7 +130,7 @@ func (a *app) teamList(args []string, onlyPending bool) error {
 		if v.LastSeenAt != nil {
 			seen = a.now().Sub(*v.LastSeenAt).Round(time.Second).String() + " ago"
 		}
-		rows.add(v.Person, v.Name, fmt.Sprintf("%s\t%s\t%s\taccounts %v\tseen %s", v.Name, v.Code, v.Status, v.Accounts, seen))
+		rows.add(v.Person, v.Name, fmt.Sprintf("%s\t%s\t%s\taccounts %v\tseen %s", v.Name, v.Code, v.Status, v.Accounts, seen)+successorNote(v, a.now()))
 	}
 	rows.print(a.stdout)
 	if !onlyPending {

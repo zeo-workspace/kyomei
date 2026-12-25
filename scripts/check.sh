@@ -31,13 +31,14 @@ set -euo pipefail
 # Each hint is a command that works on this machine (Gentoo + local overlay),
 # with an upstream fallback for machines that are not.
 #
-# openssl and cosign belong to stage 4: the tests of the release's signature run
-# them for real, and fail without them.
+# openssl, cosign and node belong to stage 4: the tests of the release's signature
+# and of the arbiter Worker run them for real, and fail without them.
 readonly GATE_TOOLS=(
 	"go|emerge -av dev-lang/go  -- or install from https://go.dev/dl/"
 	"staticcheck|emerge -av dev-go/staticcheck  -- or go install honnef.co/go/tools/cmd/staticcheck@latest"
 	"openssl|emerge -av dev-libs/openssl  -- or install from https://openssl-library.org/source/"
 	"cosign|emerge -av app-containers/cosign  -- or install from https://docs.sigstore.dev/cosign/system_config/installation/"
+	"node|emerge -av net-libs/nodejs  -- or install from https://nodejs.org/"
 	"gitleaks|emerge -av dev-vcs/gitleaks  -- or install from https://github.com/gitleaks/gitleaks#installing"
 	"opengrep|emerge -av dev-util/opengrep-bin  -- or install from https://github.com/opengrep/opengrep#installation"
 )

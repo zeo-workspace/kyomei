@@ -35,7 +35,7 @@ const gateRunnerRelPath = "scripts/check.sh"
 
 // gateTools is every executable the runner requires. The order is the stage
 // order, because that is the order a missing tool is reported in.
-var gateTools = []string{"go", "staticcheck", "openssl", "cosign", "gitleaks", "opengrep"}
+var gateTools = []string{"go", "staticcheck", "openssl", "cosign", "node", "gitleaks", "opengrep"}
 
 // installHintRe recognises an actionable installation command: a package
 // manager invocation or a URL. R4.3 demands the runner print one, but pinning

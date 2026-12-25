@@ -38,6 +38,10 @@ type accountView struct {
 	// Disabled (0.9.0): held out of the automatic swap and picks.
 	Disabled bool `json:"disabled"`
 
+	// CopyBehind: a successor renewed the account and its new login has not
+	// arrived; poolStatus is then "behind".
+	CopyBehind bool `json:"copyBehind,omitempty"`
+
 	// Plan and Usage (0.5.0) come from the credential and kyomei's quota
 	// cache; both optional, so a surface written for 0.4.0 still parses.
 	Plan  *planView  `json:"plan,omitempty"`
@@ -64,6 +68,8 @@ func (a *app) describe(state *vault.State, acct vault.Account) accountView {
 	}
 	if acct.ExportedAt != nil {
 		view.PoolStatus = "exported"
+	} else if acct.Copy.IsBehind() {
+		view.PoolStatus, view.CopyBehind = "behind", true
 	}
 	if until, known := loginExpiry(acct); known {
 		until = until.UTC().Truncate(time.Second)

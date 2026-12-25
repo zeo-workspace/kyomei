@@ -37,6 +37,12 @@ type Renewal struct {
 	Renewer Renewer
 	Events  *observability.Emitter
 	Now     func() time.Time
+	// Gate, when set, is asked under the vault lock right before an account's
+	// refresh token is used. An error stops the renewal and nothing of it is
+	// recorded, except that the login here is an old one; what the gate writes
+	// on the account is kept with the renewal's outcome, whatever that is. Nil:
+	// this vault is the only one with the token.
+	Gate func(ctx context.Context, st *vault.State, account *vault.Account) error
 
 	// underWay is held for reading by each renewal (Settle).
 	underWay sync.RWMutex
@@ -64,6 +70,14 @@ func (r *Renewal) Settle(limit time.Duration) bool {
 		return false
 	}
 }
+
+// ErrNotRenewable reports a renewal the gate refused: another machine may be
+// the one renewing the account now.
+var ErrNotRenewable = errors.New("refresh: this machine may not renew the account now")
+
+// ErrCopyBehind reports an account that another machine renewed since this
+// vault's copy of it was made. Its copy ends this, or a new login.
+var ErrCopyBehind = errors.New("refresh: a successor renewed the account and this machine does not have the new login yet; it comes when that machine is back, or log in again with `kyomei add`")
 
 // EnsureFresh returns account ref with at least minLife left on its access
 // token, renewing it when it has less.
@@ -98,6 +112,10 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 
 		return vault.Account{}, &FailedRenewal{Account: account.Number, Code: code, Err: ErrQuarantined}
 	}
+	if account.Copy.IsBehind() {
+		// Whatever its access token says: the renewal made elsewhere revoked it.
+		return vault.Account{}, fmt.Errorf("account %d: %w", account.Number, ErrCopyBehind)
+	}
 	tokens, err := credential.ReadTokens(account.OAuth)
 	if err != nil {
 		return vault.Account{}, fmt.Errorf("account %d: %w", account.Number, err)
@@ -113,6 +131,7 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 	number := account.Number
 	var result vault.Account
 	var failed *FailedRenewal
+	var behind error
 
 	r.underWay.RLock()
 	defer r.underWay.RUnlock()
@@ -142,6 +161,18 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), uninterrupted)
 		defer cancel()
+		if r.Gate != nil {
+			if err := r.Gate(ctx, st, current); err != nil {
+				err = fmt.Errorf("account %d: %w: %w", number, ErrNotRenewable, err)
+				if current.Copy.IsBehind() {
+					behind = err
+
+					return nil
+				}
+
+				return err
+			}
+		}
 		grant, err := r.Renewer.Renew(ctx, snapshot)
 		if err != nil {
 			// Persisted, not returned: the failure is recorded under the
@@ -193,6 +224,9 @@ func (r *Renewal) EnsureFresh(ctx context.Context, ref string, minLife time.Dura
 	})
 	if err != nil {
 		return vault.Account{}, err
+	}
+	if behind != nil {
+		return vault.Account{}, behind
 	}
 	if failed != nil {
 		return vault.Account{}, failed

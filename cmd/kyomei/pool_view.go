@@ -100,6 +100,7 @@ var poolReasons = map[string]string{
 var poolLeftOut = map[string]string{
 	strategy.PoolNoReading:   "no recent reading",
 	strategy.ReasonPlanEnded: "plan ended",
+	strategy.OutBehind:       "renewed by a successor",
 	strategy.HeldExtraUsage:  "extra usage",
 }
 

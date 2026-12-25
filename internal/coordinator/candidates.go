@@ -60,6 +60,9 @@ func candidatesOf(state *vault.State, cache *quota.Cache, placement *strategy.Pl
 			c.Out = strategy.OutQuarantined
 		case a.ExportedAt != nil:
 			c.Out = strategy.OutExported
+		case a.Copy.IsBehind():
+			// Another machine renewed it: what is here may be revoked.
+			c.Out = strategy.OutBehind
 		case usage.Paused():
 			// Its login is refused: no directory is moved there on its own.
 			c.Out = strategy.OutPaused

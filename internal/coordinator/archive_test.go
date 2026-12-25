@@ -219,6 +219,20 @@ func TestArchiveOutgoingKeepsTheCopyThatExpiresLater(t *testing.T) {
 			t.Errorf("slot acct-x does not hold the newer live login (slots: %d)", len(st.Accounts))
 		}
 	})
+
+	t.Run("a former successor may still have a copy: the arbiter hears of the newer login", func(t *testing.T) {
+		x := archiveAccount(2, "acct-x", "x@example.invalid", "z", 1*time.Hour)
+		x.Copy = vault.CopyState{Version: 4}
+		st := &vault.State{Version: 1, Arbiter: "https://arbiter.example.invalid", Accounts: []vault.Account{a, x}}
+		live := archiveDoc(t, hostCreds(fullOAuth("x", testNow.Add(8*time.Hour))))
+		global := archiveDoc(t, hostGlobal(identityOf("acct-x", "x@example.invalid")))
+		if _, err := archiveOutgoing(st, archiveTarget, live, global, a); err != nil {
+			t.Fatal(err)
+		}
+		if got := accountByUUID(st, "acct-x").Copy; got != (vault.CopyState{Version: 4, Fresh: true}) {
+			t.Errorf("copy = %+v, want a login still to be announced", got)
+		}
+	})
 }
 
 // --- badge (no refreshToken) ------------------------------------------------

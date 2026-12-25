@@ -82,6 +82,11 @@ func (a *app) export(ctx context.Context, args []string) error {
 		}
 		bundle := vault.Bundle{Kind: kind, ExportedAt: a.now().UTC()}
 		for _, acct := range accounts {
+			if kind == vault.ExportFull {
+				if err := st.CheckMayLeave(acct.Number); err != nil {
+					return err
+				}
+			}
 			travelling, err := vault.ExportAccount(acct, kind)
 			if err != nil {
 				return err

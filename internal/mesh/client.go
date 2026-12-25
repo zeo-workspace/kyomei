@@ -33,6 +33,20 @@ var ErrNotTheCoordinator = errors.New("mesh: the answer is not signed by the coo
 // join that expired before approval.
 var ErrRefused = errors.New("mesh: the coordinator does not know this member (revoked, or the join expired)")
 
+// AnswerError is a coordinator's own refusal: a code to act on and a sentence.
+type AnswerError struct {
+	Status  int
+	Code    string
+	Message string
+	// Delegated: a successor said it, not the coordinator itself. What it does
+	// not know, the coordinator may.
+	Delegated bool
+}
+
+func (e *AnswerError) Error() string {
+	return fmt.Sprintf("HTTP %d %s: %s", e.Status, e.Code, e.Message)
+}
+
 // maxResponse bounds what the member reads back. A team's badges are a few
 // kilobytes; anything near this is not a kyomei coordinator.
 const maxResponse = 1 << 20
@@ -55,6 +69,10 @@ type Client struct {
 	// signed with (SignAnswer). An invite carries it; a member that joined
 	// by address has none and trusts the transport, as before.
 	CoordinatorPub ed25519.PublicKey
+	// Successors, when not nil, are the only other keys an answer may be signed
+	// with, whatever permission it shows: the coordinator asking one of its
+	// own knows better than a permission it gave weeks ago.
+	Successors []ed25519.PublicKey
 
 	HTTP *http.Client
 	Now  func() time.Time
@@ -105,8 +123,8 @@ func (c *Client) JoinWithInvite(ctx context.Context, inviteID string, proof []by
 // Badges fetches every badge this member may hold.
 func (c *Client) Badges(ctx context.Context) (BadgesResponse, error) {
 	var out BadgesResponse
-	protocol, err := c.do(ctx, http.MethodGet, PathBadges, nil, true, &out)
-	out.Protocol = protocol
+	protocol, signer, err := c.ask(ctx, http.MethodGet, PathBadges, nil, true, &out)
+	out.Protocol, out.Delegated = protocol, signer != nil && !signer.Equal(c.CoordinatorPub)
 
 	return out, err
 }
@@ -140,14 +158,39 @@ func (c *Client) Ready(ctx context.Context) (Ready, error) {
 // Under /v1/ a coordinator below MinProtocol is refused before its answer is
 // read; the probes are asked of a coordinator of any age.
 func (c *Client) do(ctx context.Context, method, path string, body []byte, signed bool, out any) (int, error) {
+	protocol, _, err := c.ask(ctx, method, path, body, signed, out)
+
+	return protocol, err
+}
+
+// signerOf answers whose signature an answer carries: the pinned coordinator's,
+// one of its successors', or nil for nobody this client trusts.
+func (c *Client) signerOf(h http.Header, status int, nonce string, body []byte) ed25519.PublicKey {
+	if VerifyAnswer(h, c.CoordinatorPub, status, nonce, body) {
+		return c.CoordinatorPub
+	}
+	if c.Successors == nil {
+		return verifyDelegated(h, c.CoordinatorPub, c.Now(), status, nonce, body)
+	}
+	for _, key := range c.Successors {
+		if VerifyAnswer(h, key, status, nonce, body) {
+			return key
+		}
+	}
+
+	return nil
+}
+
+// ask is do, and also answers who signed: nil without a pinned key.
+func (c *Client) ask(ctx context.Context, method, path string, body []byte, signed bool, out any) (int, ed25519.PublicKey, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, fmt.Errorf("mesh: building %s %s: %w", method, path, err)
+		return 0, nil, fmt.Errorf("mesh: building %s %s: %w", method, path, err)
 	}
 	req.Header.Set(ProtocolHeader, strconv.Itoa(Protocol))
 	rawNonce := make([]byte, 16)
 	if _, err := rand.Read(rawNonce); err != nil {
-		return 0, fmt.Errorf("mesh: generating a nonce: %w", err)
+		return 0, nil, fmt.Errorf("mesh: generating a nonce: %w", err)
 	}
 	nonce := hex.EncodeToString(rawNonce)
 	req.Header.Set(NonceHeader, nonce)
@@ -160,64 +203,72 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, signe
 	}
 	if signed {
 		if err := Sign(req, body, c.MemberID, c.Keys.Sign, c.Now()); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("mesh: %s %s: %w", method, path, err)
+		return 0, nil, fmt.Errorf("mesh: %s %s: %w", method, path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return 0, fmt.Errorf("mesh: reading %s %s: %w", method, path, err)
+		return 0, nil, fmt.Errorf("mesh: reading %s %s: %w", method, path, err)
 	}
 	protocol := ProtocolOf(resp.Header)
 	underV1 := strings.HasPrefix(path, "/v1/")
 	tooOld := underV1 && protocol < MinProtocol
 	// Checked only on an answer shaped like the coordinator's: an edge page
 	// is reported as what it is, and a too-old coordinator signs nothing.
-	impostor := underV1 && !tooOld && c.CoordinatorPub != nil && !VerifyAnswer(resp.Header, c.CoordinatorPub, resp.StatusCode, nonce, raw)
+	var signer ed25519.PublicKey
+	if underV1 && !tooOld && c.CoordinatorPub != nil {
+		signer = c.signerOf(resp.Header, resp.StatusCode, nonce, raw)
+	}
+	impostor := underV1 && !tooOld && c.CoordinatorPub != nil && signer == nil
+	delegated := signer != nil && !signer.Equal(c.CoordinatorPub)
 
 	if resp.StatusCode/100 != 2 {
 		var e ErrorBody
 		_ = json.Unmarshal(raw, &e)
 		if e.Error.Code == "" && resp.StatusCode == http.StatusNotFound && resp.Header.Get(ProtocolHeader) != "" && !impostor {
 			// A coordinator's own 404, not an edge page: it says its protocol.
-			return protocol, fmt.Errorf("%w: %s %s", ErrNotServed, method, path)
+			return protocol, signer, fmt.Errorf("%w: %s %s", ErrNotServed, method, path)
 		}
 		if e.Error.Code == "" {
 			// Not the coordinator answering: Cloudflare's own page (403 from
 			// Access, 502/530 with the tunnel down) or a proxy in between.
-			return 0, fmt.Errorf("mesh: %s %s: HTTP %d from something other than the coordinator (Cloudflare Access refused, or the tunnel is down)", method, path, resp.StatusCode)
+			return 0, nil, fmt.Errorf("mesh: %s %s: HTTP %d from something other than the coordinator (Cloudflare Access refused, or the tunnel is down)", method, path, resp.StatusCode)
 		}
 		switch {
 		case tooOld:
-			return protocol, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
+			return protocol, signer, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
 		case impostor:
-			return protocol, ErrNotTheCoordinator
+			return protocol, signer, ErrNotTheCoordinator
 		case e.Error.Code == CodeInviteRefused:
-			return protocol, ErrInviteRefused
+			return protocol, signer, ErrInviteRefused
+		case delegated:
+			// Never ErrRefused or ErrPending: a successor knows the members it
+			// serves and no others, and those two end a member's service.
 		case e.Error.Code == CodePending:
-			return protocol, ErrPending
+			return protocol, signer, ErrPending
 		case e.Error.Code == CodeUnknownMember:
-			return protocol, ErrRefused
+			return protocol, signer, ErrRefused
 		case e.Error.Code == CodeUpgradeRequired:
-			return protocol, fmt.Errorf("%w: %s", ErrUpgradeRequired, e.Error.Message)
+			return protocol, signer, fmt.Errorf("%w: %s", ErrUpgradeRequired, e.Error.Message)
 		}
 
-		return protocol, fmt.Errorf("mesh: %s %s: HTTP %d %s: %s", method, path, resp.StatusCode, e.Error.Code, e.Error.Message)
+		return protocol, signer, fmt.Errorf("mesh: %s %s: %w", method, path, &AnswerError{Status: resp.StatusCode, Code: e.Error.Code, Message: e.Error.Message, Delegated: delegated})
 	}
 	if tooOld {
-		return protocol, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
+		return protocol, signer, fmt.Errorf("%w: it speaks protocol %d, this machine needs %d", ErrCoordinatorTooOld, protocol, MinProtocol)
 	}
 	if impostor {
-		return protocol, ErrNotTheCoordinator
+		return protocol, signer, ErrNotTheCoordinator
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return protocol, fmt.Errorf("mesh: decoding %s %s: %w", method, path, err)
+		return protocol, signer, fmt.Errorf("mesh: decoding %s %s: %w", method, path, err)
 	}
 
-	return protocol, nil
+	return protocol, signer, nil
 }

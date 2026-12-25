@@ -80,6 +80,8 @@ func (a *app) printAccount(v accountView, active bool, running map[string][]stri
 		fmt.Fprintf(a.stdout, "     re-login needed — its refresh token was refused; run: kyomei add --email %s\n", orDash(v.Email))
 	case v.PoolStatus == "exported":
 		fmt.Fprintln(a.stdout, "     exported — it renews in the vault it was moved to, not here")
+	case v.CopyBehind:
+		fmt.Fprintln(a.stdout, "     renewed by a successor — usable again when its login arrives")
 	case v.AccessOnly:
 		fmt.Fprintln(a.stdout, "     access only — usable until its token expires, never renewed")
 	}

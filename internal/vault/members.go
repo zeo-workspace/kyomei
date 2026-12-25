@@ -14,13 +14,18 @@ import (
 // halves never leave the member. A pending member asked to join and waits for
 // the operator to compare its code and approve it.
 type Member struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	Code        string     `json:"code"`
-	SignPub     []byte     `json:"signPub"`
-	EncPub      []byte     `json:"encPub"`
-	Pending     bool       `json:"pending,omitempty"`
-	Accounts    []int      `json:"accounts,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Code     string `json:"code"`
+	SignPub  []byte `json:"signPub"`
+	EncPub   []byte `json:"encPub"`
+	Pending  bool   `json:"pending,omitempty"`
+	Accounts []int  `json:"accounts,omitempty"`
+	// Successor are the accounts whose refresh token this member holds a copy
+	// of, to renew them while the coordinator is away (successors.go), and
+	// LastCopyAt when it last fetched that copy.
+	Successor   []int      `json:"successor,omitempty"`
+	LastCopyAt  *time.Time `json:"lastCopyAt,omitempty"`
 	RequestedAt time.Time  `json:"requestedAt"`
 	ApprovedAt  *time.Time `json:"approvedAt,omitempty"`
 	LastSeenAt  *time.Time `json:"lastSeenAt,omitempty"`
@@ -149,6 +154,11 @@ func (st *State) Assign(ref string, accounts []int) (*Member, error) {
 	if err := st.checkAccounts(accounts); err != nil {
 		return nil, err
 	}
+	for _, n := range m.Successor {
+		if !slices.Contains(accounts, n) {
+			return nil, fmt.Errorf("%w: %s, account %d", ErrHoldsCopy, m.Name, n)
+		}
+	}
 	m.Accounts = slices.Clone(accounts)
 
 	return m, nil
@@ -214,5 +224,6 @@ func (st *State) checkAccounts(accounts []int) error {
 func (st *State) dropAccountFromMembers(number int) {
 	for i := range st.Members {
 		st.Members[i].Accounts = slices.DeleteFunc(st.Members[i].Accounts, func(n int) bool { return n == number })
+		st.Members[i].Successor = slices.DeleteFunc(st.Members[i].Successor, func(n int) bool { return n == number })
 	}
 }

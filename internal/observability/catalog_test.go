@@ -99,6 +99,10 @@ var laterEvents = []Event{
 	// 2026-12-24: a banked limit reset is used up by hand and cannot be given
 	// back; the line is what says whose, when, and what came of it.
 	"limit-reset",
+	// 2026-12-24: a successor renewed the team's logins in the coordinator's
+	// place (docs/TEAM-MEMBER-PROPOSAL.md §10.7); each change of hands explains
+	// whose token was in use when.
+	"succession",
 }
 
 // permittedLevels are the four levels section 7 gives a meaning to: ERROR = a

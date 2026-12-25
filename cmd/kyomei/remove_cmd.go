@@ -34,6 +34,9 @@ func (a *app) remove(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		if err := st.CheckNotShared(account.Number); err != nil {
+			return err
+		}
 		removed, dirs = *account, nil
 		for _, d := range st.Deliveries {
 			if d.Account == removed.Number {

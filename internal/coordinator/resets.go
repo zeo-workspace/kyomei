@@ -83,6 +83,8 @@ func (k *Keyring) ListResets(ctx context.Context, ref string) ([]AccountResets, 
 			one.Skipped = "quarantined"
 		case account.ExportedAt != nil:
 			one.Skipped = "exported"
+		case account.Copy.IsBehind():
+			one.Skipped = "copy-behind"
 		case account.LongLived:
 			one.Skipped = "long-lived"
 		case usage.LastError == "http-429" && k.Renewal.Now().Before(usage.NextReadAt):

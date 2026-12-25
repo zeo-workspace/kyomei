@@ -37,6 +37,9 @@ type statusView struct {
 	// ReportUsage is whether this machine tells the coordinator its token
 	// counts (`kyomei report-usage`); its session counts it always tells.
 	ReportUsage bool `json:"reportUsage"`
+	// Standby is set on a successor: the copies it keeps, and whether it
+	// stands in for the coordinator now.
+	Standby *standbyStatus `json:"standby,omitempty"`
 }
 
 type coordinatorStatus struct {
@@ -101,6 +104,7 @@ func (a *app) status(ctx context.Context, args []string) error {
 	view.Watch = a.watchStatus()
 	usage, _ := a.countedUsage(ctx)
 	view.ReportUsage = usage.EnabledFor(onDisk.MemberID)
+	view.Standby = a.standbyStatus()
 	view.Problems = statusProblems(view)
 	view.Notices = []string{}
 	if h, err := a.readPolicyHealth(); err == nil {
@@ -143,6 +147,9 @@ func (a *app) status(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.stdout, "watch       %s\n", view.Watch.line(a.now()))
 	fmt.Fprintf(a.stdout, "usage       %s\n", reportUsageLine(view.ReportUsage))
+	if view.Standby != nil {
+		fmt.Fprintf(a.stdout, "standby     %s\n", view.Standby.line(a.now()))
+	}
 	for _, n := range view.Notices {
 		fmt.Fprintf(a.stdout, "notice      %s\n", n)
 	}

@@ -94,6 +94,9 @@ type ExportedAccount struct {
 	// the long-lived mark because a backup restores the vault it came from.
 	Number    int  `json:"number,omitempty"`
 	LongLived bool `json:"longLived,omitempty"`
+	// CopyVersion (backup only) is CopyState.Version: a restored vault finds
+	// out from the arbiter whether a successor renewed the account since.
+	CopyVersion uint64 `json:"copyVersion,omitempty"`
 }
 
 type kdfParams struct {

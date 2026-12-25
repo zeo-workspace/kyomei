@@ -83,6 +83,10 @@ const (
 	// Added with the StopFailure hook (2026-12-24): Claude Code said a turn
 	// ended because of its account, before kyomei's own reading did.
 	EventSessionFailure Event = "session-failure"
+
+	// Added with the second coordinator (2026-12-24): who renews the team's
+	// logins changed hands, or a login came from another machine's copy.
+	EventSuccession Event = "succession"
 )
 
 // ---------------------------------------------------------------------------
@@ -249,6 +253,10 @@ var eventDescriptors = map[Event]Descriptor{
 	// WARN: the session stopped, and the read this causes usually moves its
 	// folder. A failure only a human repairs also reaches the desktop.
 	EventSessionFailure: {slog.LevelWarn, "a session's turn ended because of its account"},
+
+	// WARN: a coordinator went missing, or came back. Badges kept coming, but
+	// somebody should know which machine they come from.
+	EventSuccession: {slog.LevelWarn, "the role of coordinator, or a login, passed between the coordinator and a successor"},
 }
 
 // Describe returns what the catalog knows about e, and whether it knows it at

@@ -32,6 +32,10 @@ func (a *app) teamRevoke(ctx context.Context, args []string) error {
 	if (name == "") == (whose == "") {
 		return usageError{"team revoke needs NAME, or --person PERSON, and not both"}
 	}
+	copies, err := a.revokedSuccessors(ctx, name, whose, *keepBadges)
+	if err != nil {
+		return err
+	}
 	var members []vault.Member
 	var invites []vault.Invite
 	if err := a.store.Update(ctx, func(st *vault.State) error {
@@ -69,7 +73,17 @@ func (a *app) teamRevoke(ctx context.Context, args []string) error {
 		a.keyring.Events.Emit(ctx, observability.EventMemberRevoked, slog.String("member", m.Name), slog.Bool("rotate", rotate))
 	}
 
-	return a.endBadges(ctx, members, invites, rotate)
+	// What a successor held is a full login, not a badge: its accounts are
+	// renewed by endCopies, which says what it means when one is not.
+	for i, m := range members {
+		members[i].Accounts = slices.DeleteFunc(slices.Clone(m.Accounts), func(n int) bool { return slices.Contains(copies[m.Name], n) })
+	}
+	err = a.endBadges(ctx, members, invites, rotate)
+	for who, accounts := range copies {
+		err = errors.Join(err, a.endCopies(ctx, who, accounts))
+	}
+
+	return err
 }
 
 // revokedAccess takes what each of them had at the edge away: once per name,

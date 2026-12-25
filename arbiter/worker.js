@@ -3,15 +3,32 @@
 // several coordinators. It holds no account credential -- only who has the
 // baton, until when, under which epoch, and the last request time per key.
 //
-// Every request is signed by a coordinator's Ed25519 key, and only keys listed
-// in HOLDER_KEYS (comma-separated, base64url of the 32-byte public key) are
-// admitted. The holder IS the key: a coordinator restarted with the same key
-// takes its own baton back at once.
+// Every request is signed by a coordinator's Ed25519 key. Admitted are the keys
+// listed in HOLDER_KEYS (comma-separated, base64url of the 32-byte public key)
+// -- the leaders -- and the successors a leader names. The holder IS the key: a
+// coordinator restarted with the same key takes its own baton back at once.
 //
-//   POST /v1/baton/take     {"ts","ttlMs","floor","origin"}  -> {"epoch","ttlMs"}
+//   POST /v1/baton/take     {"ts","ttlMs","floor","origin"}  -> {"arbiter","epoch","ttlMs","versions"}
 //   POST /v1/baton/refresh  {"ts","ttlMs","epoch"}           -> {"epoch","ttlMs"}
 //   POST /v1/baton/release  {"ts","epoch"}                   -> {}
-//   POST /v1/roster         {"ts"}  -> {"now","holder","coordinators","members"}
+//   POST /v1/baton/announce {"ts","epoch","account","from","fresh"} -> {"version"}
+//   POST /v1/successors     {"ts","successors":[{"key","accounts"}]}   (a leader's key only) -> {}
+//   POST /v1/roster         {"ts"}  -> {"arbiter","now","holder","versions","coordinators","members"}
+//
+// The announcement (phase A3): a refresh token is single-use and several
+// machines hold a copy, so the holder announces each renewal BEFORE making it.
+// The number it gets is the version of the token that renewal leaves behind. A
+// copy with a lower version than the arbiter's may already be spent, whether
+// or not the renewal landed, and is never used -- save by the machine that made
+// that announcement and stopped before recording it, whose copy is all there
+// is. "account" is a hash of the account's id; no token, name or e-mail ever
+// comes here. A successor announces only the accounts it was named for, and has
+// no say in the epoch ("floor"). It hears of every version: that is how it learns
+// that a copy it still has was ended.
+//
+// "arbiter" is a random id made with the first state. The versions mean nothing
+// to an arbiter that is another one, or lost its memory: by the id a coordinator
+// tells, and does not go on as if nobody had renewed.
 //
 // The route: every other request on a member path (MEMBER_ROUTES) is forwarded
 // unchanged to the holder's "origin" -- its own tunnel, named in its take --
@@ -30,12 +47,16 @@ export const FORMAT = 1;
 export const MAX_LEASE_MS = 10 * 60 * 1000;
 export const CLOCK_SKEW_MS = 60 * 1000;
 const MAX_BODY = 4096;
+// The list of successors, which only a leader sends, names accounts too.
+const MAX_LIST_BODY = 256 * 1024;
 const BODY_WAIT_MS = 10 * 1000;
 const DOMAIN = "kyomei-arbiter-v1\n";
 const OPS = new Map([
   ["/v1/baton/take", "take"],
   ["/v1/baton/refresh", "refresh"],
   ["/v1/baton/release", "release"],
+  ["/v1/baton/announce", "announce"],
+  ["/v1/successors", "successors"],
   ["/v1/roster", "roster"],
 ]);
 const MAX_ORIGIN = 512;
@@ -43,20 +64,26 @@ export const ROSTER_FORMAT = 1;
 export const SEEN_EVERY_MS = 60 * 1000;
 export const FORGET_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_MEMBERS = 1000;
+export const MAX_ACCOUNTS = 256;
+export const MAX_SUCCESSORS = 32;
 
-// The member wire (internal/mesh/wire.go): path -> the one method it takes.
+// The member wire (internal/mesh): path -> the methods it takes.
 const MEMBER_ROUTES = new Map([
   ["/v1/join", "POST"],
   ["/v1/badges", "GET"],
   ["/v1/wait", "GET"],
   ["/v1/quota", "GET"],
+  ["/v1/report", "POST"],
+  ["/v1/succession", "GET, POST"],
+  ["/v1/handback", "POST"],
   ["/healthz", "GET"],
   ["/readyz", "GET"],
 ]);
 // The paths a member signs: a 200 there means the holder knows the member.
-const SIGNED_ROUTES = new Set(["/v1/badges", "/v1/wait", "/v1/quota"]);
+const SIGNED_ROUTES = new Set(["/v1/badges", "/v1/wait", "/v1/quota", "/v1/report", "/v1/succession"]);
 // Hop-by-hop headers (RFC 9110 §7.6.1) belong to one connection, not the request.
 const HOP = ["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "host", "content-length"];
+const ACCOUNT_ID = /^[0-9a-f]{16}$/;
 const MEMBER_ID = /^kyomei ([A-Za-z0-9_-]{1,64}):/;
 
 function json(status, body) {
@@ -103,6 +130,27 @@ function field(body, name, { min = 0, optional = false } = {}) {
 }
 
 class BadRequest extends Error {}
+
+// successorsField answers the list as key -> its accounts.
+function successorsField(body) {
+  const list = body.successors;
+  if (!Array.isArray(list) || list.length > MAX_SUCCESSORS) throw new BadRequest(`field "successors" must be a list of at most ${MAX_SUCCESSORS}`);
+  const named = {};
+  for (const s of list) {
+    if (typeof s?.key !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(s.key)) throw new BadRequest('field "successors" must hold base64url public keys');
+    if (!Array.isArray(s.accounts) || s.accounts.length > MAX_ACCOUNTS || !s.accounts.every((a) => typeof a === "string" && ACCOUNT_ID.test(a))) {
+      throw new BadRequest(`field "successors" must hold at most ${MAX_ACCOUNTS} accounts each, of 16 hexadecimal digits`);
+    }
+    named[s.key] = [...new Set(s.accounts)];
+  }
+  return named;
+}
+
+// versionsFor is every announced version as key sees it: "mine" says that key
+// made the last announcement, so nobody else can have spent that token.
+function versionsFor(st, key) {
+  return Object.entries(st.versions ?? {}).map(([account, v]) => ({ account, version: v.version, mine: v.by === key }));
+}
 
 // originField checks a holder's tunnel: https, scheme host and port only. Plain
 // http is taken only to loopback, and only where env.ALLOW_LOOPBACK_ORIGIN is
@@ -196,6 +244,12 @@ export class Arbiter {
     return this.serial(() => this.decide(checked));
   }
 
+  async known(key) {
+    if (allowedKeys(this.env).has(key)) return true;
+    const st = await this.storage.get("state");
+    return Object.hasOwn(st?.successors ?? {}, key);
+  }
+
   serial(work) {
     const run = this.queue.then(work);
     this.queue = run.catch(() => {});
@@ -239,11 +293,11 @@ export class Arbiter {
     // The key is a header: refuse a stranger before reading any of its body.
     const key = request.headers.get("kyomei-key") || "";
     const signature = request.headers.get("kyomei-signature") || "";
-    if (!allowedKeys(this.env).has(key)) {
+    if (!(await this.known(key)) || (op === "successors" && !allowedKeys(this.env).has(key))) {
       await request.body?.cancel().catch(() => {});
-      return json(403, { error: "key-not-allowed", detail: "this coordinator's key is not in HOLDER_KEYS" });
+      return json(403, { error: "key-not-allowed", detail: "this key is not in HOLDER_KEYS, nor a successor a leader named" });
     }
-    const text = await readBounded(request, MAX_BODY, BODY_WAIT_MS);
+    const text = await readBounded(request, op === "successors" ? MAX_LIST_BODY : MAX_BODY, BODY_WAIT_MS);
     if (text instanceof Response) return text;
     if (!(await verify(key, signature, DOMAIN + path + "\n" + text))) {
       return json(401, { error: "bad-signature" });
@@ -260,15 +314,26 @@ export class Arbiter {
       }
       body.ts = field(body, "ts", { min: 1 });
       if (op === "take") body.origin = originField(body, this.env, self);
-      if (op !== "release" && op !== "roster") body.ttlMs = field(body, "ttlMs", { min: 1 });
+      if (op === "take" || op === "refresh") body.ttlMs = field(body, "ttlMs", { min: 1 });
+      if (op === "successors") body.successors = successorsField(body);
+      if (op === "announce") {
+        if (typeof body.account !== "string" || !ACCOUNT_ID.test(body.account)) {
+          throw new BadRequest('field "account" must be 16 hexadecimal digits');
+        }
+        body.from = field(body, "from");
+        if (body.from >= Number.MAX_SAFE_INTEGER) throw new BadRequest('field "from" is too large');
+      }
       if (op === "take") {
         body.floor = field(body, "floor", { optional: true }) ?? 0;
+        // The epoch is the leaders' to push up: past the end of the integers
+        // no leader could take the baton any more.
+        if (!allowedKeys(this.env).has(key)) body.floor = 0;
         // The next epoch is floor + 1; past 2^53 - 1 it would stop rising.
         if (body.floor >= Number.MAX_SAFE_INTEGER) {
           throw new BadRequest(`field "floor" must be below ${Number.MAX_SAFE_INTEGER}`);
         }
       }
-      else if (op !== "roster") body.epoch = field(body, "epoch", { min: 1 });
+      else if (op !== "roster" && op !== "successors") body.epoch = field(body, "epoch", { min: 1 });
     } catch (err) {
       return json(400, { error: "bad-request", detail: err instanceof BadRequest ? err.message : "the body is not JSON" });
     }
@@ -284,8 +349,17 @@ export class Arbiter {
       return json(500, { error: "unknown-format", detail: `stored state has format ${state.format}, this arbiter reads ${FORMAT}` });
     }
     const st = state ?? { format: FORMAT, epoch: 0, holder: null, expiresAt: 0, lastTs: {} };
+    st.arbiter ??= crypto.randomUUID();
     if (body.ts <= (st.lastTs[key] ?? 0)) {
       return json(401, { error: "replayed", detail: "the request time is not after this key's last request" });
+    }
+    // Asked again here: a leader may have removed the key while this request
+    // was being read.
+    st.successors ??= {};
+    st.versions ??= {};
+    const theirs = allowedKeys(this.env).has(key) ? undefined : Object.hasOwn(st.successors, key) ? st.successors[key] : null;
+    if (theirs === null) {
+      return json(403, { error: "key-not-allowed", detail: "this successor was removed" });
     }
     st.lastTs[key] = body.ts;
     // Presence is a baton request: reading the roster is not being online.
@@ -302,12 +376,14 @@ export class Arbiter {
       }
       const holding = st.holder && now < st.expiresAt;
       reply = {
+        arbiter: st.arbiter,
         now,
         holder: holding ? { key: st.holder, epoch: st.epoch, expiresAt: st.expiresAt, origin: st.origin ?? null } : null,
+        versions: versionsFor(st, key),
         // Only keys still listed, and only members seen within FORGET_AFTER_MS:
         // the stored maps are pruned on write, which may not have come yet.
         coordinators: Object.entries(st.seenAt)
-          .filter(([k]) => allowedKeys(this.env).has(k))
+          .filter(([k]) => allowedKeys(this.env).has(k) || Object.hasOwn(st.successors, k))
           .map(([k, at]) => ({ key: k, lastSeen: at })),
         members: Object.entries(roster?.members ?? {})
           .filter(([, at]) => now - at < FORGET_AFTER_MS)
@@ -322,7 +398,38 @@ export class Arbiter {
         st.holder = key;
         st.origin = body.origin;
         st.expiresAt = now + ttlMs;
-        reply = { epoch: st.epoch, ttlMs };
+        reply = { arbiter: st.arbiter, epoch: st.epoch, ttlMs, versions: versionsFor(st, key) };
+      }
+    } else if (op === "announce") {
+      const known = st.versions[body.account];
+      if (st.holder !== key || st.epoch !== body.epoch || now >= st.expiresAt) {
+        status = 409;
+        reply = { error: "lost" };
+      } else if (theirs && !theirs.includes(body.account)) {
+        status = 409;
+        reply = { error: "not-yours" };
+      } else if (known && known.version > body.from && known.by !== key && body.fresh !== true) {
+        // A renewal was announced that this copy does not have.
+        status = 409;
+        reply = { error: "behind", version: known.version };
+      } else if (!known && Object.keys(st.versions).length >= MAX_ACCOUNTS) {
+        status = 400;
+        reply = { error: "too-many-accounts" };
+      } else {
+        const version = Math.max(known?.version ?? 0, body.from) + 1;
+        st.versions[body.account] = { version, by: key };
+        reply = { version };
+      }
+    } else if (op === "successors") {
+      st.successors = body.successors;
+      const stays = new Set([...allowedKeys(this.env), ...Object.keys(body.successors)]);
+      for (const map of [st.lastTs, st.seenAt]) {
+        for (const k of Object.keys(map)) if (!stays.has(k)) delete map[k];
+      }
+      if (st.holder && !stays.has(st.holder)) {
+        st.holder = null;
+        st.origin = null;
+        st.expiresAt = 0;
       }
     } else if (op === "refresh") {
       if (st.holder !== key || st.epoch !== body.epoch) {
@@ -408,7 +515,7 @@ export default {
     const url = new URL(request.url);
     const stub = env.ARBITER.get(env.ARBITER.idFromName("baton"));
     if (OPS.has(url.pathname)) return stub.fetch(request);
-    if (MEMBER_ROUTES.get(url.pathname) === request.method) return forward(request, env, ctx, url, stub);
+    if (MEMBER_ROUTES.get(url.pathname)?.split(", ").includes(request.method)) return forward(request, env, ctx, url, stub);
     await request.body?.cancel().catch(() => {});
     return json(404, { error: "not-found", detail: `no ${request.method} ${url.pathname}` });
   },

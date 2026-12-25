@@ -38,12 +38,28 @@ type State struct {
 	// (coordinator/baton.go). It describes this machine now, so a backup does
 	// not carry it.
 	Baton *Baton `json:"baton,omitempty"`
+
+	// Arbiter is the arbiter's address, recorded by the coordinator that uses
+	// one: every process on this machine asks it before renewing an account a
+	// successor holds a copy of (successors.go).
+	Arbiter string `json:"arbiter,omitempty"`
+	// ArbiterID is what that arbiter calls itself. The versions of the copies
+	// are its: another one, or the same after losing its memory, knows none.
+	ArbiterID string `json:"arbiterId,omitempty"`
+	// CopyKey is the X25519 private key a successor seals the accounts it
+	// renewed to (EnsureCopyKey).
+	CopyKey []byte `json:"copyKey,omitempty"`
+	// Standby is set in a successor's own vault, where every account is a copy
+	// (successors.go).
+	Standby *Standby `json:"standby,omitempty"`
 }
 
 // Baton is who may renew, and until when.
 type Baton struct {
 	Holder    string    `json:"holder"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Epoch is the one an arbiter's lease was given under.
+	Epoch uint64 `json:"epoch,omitempty"`
 }
 
 // Account is one slot. OAuth is the claudeAiOauth block exactly as Claude Code
@@ -86,6 +102,10 @@ type Account struct {
 	// its usage is never read (the usage endpoint refuses its inference-only scope), and its
 	// expiry is kyomei's own count from the day it was added.
 	LongLived bool `json:"longLived,omitempty"`
+
+	// Copy is this vault's place among the machines that hold the account's
+	// refresh token; zero while only this one does.
+	Copy CopyState `json:"copy,omitzero"`
 }
 
 // Delivery is a configuration directory that received an account's badge and
@@ -239,6 +259,7 @@ func (st *State) Upsert(incoming Account) (*Account, bool) {
 			// A login is a token family of its own: whatever an export
 			// carried away no longer concerns this slot.
 			existing.ExportedAt = nil
+			existing.Copy = st.CopyOfNewLogin(*existing)
 			if incoming.Alias != "" {
 				existing.Alias = incoming.Alias
 			}

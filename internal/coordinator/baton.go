@@ -40,6 +40,10 @@ type Lease struct {
 	Holder    string
 	Epoch     uint64
 	ExpiresAt time.Time
+	// Versions, from a take, are the renewals announced to the arbiter.
+	Versions []AnnouncedVersion
+	// ArbiterID is what the arbiter that gave it calls itself.
+	ArbiterID string
 }
 
 // Baton is where the lease lives.
@@ -136,7 +140,10 @@ func (s *Server) refreshBaton(ctx context.Context, now time.Time) {
 	note := ""
 	switch {
 	case errors.Is(err, ErrBatonLost):
-		s.lease.Store(nil)
+		s.lease.CompareAndSwap(lease, nil)
+		if err := s.dropMirror(ctx); err != nil {
+			s.Log.WarnContext(ctx, "recording the lost baton", slog.String("error", err.Error()))
+		}
 		s.lostOnce.Do(func() { close(s.lost) })
 		s.Log.ErrorContext(ctx, "the renewal baton was taken by another coordinator: this one renews nothing more", slog.Uint64("epoch", lease.Epoch))
 
@@ -144,7 +151,13 @@ func (s *Server) refreshBaton(ctx context.Context, now time.Time) {
 	case err != nil:
 		note = err.Error()
 	default:
-		s.lease.Store(&fresh)
+		// Handed back while the arbiter was being asked: it stays handed back.
+		if s.lease.CompareAndSwap(lease, &fresh) {
+			err = s.mirrorLease(ctx, fresh)
+		}
+		if err != nil {
+			note = err.Error()
+		}
 	}
 	if note != "" && note != s.batonNote {
 		s.Log.WarnContext(ctx, "the renewal baton was not refreshed; renewing stops before the lease ends",
@@ -163,8 +176,8 @@ func (s *Server) ReleaseBaton(ctx context.Context) error {
 	if lease == nil || s.Baton == nil {
 		return nil
 	}
-
-	return s.Baton.Release(ctx, *lease)
+	// The vault first: nothing here may renew once the arbiter lets go.
+	return errors.Join(s.dropMirror(ctx), s.Baton.Release(ctx, *lease))
 }
 
 // storedAccount answers account ref as the vault holds it, with no renewal,
@@ -184,6 +197,8 @@ func (k *Keyring) storedAccount(ref string) (vault.Account, time.Duration, error
 		return vault.Account{}, 0, vault.ErrExported
 	case account.Quarantined:
 		return vault.Account{}, 0, refresh.ErrQuarantined
+	case account.Copy.IsBehind():
+		return vault.Account{}, 0, refresh.ErrCopyBehind
 	}
 	left, err := k.Renewal.Remaining(account.OAuth)
 

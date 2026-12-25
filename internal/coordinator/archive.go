@@ -114,6 +114,7 @@ func archiveFull(state *vault.State, block []byte, tokens credential.Tokens, ide
 		}
 		known.Quarantined = false
 		known.ExportedAt = nil
+		known.Copy = state.CopyOfNewLogin(*known)
 
 		return archiveResult{VaultChanged: true}, nil
 	}

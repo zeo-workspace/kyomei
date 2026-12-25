@@ -150,6 +150,13 @@ team -- on the coordinator (kyomeid serves the members; docs/TEAM-COORDINATOR-PR
   team approve CODE [--accounts REF[,REF]] [--person P]
                                              let in the request with CODE (compare it with the member first)
   team assign NAME --accounts REF[,REF]      change what a member receives
+  team successor NAME --accounts REF[,REF] [--yes]
+                                             give NAME a copy of these accounts' logins, to renew them and serve the
+                                             team while this machine is away (it runs 'kyomei standby'; needs
+                                             kyomeid --arbiter). Only for a machine you trust as this one
+  team successor NAME --remove [--force]     take the copies back: NAME may not stand in any more, and renewing the
+                                             accounts ends what it held. --force: with the arbiter gone for good (no
+                                             NAME: every successor), or to give up a login only NAME has
   team revoke NAME [--keep-badges]           remove a member (or cancel its invite) and renew its accounts,
                                              which kills the badges it holds; --keep-badges leaves them to expire
   team revoke --person P [--keep-badges]     the same for all of a person's machines and invites
@@ -175,6 +182,11 @@ team -- on a member machine:
   status [--json]                            this member: is the coordinator reachable, how long each
                                              team folder's badge has left, is a watch running (exit 1: a
                                              badge expired or no watch; exit 2: this machine joined none)
+  standby --tunnel-url URL [--listen ADDR] [--after 10m] [--check-every 1m] [--inhibit-sleep=false]
+                                             on a member the operator made a successor: keep the copies current, and
+                                             stand in for the coordinator when it was silent for --after and nobody
+                                             else did; it takes the role back when it returns (exit 3: not a
+                                             successor, and any copy kept here is deleted)
   report-usage [on|off] [--json]             count the tokens Claude Code uses in kyomei's folders, from now on
                                              (off by default): a member's watch tells the coordinator daily totals
                                              per account and model; on the coordinator they are "me" in team usage
@@ -258,6 +270,8 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, d dep
 		errors.Is(err, mesh.ErrUpgradeRequired), errors.Is(err, mesh.ErrCoordinatorTooOld),
 		errors.Is(err, platform.ErrKeyringLocked),
 		errors.Is(err, coordinator.ErrHostLoginInUse), errors.Is(err, coordinator.ErrResetRefused),
+		errors.Is(err, refresh.ErrNotRenewable), errors.Is(err, refresh.ErrCopyBehind),
+		errors.Is(err, vault.ErrHoldsCopy), errors.Is(err, coordinator.ErrNotSuccessor),
 		errors.Is(err, errPlanEndPast):
 		fmt.Fprintln(stderr, "kyomei:", err)
 
@@ -346,7 +360,7 @@ func newApp(stdout, stderr io.Writer, d deps) (*app, error) {
 	if d.backupRemote == nil {
 		d.backupRemote = &platform.Rclone{Command: platform.RcloneCommand(os.Getenv)}
 	}
-	renewal := &refresh.Renewal{Store: store, Renewer: d.renewer, Events: events, Now: d.now}
+	renewal := &refresh.Renewal{Store: store, Renewer: d.renewer, Events: events, Now: d.now, Gate: coordinator.MachineGate(paths, d.now).Allow}
 
 	return &app{
 		stdout: stdout,
@@ -443,6 +457,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.team(ctx, rest)
 	case "status":
 		return a.status(ctx, rest)
+	case "standby":
+		return a.standby(ctx, rest)
 	case "report-usage":
 		return a.reportUsage(ctx, rest)
 	case "help", "-h", "--help":
