@@ -31,11 +31,12 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 dist="$(cd -- "${2-${root}/dist}" && pwd -P)"
 manifest="kyomei-${version}-SHA256SUMS"
 signature="${manifest}.sig"
-# What build-release.sh and build-packages.sh make. Each has its .sha256 beside it.
+# What the build-*.sh scripts make. Each has its .sha256 beside it.
 artefacts=(
 	"kyomei-${version}-linux-amd64.tar.gz"
 	"kyomei_${version}-1_amd64.deb"
 	"kyomei-${version}-1.x86_64.rpm"
+	"kyomei-${version}-deps.tar.xz"
 )
 
 work="$(mktemp -d)"

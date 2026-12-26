@@ -39,6 +39,7 @@ Until `packaging/release-key.pub` is committed, both scripts refuse.
 ```sh
 ./scripts/build-release.sh X.Y.Z
 ./scripts/build-packages.sh X.Y.Z
+./scripts/build-deps.sh X.Y.Z
 KYOMEI_RELEASE_KEY=~/.local/share/kyomei-release-key/kyomei-release.key ./scripts/sign-release.sh X.Y.Z
 ./scripts/verify-release.sh dist X.Y.Z
 ```

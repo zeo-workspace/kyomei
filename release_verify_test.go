@@ -38,6 +38,7 @@ func releaseArtefacts(version string) []string {
 		"kyomei-" + version + "-linux-amd64.tar.gz",
 		"kyomei_" + version + "-1_amd64.deb",
 		"kyomei-" + version + "-1.x86_64.rpm",
+		"kyomei-" + version + "-deps.tar.xz",
 	} {
 		names = append(names, name, name+".sha256")
 	}
