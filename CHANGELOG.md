@@ -16,6 +16,10 @@ a change to that contract names Zeo here.
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-26
+
+**Update for this one:** a kyomei stopped in the middle of a renewal could lose the login (Fixed, below).
+
 Members and the coordinator can be updated in any order: the protocol is unchanged, and a coordinator that
 does not know the new report is asked again when it restarts, or after six hours. The exception is a second
 coordinator: before naming one, update every member, because one on 0.12.0 refuses a successor's answers.
@@ -77,10 +81,13 @@ redirect, and absent from the swap and, as `exhaustedWindow`, from `policy --lis
   when none of them has room and when one has again, up to 7 days ahead, at the speed of their last
   readings. It counts the accounts the automatic swap could use and names the others with the reason. It
   says it does not know when that speed was not measured. Per-model windows are not in it.
-- Releases can be signed. `scripts/sign-release.sh` lists every file in `kyomei-X.Y.Z-SHA256SUMS` and
-  signs that list with a key pair, with nothing sent to a public log. `scripts/verify-release.sh` checks
-  a download with `bash`, `openssl` and `sha256sum`, and refuses anything changed, unlisted or unsigned.
-  0.12.0 and earlier are not signed. `make check` now needs `openssl` and `cosign`.
+- Releases are signed from this one on. `scripts/sign-release.sh` lists every file in
+  `kyomei-X.Y.Z-SHA256SUMS` and signs that list with a key pair, with nothing sent to a public log.
+  `scripts/verify-release.sh` checks a download with `bash`, `openssl` and `sha256sum`, and refuses
+  anything changed, unlisted or unsigned. The key is `packaging/release-key.pub`; the SHA-256 of its DER
+  form is `b9be1b97ad15f62d206bf7aa8114404f8bb28799afbce01f5b5cb32611690f8b`. 0.12.0 and
+  earlier are not signed. `make check` now needs `openssl` and `cosign`.
+- `scripts/build-deps.sh` makes the archive of Go modules the Gentoo package reads, which was made by hand.
 - A `.deb` and an `.rpm` for x86-64 beside the release archive, with the same binaries, the systemd user
   units and the licences of what is compiled in. `scripts/build-packages.sh` makes them from the archive.
   The 0.12.0 release carries them too, added on 2026-12-21.

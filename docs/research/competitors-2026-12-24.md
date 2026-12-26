@@ -1,4 +1,4 @@
-# Competitors — feature parity table, kyōmei after 0.12.0
+# Competitors — feature parity table, kyōmei 0.13.0
 
 > **Date:** 2026-12-24 · **Supersedes the table in** [`competitors-2026-12-19.md`](competitors-2026-12-19.md).
 > The ban-risk reasoning and the projects not listed here stay in
@@ -9,14 +9,14 @@
 > or run: a ✅ means the code does it, not that it was seen working. A ❌ means the search of the code
 > found nothing, or the project rules it out.
 >
-> **kyōmei:** its column is the code after 0.12.0, **built and tested on this date and not released**. 0.12.0 itself has
+> **kyōmei:** its column is the code of this date, released as 0.13.0 on 2026-12-26. 0.12.0 has
 > ❌ in rows 3, 10, 14, 20 and 25, and ⚠️ in row 24.
 
 ## 1. Who is compared
 
 | Project | Version · date | ★ | How it works | Ban risk (12-12 axis) |
 |---|---|---|---|---|
-| **kyōmei** | 0.12.0 · 12-20 | — | credential swap + team coordinator | Low alone · **High** as a team |
+| **kyōmei** | 0.13.0 · 12-26 | — | credential swap + team coordinator | Low alone · **High** as a team |
 | [claude-swap](https://github.com/realiti4/claude-swap) | 1.8.0 · 12-24 | 5.5k | credential swap | Low |
 | [clauth](https://github.com/uwuclxdy/clauth) | 0.19.0 · 12-22 | 371 | credential swap + config dirs | Low |
 | [ccdaddy](https://github.com/Kweiza/ccdaddy) | 0.31.0 · 11-12 · **discontinued** | 1 | credential swap; proxy for Codex | Low |
@@ -55,7 +55,7 @@
 | | **Protection** | | | | | | | | | |
 | 18 | Credentials encrypted at rest on Linux | ✅ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ | ❌ | ❌ |
 | 19 | Encrypted backup | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| 20 | Signed releases or attested origin | ⚠️ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ |
+| 20 | Signed releases or attested origin | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ |
 | | **Team** | | | | | | | | | |
 | 21 | Several people share an account | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ✅ |
 | 22 | Refresh token stays in one place | ✅ | — | — | — | — | ✅ | ✅ | ✅ | ✅ |
@@ -104,9 +104,9 @@
 - **18** claudectl: the server vault is encrypted, local profiles are not. teamclaude: off by default.
   claude-swap's `.enc` files are base64, not encryption. Sub2API: plain JSON in the database.
 - **19** caam: opt-in encryption. Sub2API has scheduled backups, not encrypted.
-- **20** kyōmei: the scripts that sign and check exist, but no release is signed until the operator makes the
-  key. claude-swap: PyPI attestation, checked for 1.8.0. teamclaude: npm provenance and an attested
-  container image. dario: Sigstore bundle. clauth, ccdaddy and caam: minisign.
+- **20** kyōmei: a key pair, from 0.13.0 on (⚠️ until then). claude-swap: PyPI attestation, checked for
+  1.8.0. teamclaude: npm provenance and an attested container image. dario: Sigstore bundle. clauth,
+  ccdaddy and caam: minisign.
 - **21** teamclaude rules sharing out in its docs. dario calls itself a single-owner proxy, but has named keys.
 - **22, 23** Reworded on this date, so that the proxies can be compared. They hand out keys of their own, and
   a revoked key is refused; the Claude token never leaves the proxy. kyōmei hands out real access tokens and
@@ -145,9 +145,8 @@ and claude-swap has no guard against paid extra usage.
 
 | Order | Gap (row) | Why here | Size | ROADMAP |
 |---|---|---|---|---|
-| 1 | A first signed release (20) | The scripts are ready. It needs the operator's key pair and a place outside GitHub for its fingerprint | small | 3.12 |
-| 2 | A second coordinator, running (26) | Built, never deployed. It needs the Worker, a tunnel for each machine, and a day with the coordinator off | small | 3.2 |
-| 3 | A limit per account (§3) | Two projects have it. An account used by several folders needs the same limit written in each | small | new |
+| 1 | A second coordinator, running (26) | Built, never deployed. It needs the Worker, a tunnel for each machine, and a day with the coordinator off | small | 3.2 |
+| 2 | A limit per account (§3) | Two projects have it. An account used by several folders needs the same limit written in each | small | new |
 
 **Needs a decision, not just work**
 
@@ -166,8 +165,7 @@ and claude-swap has no guard against paid extra usage.
 - **claudectl 0.1.72 to 0.1.74:** hardening of the controlled restart, no new command.
 - **teamclaude 1.1.37:** with every account spent, Claude Code now sees a real limit with its reset time.
 - **dario 6.34:** a spent account stays out until its window resets; budgets count aborted answers.
-- **kyōmei:** 0.12.0 gained a `.deb` and an `.rpm`. After it, unreleased: rows 3, 10, 14, 24 and 25, the scripts of row
-  20, sessions spread over accounts, Claude Code's `StopFailure` read as a signal (ROADMAP 4.1.1), ended plans, a
+- **kyōmei:** 0.12.0 gained a `.deb` and an `.rpm`. 0.13.0: rows 3, 10, 14, 20, 24 and 25, sessions spread over accounts, Claude Code's `StopFailure` read as a signal (ROADMAP 4.1.1), ended plans, a
   forecast for the whole pool, and a second coordinator (row 26).
 
 **Verdicts of 12-19 that the code contradicts**

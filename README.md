@@ -30,7 +30,7 @@ The full reasoning is in [`docs/overview/`](docs/overview/), backed by fifteen m
 
 ## Status
 
-**Pre-alpha, in daily use at 0.12.0.** The `kyomei` CLI is a working keyring: accounts in an encrypted
+**Pre-alpha, in daily use.** The `kyomei` CLI is a working keyring: accounts in an encrypted
 vault, renewal under a compare-and-swap, badges (access tokens without their refresh token) delivered
 into Claude Code configuration directories, usage per account and an automatic swap. `kyomeid` is the
 team coordinator: it renews the accounts and serves sealed badges to the members. `kyomei-hook` is what
@@ -45,8 +45,10 @@ release added.
 | `alias` (0.13) | Rename an account: `kyomei alias REF NAME` | ✅ Done (b179e58) |
 | Renewal health and login notices (2026-12-02) | Each account records its last renewal, last failure code, failures in a row and when it was quarantined; `list --json` exposes them with `needsLogin`; `deliver --json` answers `needs-login` on stdout; a `renew-failed` event; the desktop is told (zeo-systray's socket, else `notify-send`) at most once a day per account; a delivery that renews rewrites the account's other directories | ✅ Released in 0.3.0 |
 | Quota and automatic swap (2026-12-03) | `quota` (one reader per account, AIMD cadence, cache outside the vault), `policy` per config dir, `tick` swapping in place at a threshold; since 0.11.0 to the account that would lose the most quota at its weekly reset, never to one with paid extra usage on or unknown | ✅ Released in 0.5.0; the in-place swap probed live, the reader read the real endpoint |
-| Team (2026-12-02 to 2026-12-09) | `kyomeid serve`, `join`, `pull --watch`, `team ...`, one-line invites, member secrets in the desktop keyring, encrypted backup with a restore drill, the renewal baton | ✅ Released in 0.4.0 and 0.8.0 · owed: a second coordinator (A2–A4), a restore rehearsed on a clean machine |
+| Team (2026-12-02 to 2026-12-09) | `kyomeid serve`, `join`, `pull --watch`, `team ...`, one-line invites, member secrets in the desktop keyring, encrypted backup with a restore drill, the renewal baton | ✅ Released in 0.4.0 and 0.8.0 · owed: a restore rehearsed on a clean machine |
 | Placement (2026-12-16 to 2026-12-20) | `switch`, `bind`, an active account folders follow, `disable`/`enable`, `restore --host`, `move-dir`, `hold`, `prune`, the login-expiry notice | ✅ Released in 0.6.0 to 0.12.0 |
+| Parity (2026-12-24) | Ended plans and the pool's forecast, limit resets, swaps before the threshold and by sessions, the team by person with usage totals, signed releases | ✅ Released in 0.13.0 |
+| A second coordinator (2026-12-24) | The arbiter Worker, `team successor`, `standby` | ◐ In 0.13.0, off unless set up; it has never run on Cloudflare · owed: a Worker that renews by itself (A4) |
 | The rest of Stage 0–2 | `which`, the property tests, the strategy table, `watch`, `doctor`, native Windows | — |
 
 [`docs/overview/ROADMAP.md`](docs/overview/ROADMAP.md) carries the full sequence, its dependencies,
@@ -65,8 +67,9 @@ systemctl --user enable --now kyomei-redeliver.timer
 ```
 
 The packages install the systemd user units and enable none: the last line turns on the minute run
-that keeps badges fresh. They are not signed and there is no repository, so check the `.sha256` beside
-each file, and install the next version the same way. `kyomei add` needs Claude Code on `PATH`.
+that keeps badges fresh. There is no package repository: check the download as
+[SECURITY.md](SECURITY.md#checking-a-download) says, since every release after 0.12.0 is signed, and
+install the next version the same way. `kyomei add` needs Claude Code on `PATH`.
 
 ## Using it (local keyring)
 
@@ -473,6 +476,7 @@ internal/     ten packages, one responsibility each — see docs/overview/04-str
 testdata/     synthetic credential templates; never a real token, not even an expired one
 scripts/      check.sh, the gate itself; build-release.sh, the release archive (x86-64-v1)
               build-packages.sh, the .deb and .rpm made from that archive
+              build-deps.sh, the Go modules, for a build with no network
               sign-release.sh, the signed list of a release's files; verify-release.sh, which checks
               a download against it (docs/RELEASING.md)
 packaging/    nfpm.yaml, what the .deb and .rpm contain

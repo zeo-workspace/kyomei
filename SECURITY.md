@@ -42,8 +42,8 @@ this from a checkout of the repository. It needs `bash`, `openssl` and `sha256su
 
 It prints the files that passed, and names the listed ones you did not download. A changed byte, a missing
 manifest or signature, another key, or a file of that version the list does not name is a refusal and a
-non-zero exit: do not install after one. Releases are signed from the first one made after
-`packaging/release-key.pub` was added to the repository. 0.12.0 and earlier are not, and are refused.
+non-zero exit: do not install after one. Releases are signed from 0.13.0 on. 0.12.0 and earlier are not,
+and are refused.
 
 **The key has to come from somewhere other than the download.** It is `packaging/release-key.pub`, and a
 copy fetched from this repository at the same moment as the release proves only that the two agree: whoever
@@ -61,6 +61,7 @@ sha256sum --check --strict --ignore-missing kyomei-X.Y.Z-SHA256SUMS
 
 ## Supply chain
 
-Go standard library only: `go.mod` has no requirements. `make check` runs `go vet`,
+Four modules beside Go's standard library: `golang.org/x/crypto`, `x/sys`, `x/term` and
+`github.com/godbus/dbus`, pinned by `go.sum`. `make check` runs `go vet`,
 `staticcheck`, `go test -race`, `gitleaks` and `opengrep`; the pre-push hook runs it. There
 is no CI yet, so those results are the maintainer's local runs.

@@ -14,7 +14,7 @@ import (
 	"github.com/lucascouts/kyomei/internal/vault"
 )
 
-// poolView is one plan's accounts in `quota --json` (after 0.12.0).
+// poolView is one plan's accounts in `quota --json` (0.13.0).
 type poolView struct {
 	Plan *planView `json:"plan,omitempty"`
 	// Accounts are the slots counted, Excluded the ones the automatic swap

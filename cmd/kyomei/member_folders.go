@@ -42,7 +42,7 @@ type teamAccountView struct {
 	Folders   []string  `json:"folders"`
 	// Disabled (0.9.0): this member holds it out of its own automatic swap.
 	Disabled bool `json:"disabled"`
-	// PlanEndsAt (after 0.12.0) is this member's own date for it (plan-ends).
+	// PlanEndsAt (0.13.0) is this member's own date for it (plan-ends).
 	PlanEndsAt *time.Time `json:"planEndsAt,omitempty"`
 }
 

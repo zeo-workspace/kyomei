@@ -103,7 +103,7 @@ type AccountQuota struct {
 	// Eligible is false for an account that cannot be handed out now:
 	// quarantined, exported, or on a plan that ended.
 	Eligible bool `json:"eligible"`
-	// PlanEnded (after 0.12.0) says a folder on the account should leave it;
+	// PlanEnded (0.13.0) says a folder on the account should leave it;
 	// PlanEndsAt is the operator's date for the plan's end. An older
 	// coordinator sends neither, and an older member ignores both.
 	PlanEnded  bool      `json:"planEnded,omitempty"`

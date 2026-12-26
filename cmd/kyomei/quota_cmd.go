@@ -56,7 +56,7 @@ type quotaAccountView struct {
 type quotaListView struct {
 	SchemaVersion int                `json:"schemaVersion"`
 	Accounts      []quotaAccountView `json:"accounts"`
-	// Pool (after 0.12.0) is the forecast for the accounts of each plan together.
+	// Pool (0.13.0) is the forecast for the accounts of each plan together.
 	Pool   []poolView                `json:"pool"`
 	Polled []coordinator.QuotaPolled `json:"polled,omitempty"`
 }

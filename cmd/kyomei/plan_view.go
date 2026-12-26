@@ -15,7 +15,7 @@ import (
 )
 
 // planStanding is an account's part of `list --json` and `quota --json` about
-// its plan's end (after 0.12.0).
+// its plan's end (0.13.0).
 type planStanding struct {
 	// PlanEndsAt is the operator's date, passed or not (`kyomei plan-ends`).
 	PlanEndsAt *time.Time `json:"planEndsAt,omitempty"`
