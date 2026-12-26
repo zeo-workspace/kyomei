@@ -358,11 +358,11 @@ everything back when the coordinator returns.
 ```sh
 # coordinator, once: the arbiter of the next section, and this machine's own tunnel
 kyomeid serve --arbiter https://arbiter.example.dev --tunnel-url https://r-a1.example.dev
-kyomei team successor nei --accounts work        # asks first: nei gets the full login of that account
-# nei's machine, which joined by invite and has a tunnel to 127.0.0.1:7651
-kyomei standby --tunnel-url https://r-nei.example.dev   # contrib/systemd/kyomei-standby.service
-# to take it back, with kyomeid running here: ends nei's copy by renewing the account
-kyomei team successor nei --remove
+kyomei team successor laptop --accounts work        # asks first: laptop gets the full login of that account
+# laptop's machine, which joined by invite and has a tunnel to 127.0.0.1:7651
+kyomei standby --tunnel-url https://r-laptop.example.dev   # contrib/systemd/kyomei-standby.service
+# to take it back, with kyomeid running here: ends laptop's copy by renewing the account
+kyomei team successor laptop --remove
 ```
 
 - **Trust.** The copy is a full login. Choose only a machine you trust as much as the coordinator.
@@ -373,7 +373,7 @@ kyomei team successor nei --remove
 - **Limits.** Update every member first: an older one refuses a successor's answers. Members use the
   arbiter's address. While a successor stands in nobody can join, and it goes on serving a member that
   was revoked until it has the coordinator's next copy.
-- **Taking it back.** Refused while nei has the only login that works: start `kyomeid` here first, and it
+- **Taking it back.** Refused while laptop has the only login that works: start `kyomeid` here first, and it
   takes that login back. If the arbiter is gone for good, `kyomei team successor --remove --force`.
 - **Keep the arbiter.** It alone knows which login of an account is the newest. If it is deployed anew, or
   another one is used, `kyomeid` does not start (exit 3) while a successor has a copy, and says what to do.

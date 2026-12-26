@@ -46,29 +46,29 @@ const announce = (r, m, epoch, n, from, extra = {}) =>
   r.ask(m, "/v1/baton/announce", { epoch, account: Number.isInteger(n) ? id(n) : n, from, ...extra });
 
 test("a successor is admitted while a leader names it, and only then", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
+  const [leader, laptop] = [await machine(), await machine()];
   const r = rig(t, [leader]);
-  assert.equal((await take(r, nei)).status, 403);
-  assert.equal((await r.ask(leader, "/v1/successors", { successors: [{ key: nei.pub, accounts: [id(1), id(2)] }] })).status, 200);
-  assert.equal((await take(r, nei)).status, 200);
+  assert.equal((await take(r, laptop)).status, 403);
+  assert.equal((await r.ask(leader, "/v1/successors", { successors: [{ key: laptop.pub, accounts: [id(1), id(2)] }] })).status, 200);
+  assert.equal((await take(r, laptop)).status, 200);
   assert.equal((await r.ask(leader, "/v1/successors", { successors: [] })).status, 200);
-  assert.equal((await r.ask(nei, "/v1/baton/refresh", { ttlMs: TTL, epoch: 1 })).status, 403);
+  assert.equal((await r.ask(laptop, "/v1/baton/refresh", { ttlMs: TTL, epoch: 1 })).status, 403);
   // The baton it held is free at once.
   assert.equal((await take(r, leader)).status, 200);
 });
 
 test("a successor cannot name successors", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
+  const [leader, laptop] = [await machine(), await machine()];
   const r = rig(t, [leader]);
-  await r.ask(leader, "/v1/successors", { successors: [{ key: nei.pub, accounts: [id(1), id(2)] }] });
-  assert.equal((await r.ask(nei, "/v1/successors", { successors: [{ key: nei.pub, accounts: [id(1), id(2)] }] })).status, 403);
+  await r.ask(leader, "/v1/successors", { successors: [{ key: laptop.pub, accounts: [id(1), id(2)] }] });
+  assert.equal((await r.ask(laptop, "/v1/successors", { successors: [{ key: laptop.pub, accounts: [id(1), id(2)] }] })).status, 403);
 });
 
 test("only the holder of a live lease announces", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
-  const r = rig(t, [leader, nei]);
+  const [leader, laptop] = [await machine(), await machine()];
+  const r = rig(t, [leader, laptop]);
   const { epoch } = await take(r, leader);
-  assert.equal((await announce(r, nei, epoch, 4, 0)).error, "lost");
+  assert.equal((await announce(r, laptop, epoch, 4, 0)).error, "lost");
   assert.equal((await announce(r, leader, epoch + 1, 4, 0)).error, "lost");
   assert.equal((await announce(r, leader, epoch, 4, 0)).version, 1);
   r.pass(TTL + 1);
@@ -76,19 +76,19 @@ test("only the holder of a live lease announces", async (t) => {
 });
 
 test("a copy behind the announced version is refused, whoever holds the baton", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
-  const r = rig(t, [leader, nei]);
+  const [leader, laptop] = [await machine(), await machine()];
+  const r = rig(t, [leader, laptop]);
   let { epoch } = await take(r, leader);
   assert.equal((await announce(r, leader, epoch, 4, 0)).version, 1);
-  // The leader announces a renewal and dies before its copy reaches nei.
+  // The leader announces a renewal and dies before its copy reaches laptop.
   assert.equal((await announce(r, leader, epoch, 4, 1)).version, 2);
   r.pass(TTL + 1);
-  const taken = await take(r, nei);
+  const taken = await take(r, laptop);
   assert.deepEqual(taken.versions, [{ account: id(4), version: 2, mine: false }]);
-  const refused = await announce(r, nei, taken.epoch, 4, 1);
+  const refused = await announce(r, laptop, taken.epoch, 4, 1);
   assert.deepEqual([refused.status, refused.error, refused.version], [409, "behind", 2]);
   // With the current copy it goes on, and then the leader is the one behind.
-  assert.equal((await announce(r, nei, taken.epoch, 4, 2)).version, 3);
+  assert.equal((await announce(r, laptop, taken.epoch, 4, 2)).version, 3);
   r.pass(TTL + 1);
   ({ epoch } = await take(r, leader));
   assert.equal((await announce(r, leader, epoch, 4, 2)).error, "behind");
@@ -104,32 +104,32 @@ test("the machine that announced and crashed may announce again", async (t) => {
 });
 
 test("a successor announces only the accounts it was named for, and hears when another was renewed", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
+  const [leader, laptop] = [await machine(), await machine()];
   const r = rig(t, [leader]);
   let { epoch } = await take(r, leader);
   await announce(r, leader, epoch, 1, 0);
   await announce(r, leader, epoch, 2, 0);
-  await r.ask(leader, "/v1/successors", { successors: [{ key: nei.pub, accounts: [id(1)] }] });
+  await r.ask(leader, "/v1/successors", { successors: [{ key: laptop.pub, accounts: [id(1)] }] });
   r.pass(TTL + 1);
-  const taken = await take(r, nei);
+  const taken = await take(r, laptop);
   assert.equal(taken.versions.length, 2);
-  assert.equal((await r.ask(nei, "/v1/roster", {})).versions.length, 2);
-  assert.equal((await announce(r, nei, taken.epoch, 2, 1)).error, "not-yours");
-  assert.equal((await announce(r, nei, taken.epoch, 2, 1, { fresh: true })).error, "not-yours");
-  assert.equal((await announce(r, nei, taken.epoch, 1, 1)).version, 2);
+  assert.equal((await r.ask(laptop, "/v1/roster", {})).versions.length, 2);
+  assert.equal((await announce(r, laptop, taken.epoch, 2, 1)).error, "not-yours");
+  assert.equal((await announce(r, laptop, taken.epoch, 2, 1, { fresh: true })).error, "not-yours");
+  assert.equal((await announce(r, laptop, taken.epoch, 1, 1)).version, 2);
   // Taken off one account it stays a successor for the rest.
-  await r.ask(leader, "/v1/successors", { successors: [{ key: nei.pub, accounts: [id(3)] }] });
-  assert.equal((await announce(r, nei, taken.epoch, 1, 2)).error, "not-yours");
-  assert.equal((await announce(r, nei, taken.epoch, 3, 0)).version, 1);
+  await r.ask(leader, "/v1/successors", { successors: [{ key: laptop.pub, accounts: [id(3)] }] });
+  assert.equal((await announce(r, laptop, taken.epoch, 1, 2)).error, "not-yours");
+  assert.equal((await announce(r, laptop, taken.epoch, 3, 0)).version, 1);
   r.pass(TTL + 1);
   assert.equal((await take(r, leader)).versions.length, 3);
 });
 
 test("a successor does not decide the epoch", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
+  const [leader, laptop] = [await machine(), await machine()];
   const r = rig(t, [leader]);
-  await r.ask(leader, "/v1/successors", { successors: [{ key: nei.pub, accounts: [id(1)] }] });
-  assert.equal((await r.ask(nei, "/v1/baton/take", { ttlMs: TTL, floor: Number.MAX_SAFE_INTEGER - 1 })).epoch, 1);
+  await r.ask(leader, "/v1/successors", { successors: [{ key: laptop.pub, accounts: [id(1)] }] });
+  assert.equal((await r.ask(laptop, "/v1/baton/take", { ttlMs: TTL, floor: Number.MAX_SAFE_INTEGER - 1 })).epoch, 1);
   r.pass(TTL + 1);
   assert.equal((await r.ask(leader, "/v1/baton/take", { ttlMs: TTL, floor: 7 })).epoch, 8);
 });
@@ -146,10 +146,10 @@ test("an arbiter that lost its memory is another arbiter", async (t) => {
 });
 
 test("a new login replaces whatever was announced", async (t) => {
-  const [leader, nei] = [await machine(), await machine()];
-  const r = rig(t, [leader, nei]);
-  let { epoch } = await take(r, nei);
-  await announce(r, nei, epoch, 4, 6);
+  const [leader, laptop] = [await machine(), await machine()];
+  const r = rig(t, [leader, laptop]);
+  let { epoch } = await take(r, laptop);
+  await announce(r, laptop, epoch, 4, 6);
   r.pass(TTL + 1);
   ({ epoch } = await take(r, leader));
   assert.equal((await announce(r, leader, epoch, 4, 0)).error, "behind");

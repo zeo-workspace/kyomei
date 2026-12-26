@@ -10,7 +10,7 @@ import (
 )
 
 // sharing is a coordinator with two renewable accounts, a long-lived one, and
-// the member nei, who receives all of them.
+// the member laptop, who receives all of them.
 func sharing(t *testing.T) *State {
 	t.Helper()
 	badge, _ := credential.Badge(fullOAuth("c", transferNow))
@@ -19,7 +19,7 @@ func sharing(t *testing.T) *State {
 		Account{AccountUUID: "b", Email: "b@example.invalid", OAuth: fullOAuth("b", transferNow)},
 		Account{AccountUUID: "c", Email: "c@example.invalid", OAuth: badge, LongLived: true},
 	)
-	st.Members = []Member{{ID: "m-nei", Name: "nei", Accounts: []int{1, 2, 3}}, {ID: "m-ana", Name: "ana", Accounts: []int{1}}}
+	st.Members = []Member{{ID: "m-laptop", Name: "laptop", Accounts: []int{1, 2, 3}}, {ID: "m-ana", Name: "ana", Accounts: []int{1}}}
 
 	return st
 }
@@ -30,7 +30,7 @@ func sharing(t *testing.T) *State {
 // successor changes nothing.
 func TestNamingASuccessorMakesFreshOnlyWhatIsThisVaultsAlone(t *testing.T) {
 	st := sharing(t)
-	m, dropped, err := st.SetSuccessor("nei", []int{2, 1, 2})
+	m, dropped, err := st.SetSuccessor("laptop", []int{2, 1, 2})
 	if err != nil || len(dropped) != 0 || !slices.Equal(m.Successor, []int{1, 2}) {
 		t.Fatalf("SetSuccessor = %+v, dropped %v, %v", m, dropped, err)
 	}
@@ -47,7 +47,7 @@ func TestNamingASuccessorMakesFreshOnlyWhatIsThisVaultsAlone(t *testing.T) {
 	if st.Accounts[0].Copy != (CopyState{Version: 8}) {
 		t.Errorf("a second successor reset the account's version: %+v", st.Accounts[0].Copy)
 	}
-	if _, dropped, err = st.SetSuccessor("nei", []int{2}); err != nil || !slices.Equal(dropped, []int{1}) {
+	if _, dropped, err = st.SetSuccessor("laptop", []int{2}); err != nil || !slices.Equal(dropped, []int{1}) {
 		t.Errorf("dropped %v, %v, want account 1", dropped, err)
 	}
 }
@@ -68,7 +68,7 @@ func TestOnlyALoginThatRenewsCanBeCopied(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st := sharing(t)
 			tc.change(st)
-			_, _, err := st.SetSuccessor("nei", []int{tc.number})
+			_, _, err := st.SetSuccessor("laptop", []int{tc.number})
 			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
@@ -82,7 +82,7 @@ func TestOnlyALoginThatRenewsCanBeCopied(t *testing.T) {
 // A successor would go on renewing an account that was removed or moved away.
 func TestASharedAccountCannotLeaveTheVault(t *testing.T) {
 	st := sharing(t)
-	if _, _, err := st.SetSuccessor("nei", []int{1}); err != nil {
+	if _, _, err := st.SetSuccessor("laptop", []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.CheckNotShared(1); !errors.Is(err, ErrHoldsCopy) {
@@ -171,7 +171,7 @@ func TestTheNameTheArbiterSeesDoesNotNameTheAccount(t *testing.T) {
 func TestARestoredCoordinatorKeepsItsSuccessorsAndVersions(t *testing.T) {
 	st := sharing(t)
 	st.Arbiter = "https://arbiter.example.invalid"
-	if _, _, err := st.SetSuccessor("nei", []int{1, 2}); err != nil {
+	if _, _, err := st.SetSuccessor("laptop", []int{1, 2}); err != nil {
 		t.Fatal(err)
 	}
 	st.Accounts[0].Copy = CopyState{Version: 9}
@@ -187,9 +187,9 @@ func TestARestoredCoordinatorKeepsItsSuccessorsAndVersions(t *testing.T) {
 	if _, _, err := restored.RestoreBackup(st.Backup(transferNow)); err != nil {
 		t.Fatal(err)
 	}
-	nei, err := restored.ResolveMember("nei")
-	if err != nil || !slices.Equal(nei.Successor, []int{1, 2}) || restored.Arbiter != st.Arbiter {
-		t.Fatalf("restored member %+v, arbiter %q, %v", nei, restored.Arbiter, err)
+	laptop, err := restored.ResolveMember("laptop")
+	if err != nil || !slices.Equal(laptop.Successor, []int{1, 2}) || restored.Arbiter != st.Arbiter {
+		t.Fatalf("restored member %+v, arbiter %q, %v", laptop, restored.Arbiter, err)
 	}
 	if got := restored.Accounts[0].Copy; got != (CopyState{Version: 9, Restored: true}) {
 		t.Errorf("restored copy = %+v, want version 9, to be checked with the arbiter", got)
@@ -202,13 +202,13 @@ func TestLeavingTheArbiterClosesWhatIsNotBehind(t *testing.T) {
 	st := sharing(t)
 	st.Arbiter = "https://arbiter.example.invalid"
 	st.Accounts[1].Copy = CopyState{Version: 3, Behind: 5}
-	if _, _, err := st.SetSuccessor("nei", []int{1, 2}); err != nil {
+	if _, _, err := st.SetSuccessor("laptop", []int{1, 2}); err != nil {
 		t.Fatal(err)
 	}
 	if st.LeaveArbiter(); st.Arbiter == "" || st.Accounts[0].Copy.Version != 7 {
 		t.Fatal("the arbiter was left while a successor is named")
 	}
-	if _, _, err := st.SetSuccessor("nei", nil); err != nil {
+	if _, _, err := st.SetSuccessor("laptop", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := st.OpenCopies(); !slices.Equal(got, []int{1, 2}) {
@@ -235,7 +235,7 @@ func TestAnEndedCopyIsThisVaultsAlone(t *testing.T) {
 	if got := st.Backup(transferNow).Accounts[0].CopyVersion; got != 7 {
 		t.Errorf("the backup says version %d, want 7", got)
 	}
-	if _, _, err := st.SetSuccessor("nei", []int{1}); err != nil {
+	if _, _, err := st.SetSuccessor("laptop", []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	if st.Accounts[0].Copy != (CopyState{Version: 7, Fresh: true}) {
