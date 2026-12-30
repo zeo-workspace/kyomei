@@ -12,7 +12,7 @@ const UPSTREAM = "api.anthropic.com";
 const log = createWriteStream(logPath, { flags: "a" });
 const write = (event) => log.write(`${JSON.stringify(event)}\n`);
 const credential = (header) => {
-  const match = /^Bearer\s+(.+)$/i.exec(header ?? "");
+  const match = /^Bearer\s+(\S.*)$/i.exec(header ?? "");
   if (!match) return header ? "non-bearer" : "none";
   return createHash("sha256").update(match[1]).digest("hex").slice(0, 12);
 };
